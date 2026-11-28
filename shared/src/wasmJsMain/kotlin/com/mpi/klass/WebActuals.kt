@@ -277,10 +277,22 @@ actual suspend fun askZedWithGemini(
     todayEnglishDay: String,
     history: List<AiChatMessage>,
     onPartialText: (String) -> Unit,
-): ZedReply = ZedAiEngine.evaluate(
-    query = prompt,
+): ZedReply = askWebZedWithGemini(
+    prompt = prompt,
     snapshot = snapshot,
     todayEnglishDay = todayEnglishDay,
+    history = history,
+    onPartialText = onPartialText,
+)
+
+actual suspend fun extractConversationalLearnedFact(
+    userPrompt: String,
+    assistantReply: String,
+    snapshot: ZedContextSnapshot,
+): ZedKnowledgeEntry? = extractWebConversationalLearnedFact(
+    userPrompt = userPrompt,
+    assistantReply = assistantReply,
+    snapshot = snapshot,
 )
 
 actual fun currentDayNameEnglish(): String = dayNameFromJs()

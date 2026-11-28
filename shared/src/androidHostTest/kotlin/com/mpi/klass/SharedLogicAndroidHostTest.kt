@@ -349,6 +349,70 @@ class SharedLogicAndroidHostTest {
     }
 
     @Test
+    fun zedContinuousLearningSanitizerAndExpandedRecallWorkCleanly() {
+        assertEquals(
+            null,
+            ZedModeration.sanitizeLearnedEntry(
+                topic = "Contact",
+                fact = "Reach admin@mpi.edu for forms",
+                domain = "GENERAL",
+                authorRole = "STUDENT",
+            ),
+            "Entries containing @ must be rejected to match firestore.rules",
+        )
+        assertEquals(
+            null,
+            ZedModeration.sanitizeLearnedEntry(
+                topic = "Mail@Note",
+                fact = "Academic office opens at 8:00 AM",
+                domain = "GENERAL",
+                authorRole = "STUDENT",
+            ),
+        )
+
+        val learnedList = (1..25).map { idx ->
+            ZedKnowledgeEntry(
+                id = "zk_$idx",
+                topic = if (idx == 3) "Kotlin Preference" else "Campus Note $idx",
+                fact = if (idx == 3) {
+                    "User prefers concise step-by-step Kotlin explanations in Bengali"
+                } else {
+                    "Verified campus note number $idx recorded during conversation"
+                },
+                domain = "GENERAL",
+                verified = true,
+                createdAt = idx.toLong() * 1_000L,
+            )
+        }
+        val selected = ZedAiEngine.selectLearnedKnowledgeForContext(
+            learnedKnowledge = learnedList,
+            queryTokens = listOf("kotlin", "explanation"),
+            maxCount = 20,
+        )
+        assertEquals(20, selected.size)
+        assertTrue(
+            selected.any { it.id == "zk_3" },
+            "Expected topically relevant older entry zk_3 to be retained alongside recent facts",
+        )
+        assertTrue(
+            selected.any { it.id == "zk_25" },
+            "Expected newest learned entry zk_25 to be retained in memory window",
+        )
+
+        val generalWithMemoryJson = buildFullAppContextJson(
+            query = "Teach me Kotlin coroutines",
+            snapshot = ZedContextSnapshot(
+                books = BtebBooksCatalog.books,
+                learnedKnowledge = learnedList,
+                userDisplayName = "Rofiq",
+            ),
+            todayEnglishDay = "Sunday",
+        )
+        assertTrue(generalWithMemoryJson.contains("learnedKnowledge"))
+        assertTrue(generalWithMemoryJson.contains("concise step-by-step Kotlin explanations"))
+    }
+
+    @Test
     fun zedQueryClassifierAndDiagnosticsWorkCleanly() = runBlocking {
         assertTrue(!isCampusOrAppQuery("hi"))
         assertTrue(!isCampusOrAppQuery("Explain recursion in Kotlin"))

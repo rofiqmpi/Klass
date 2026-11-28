@@ -43,3 +43,10 @@ expect suspend fun askZedWithGemini(
     history: List<AiChatMessage> = emptyList(),
     onPartialText: (String) -> Unit = {},
 ): ZedReply
+
+expect suspend fun extractConversationalLearnedFact(
+    userPrompt: String,
+    assistantReply: String,
+    snapshot: ZedContextSnapshot,
+): ZedKnowledgeEntry?
+

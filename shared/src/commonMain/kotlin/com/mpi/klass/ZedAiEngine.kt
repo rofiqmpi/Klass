@@ -82,7 +82,8 @@ object ZedModeration {
     ): ZedKnowledgeEntry? {
         val cleanTopic = topic.trim()
         val cleanFact = fact.trim()
-        if (cleanTopic.length < 2 || cleanFact.length < 8 || cleanFact.length > 480) return null
+        if (cleanTopic.length < 2 || cleanTopic.length > 115 || cleanFact.length < 8 || cleanFact.length > 480) return null
+        if (cleanTopic.contains('@') || cleanFact.contains('@')) return null
         if (containsProfanityOrAbuse(cleanTopic) || containsProfanityOrAbuse(cleanFact)) return null
         if (containsSensitivePii(cleanTopic) || containsSensitivePii(cleanFact)) return null
         if (isUnverifiedOrFalseClaim(cleanTopic) || isUnverifiedOrFalseClaim(cleanFact)) return null
@@ -168,6 +169,49 @@ data class ZedBookFilter(
  * and Google A2UI actionable blocks.
  */
 object ZedAiEngine {
+
+    fun selectLearnedKnowledgeForContext(
+        learnedKnowledge: List<ZedKnowledgeEntry>,
+        queryTokens: List<String>,
+        maxCount: Int = 20,
+    ): List<ZedKnowledgeEntry> {
+        if (learnedKnowledge.isEmpty() || maxCount <= 0) return emptyList()
+        val clean = learnedKnowledge
+            .filter { entry ->
+                val t = entry.topic.trim()
+                val f = entry.fact.trim()
+                t.length >= 2 && f.length >= 8 &&
+                    !t.contains('@') && !f.contains('@') &&
+                    !ZedModeration.containsSensitivePii(t) && !ZedModeration.containsSensitivePii(f) &&
+                    !ZedModeration.containsProfanityOrAbuse(t) && !ZedModeration.containsProfanityOrAbuse(f)
+            }
+            .distinctBy { it.fact.trim().lowercase() }
+        if (clean.isEmpty()) return emptyList()
+
+        val normalizedTokens = queryTokens.map { it.trim().lowercase() }.filter { it.length >= 2 }.distinct()
+        val topMatched = if (normalizedTokens.isNotEmpty()) {
+            clean
+                .map { entry ->
+                    val haystack = "${entry.topic} ${entry.fact}".lowercase()
+                    val score = normalizedTokens.count { tok -> haystack.contains(tok) }
+                    entry to score
+                }
+                .filter { (_, score) -> score > 0 }
+                .sortedWith(compareByDescending<Pair<ZedKnowledgeEntry, Int>> { it.second }.thenByDescending { it.first.createdAt })
+                .take((maxCount * 3) / 5)
+                .map { it.first }
+        } else {
+            emptyList()
+        }
+
+        val selectedKeys = topMatched.mapTo(HashSet()) { it.fact.trim().lowercase() }
+        val recentFill = clean
+            .sortedByDescending { it.createdAt }
+            .filter { selectedKeys.add(it.fact.trim().lowercase()) }
+            .take((maxCount - topMatched.size).coerceAtLeast(0))
+
+        return (topMatched + recentFill).take(maxCount)
+    }
 
     fun parseBookFilter(rawQuery: String, userDept: String? = null, userSem: String? = null): ZedBookFilter {
         val q = rawQuery.lowercase()

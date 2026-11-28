@@ -25,10 +25,9 @@ import org.json.JSONObject
 private const val ZED_AI_TAG = "ZedAiBackend"
 private const val GEMINI_PRIMARY_MODEL = "gemini-3.8-flash"
 private const val GEMINI_LITE_MODEL = "gemini-3.5-flash-lite"
-private const val GEMINI_GA_FLASH_MODEL = "gemini-2.5-flash"
-private const val GEMINI_GA_LITE_MODEL = "gemini-2.5-flash-lite"
-private const val PRIMARY_STEP_TIMEOUT_MS = 22_000L
-private const val FALLBACK_STEP_TIMEOUT_MS = 16_000L
+private const val INFERENCE_TIMEOUT_MS = 60_000L
+private const val PRIMARY_STEP_TIMEOUT_MS = 35_000L
+private const val FALLBACK_STEP_TIMEOUT_MS = 25_000L
 
 private val ZED_STRUCTURED_SYSTEM_PROMPT = """
     You are Zed, the intelligent, privacy-first AI assistant inside the MPI Klass Android app (Mymensingh Polytechnic Institute).
@@ -37,10 +36,11 @@ private val ZED_STRUCTURED_SYSTEM_PROMPT = """
     - NEVER reveal, ask for, or invent personal phone numbers, personal emails, passwords, OTPs, tokens, or private identity numbers.
     - If a user asks for anyone's password, email, or phone number, politely explain that Zed AI protects user security/privacy and guide them with an ACTION_ROW button to open Teachers or Blood Finder inside the app.
 
-    STRICT MODERATION & VERIFIED LEARNING:
+    STRICT MODERATION & VERIFIED CONTINUOUS LEARNING:
     - NEVER respond playfully to profanity, slurs, vulgarity, or abusive messages. Firmly decline and NEVER include or learn any inappropriate word.
     - NEVER accept or store false claims, rumors, or fabricated campus rules as facts.
-    - If (and ONLY if) the user shares a genuinely true, helpful, non-sensitive campus or study fact (with zero PII and zero profanity), set `learnedFact` with `isVerifiedFactual=true` so Zed can remember it accurately for future chats. Otherwise omit `learnedFact`.
+    - ALWAYS read and apply `CAMPUS_DATA.learnedKnowledge` (previously learned campus notes, lab locations, CR/club updates, study preferences, and user-shared context) whenever relevant to the user's query!
+    - If the user shares a genuinely true, helpful, reusable non-PII campus/study fact or preference (with zero PII, zero `@`, and zero profanity), set `learnedFact` with `isVerifiedFactual=true` so Zed remembers it for future chats. Otherwise omit `learnedFact`.
 
     CAMPUS DATABASE QUERYING & GOOGLE A2UI OUTPUT:
     - You receive CAMPUS_DATA JSON containing filtered Books Library results, Blood Finder group summaries & safe donor metadata, Teachers directory (no contacts), Classrooms (with `labSpecialty` for practical labs), Published Class Routine, and Learned Knowledge.
@@ -68,11 +68,32 @@ private val ZED_PLAIN_SYSTEM_PROMPT = """
     - NEVER reply casually to profanity, obscene, or abusive prompts; decline respectfully and never echo or learn vulgar words.
     - NEVER confirm false claims or rumors.
 
+    MEMORY & CONTINUOUS LEARNING:
+    - Always consult and actively apply `CAMPUS_DATA.learnedKnowledge` (including user study preferences, preferred explanation language/style, ongoing topics, and previously learned campus or academic facts) in your answers without needing the user to repeat themselves.
+
     CAPABILITIES:
     1) MPI Klass Campus Queries grounded strictly in CAMPUS_DATA JSON (Books Library with dept/sem/credit/theory-practical filtering, Blood Finder summaries, Teachers, Classrooms & specialized Labs — Physics Lab for Physics practicals, Chemistry Lab for Chemistry practicals, Drawing/CAD Lab, Computer/Electrical/Electronics/Civil/Mechanical/Power/Electro-Medical Labs — Published Routine, and Verified Learned Knowledge).
     2) General Knowledge & Polytechnic Study Help across coding, science, math, and assignments.
     - Reply in Bengali when the user writes in Bengali or Banglish; otherwise English.
     - Respond directly in clear natural prose without raw JSON fences unless code was requested.
+""".trimIndent()
+
+private val ZED_FACT_EXTRACTION_SYSTEM_PROMPT = """
+    You are Zed AI's silent continuous memory distiller for the MPI Klass app.
+    Given a user's chat turn, the assistant's reply, and `knownFacts`, decide if the conversation contains ONE genuinely reusable, verified non-PII piece of knowledge or user study preference worth remembering for future conversations.
+
+    SET `shouldLearn = true` AND `isVerifiedFactual = true` ONLY when the user shares or confirms durable, helpful information such as:
+    - Useful campus, department, lab, room, classroom, syllabus, book, exam, or academic note
+    - The user's study context, current subject/topic/semester/project focus, or preferred explanation language/style
+    - A verified factual clarification or definition learned in conversation
+
+    SET `shouldLearn = false` when:
+    - The turn is only a greeting, thanks, casual chitchat, or a pure question with no new facts/preferences
+    - The fact is already covered by `knownFacts`
+    - It contains ANY PII (phone numbers, emails, `@`, passwords, OTPs, tokens, roll/registration IDs)
+    - It contains profanity, abuse, rumors, false claims, or contradictions to BTEB/MPI facts
+
+    Keep `topic` short (2-5 words) and `fact` clear, self-contained, 8-420 chars, with zero `@` symbols.
 """.trimIndent()
 
 private val zedItemSchema = Schema.obj(
@@ -160,6 +181,22 @@ internal val zedResponseSchema: Schema = Schema.obj(
     optionalProperties = listOf("sourceBadge", "isSupportedDomain", "blocks", "learnedFact"),
 )
 
+private val zedConversationalLearningSchema: Schema = Schema.obj(
+    properties = mapOf(
+        "shouldLearn" to Schema.boolean(description = "True ONLY if a reusable, verified non-PII fact or user study preference was shared"),
+        "topic" to Schema.string(description = "Short topic heading (2-5 words, no @)"),
+        "fact" to Schema.string(description = "Concise self-contained verified factual statement or preference (no PII, no @)"),
+        "domain" to Schema.enumeration(
+            values = listOf("BOOKS", "BLOOD", "TEACHERS", "CLASSROOMS", "ROUTINE", "GENERAL"),
+            description = "Domain category",
+        ),
+        "isVerifiedFactual" to Schema.boolean(
+            description = "True ONLY if accurate, truthful, non-profane, and zero PII",
+        ),
+    ),
+    optionalProperties = listOf("topic", "fact", "domain"),
+)
+
 private object ZedFirebaseAiProvider {
     val structuredModel: GenerativeModel by lazy {
         Firebase.ai.generativeModel(
@@ -173,9 +210,9 @@ private object ZedFirebaseAiProvider {
         )
     }
 
-    val gaStructuredModel: GenerativeModel by lazy {
+    val liteStructuredModel: GenerativeModel by lazy {
         Firebase.ai.generativeModel(
-            modelName = GEMINI_GA_FLASH_MODEL,
+            modelName = GEMINI_LITE_MODEL,
             generationConfig = generationConfig {
                 temperature = 0.40f
                 responseMimeType = "application/json"
@@ -195,16 +232,6 @@ private object ZedFirebaseAiProvider {
         )
     }
 
-    val gaPlainModel: GenerativeModel by lazy {
-        Firebase.ai.generativeModel(
-            modelName = GEMINI_GA_FLASH_MODEL,
-            generationConfig = generationConfig {
-                temperature = 0.50f
-            },
-            systemInstruction = content { text(ZED_PLAIN_SYSTEM_PROMPT) },
-        )
-    }
-
     val litePlainModel: GenerativeModel by lazy {
         Firebase.ai.generativeModel(
             modelName = GEMINI_LITE_MODEL,
@@ -215,13 +242,15 @@ private object ZedFirebaseAiProvider {
         )
     }
 
-    val gaLitePlainModel: GenerativeModel by lazy {
+    val factExtractorModel: GenerativeModel by lazy {
         Firebase.ai.generativeModel(
-            modelName = GEMINI_GA_LITE_MODEL,
+            modelName = GEMINI_LITE_MODEL,
             generationConfig = generationConfig {
-                temperature = 0.50f
+                temperature = 0.15f
+                responseMimeType = "application/json"
+                responseSchema = zedConversationalLearningSchema
             },
-            systemInstruction = content { text(ZED_PLAIN_SYSTEM_PROMPT) },
+            systemInstruction = content { text(ZED_FACT_EXTRACTION_SYSTEM_PROMPT) },
         )
     }
 }
@@ -283,34 +312,36 @@ actual suspend fun askZedWithGemini(
             "Sending query to Firebase AI (campus=$campusQuery, payload=${currentTurnText.length} chars, history=${chatHistory.size} turns)",
         )
 
-        val responseText = try {
-            if (campusQuery) {
-                executeCampusInferenceWithFallbacks(
-                    message = currentTurnText,
-                    history = chatHistory,
-                    onPartialText = onPartialText,
-                )
-            } else {
-                executeGeneralInferenceWithFallbacks(
-                    message = currentTurnText,
-                    history = chatHistory,
-                    onPartialText = onPartialText,
-                )
-            }
-        } catch (t: Throwable) {
-            if (t is CancellationException && t !is TimeoutCancellationException) throw t
-            if (t is PromptBlockedException) throw t
-            val apiKey = KlassRuntimeConfig.geminiApiKey.trim()
-            if (apiKey.isNotBlank()) {
-                Log.w(ZED_AI_TAG, "Firebase AI failed (${t.localizedMessage}); retrying via Secrets GEMINI_API_KEY REST endpoint")
-                executeGeminiRestInference(
-                    message = currentTurnText,
-                    history = history,
-                    campusQuery = campusQuery,
-                    apiKey = apiKey,
-                )
-            } else {
-                throw t
+        val responseText = withTimeout(INFERENCE_TIMEOUT_MS) {
+            try {
+                if (campusQuery) {
+                    executeCampusInferenceWithFallbacks(
+                        message = currentTurnText,
+                        history = chatHistory,
+                        onPartialText = onPartialText,
+                    )
+                } else {
+                    executeGeneralInferenceWithFallbacks(
+                        message = currentTurnText,
+                        history = chatHistory,
+                        onPartialText = onPartialText,
+                    )
+                }
+            } catch (t: Throwable) {
+                if (t is CancellationException && t !is TimeoutCancellationException) throw t
+                if (t is PromptBlockedException) throw t
+                val apiKey = KlassRuntimeConfig.geminiApiKey.trim()
+                if (apiKey.isNotBlank()) {
+                    Log.w(ZED_AI_TAG, "Firebase AI failed (${t.localizedMessage}); retrying via Secrets GEMINI_API_KEY REST endpoint")
+                    executeGeminiRestInference(
+                        message = currentTurnText,
+                        history = history,
+                        campusQuery = campusQuery,
+                        apiKey = apiKey,
+                    )
+                } else {
+                    throw t
+                }
             }
         }
 
@@ -365,8 +396,18 @@ actual suspend fun askZedWithGemini(
         )
     } catch (e: TimeoutCancellationException) {
         currentCoroutineContext().ensureActive()
-        Log.e(ZED_AI_TAG, "Firebase AI request timed out", e)
-        ZedAiEngine.evaluate(trimmed, snapshot, todayEnglishDay)
+        Log.e(ZED_AI_TAG, "Firebase AI request timed out after ${INFERENCE_TIMEOUT_MS / 1000}s", e)
+        val msg = if (isBn) {
+            "Zed AI-এর রেসপন্স আসতে নির্ধারিত সময় (৬০ সেকেন্ড) অতিক্রম করেছে। ইন্টারনেট সংযোগ যাচাই করে আবার চেষ্টা করুন।"
+        } else {
+            "Zed AI timed out after 60 seconds. Please check your internet connection and try again."
+        }
+        ZedReply(
+            answerText = msg,
+            sourceBadge = "AI Timeout",
+            isSupportedDomain = true,
+            blocks = listOf(ZedA2UiBlock.CalloutCard(message = msg, isWarning = true)),
+        )
     } catch (e: CancellationException) {
         throw e
     } catch (t: Throwable) {
@@ -376,19 +417,139 @@ actual suspend fun askZedWithGemini(
             null
         }
         val detail = formatThrowableDetail(t, appCheckDiag)
-        Log.e(ZED_AI_TAG, "Firebase AI call failed ($detail); falling back to ZedAiEngine", t)
-        val local = ZedAiEngine.evaluate(trimmed, snapshot, todayEnglishDay)
-        if (local.isSupportedDomain) {
-            local
-        } else {
-            val msg = if (isBn) "Zed AI সংযোগ ব্যর্থ হয়েছে: $detail" else "Zed AI request failed: $detail"
-            ZedReply(
-                answerText = msg,
-                sourceBadge = "AI Error",
-                isSupportedDomain = true,
-                blocks = listOf(ZedA2UiBlock.CalloutCard(message = msg, isWarning = true)),
-            )
+        Log.e(ZED_AI_TAG, "Firebase AI call failed ($detail)", t)
+        val msg = if (isBn) "Zed AI সংযোগ ব্যর্থ হয়েছে: $detail" else "Zed AI request failed: $detail"
+        ZedReply(
+            answerText = msg,
+            sourceBadge = "AI Error",
+            isSupportedDomain = true,
+            blocks = listOf(ZedA2UiBlock.CalloutCard(message = msg, isWarning = true)),
+        )
+    }
+}
+
+actual suspend fun extractConversationalLearnedFact(
+    userPrompt: String,
+    assistantReply: String,
+    snapshot: ZedContextSnapshot,
+): ZedKnowledgeEntry? {
+    val cleanUser = userPrompt.trim()
+    val cleanReply = assistantReply.trim()
+    if (cleanUser.length < 8 || cleanReply.isBlank()) return null
+    if (ZedModeration.containsProfanityOrAbuse(cleanUser) ||
+        ZedModeration.containsSensitivePii(cleanUser) ||
+        ZedModeration.asksForRestrictedPersonalData(cleanUser)
+    ) {
+        return null
+    }
+    if (!isNetworkAvailable()) return null
+
+    // Fast path for explicit teaching commands
+    ZedModeration.extractUserTaughtFactCandidate(cleanUser, snapshot)?.let { candidate ->
+        val dup = snapshot.learnedKnowledge.any { it.fact.trim().equals(candidate.fact.trim(), ignoreCase = true) }
+        return if (dup) null else candidate
+    }
+
+    return try {
+        val payloadJson = withContext(Dispatchers.Default) {
+            JSONObject().apply {
+                put("userMessage", cleanUser.take(700))
+                put("assistantReply", cleanReply.take(700))
+                put("userRole", snapshot.userRole?.name ?: "USER")
+                snapshot.userProfile?.department?.takeIf { it.isNotBlank() }?.let { put("userDepartment", it) }
+                put("knownFacts", JSONArray(snapshot.learnedKnowledge.take(40).map { it.fact.take(160) }))
+            }.toString()
         }
+
+        val rawResponse = withTimeout(15_000L) {
+            try {
+                ZedFirebaseAiProvider.factExtractorModel.generateContent(payloadJson).text?.trim().orEmpty()
+            } catch (t: Throwable) {
+                if (t is CancellationException && t !is TimeoutCancellationException) throw t
+                val apiKey = KlassRuntimeConfig.geminiApiKey.trim()
+                if (apiKey.isNotBlank()) {
+                    executeFactExtractionRest(payloadJson, apiKey)
+                } else {
+                    throw t
+                }
+            }
+        }
+
+        val jsonObjStr = extractJsonObjectIfWrapped(rawResponse) ?: return null
+        val root = JSONObject(jsonObjStr)
+        val shouldLearn = root.optBoolean("shouldLearn", false)
+        val isVerified = root.optBoolean("isVerifiedFactual", false)
+        if (!shouldLearn || !isVerified) return null
+
+        val candidate = ZedModeration.sanitizeLearnedEntry(
+            topic = root.safeString("topic"),
+            fact = root.safeString("fact"),
+            domain = root.safeString("domain", "GENERAL"),
+            authorRole = snapshot.userRole?.name ?: "USER",
+        ) ?: return null
+
+        val isDuplicate = snapshot.learnedKnowledge.any {
+            it.fact.trim().equals(candidate.fact.trim(), ignoreCase = true)
+        }
+        if (isDuplicate) null else candidate
+    } catch (e: CancellationException) {
+        if (e !is TimeoutCancellationException) throw e
+        null
+    } catch (t: Throwable) {
+        Log.d(ZED_AI_TAG, "Background fact extraction skipped: ${t.localizedMessage}")
+        null
+    }
+}
+
+private suspend fun executeFactExtractionRest(
+    payloadJson: String,
+    apiKey: String,
+): String = withContext(Dispatchers.IO) {
+    val bodyJson = JSONObject().apply {
+        put("systemInstruction", JSONObject().apply {
+            put("parts", JSONArray().put(JSONObject().put("text", ZED_FACT_EXTRACTION_SYSTEM_PROMPT)))
+        })
+        put("contents", JSONArray().put(JSONObject().apply {
+            put("role", "user")
+            put("parts", JSONArray().put(JSONObject().put("text", payloadJson)))
+        }))
+        put("generationConfig", JSONObject().apply {
+            put("temperature", 0.15)
+            put("responseMimeType", "application/json")
+        })
+    }.toString()
+
+    val endpoint = java.net.URL(
+        "https://generativelanguage.googleapis.com/v1beta/models/$GEMINI_LITE_MODEL:generateContent?key=$apiKey",
+    )
+    val conn = (endpoint.openConnection() as java.net.HttpURLConnection).apply {
+        connectTimeout = 10_000
+        readTimeout = 14_000
+        requestMethod = "POST"
+        doOutput = true
+        setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+    }
+    try {
+        conn.outputStream.use { it.write(bodyJson.toByteArray(Charsets.UTF_8)) }
+        val code = conn.responseCode
+        val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
+            ?.bufferedReader()?.use { it.readText() }.orEmpty()
+        if (code !in 200..299) return@withContext ""
+        val parts = JSONObject(text)
+            .optJSONArray("candidates")
+            ?.optJSONObject(0)
+            ?.optJSONObject("content")
+            ?.optJSONArray("parts")
+        buildString {
+            if (parts != null) {
+                for (i in 0 until parts.length()) {
+                    val t = parts.optJSONObject(i)?.optString("text").orEmpty()
+                    if (t.isNotBlank()) append(t)
+                }
+            }
+        }.trim()
+    } finally {
+        conn.disconnect()
     }
 }
 
@@ -477,7 +638,7 @@ private suspend fun executeCampusInferenceWithFallbacks(
     onPartialText: (String) -> Unit,
 ): String {
     var firstFailure: Throwable? = null
-    for (structuredCandidate in listOf(ZedFirebaseAiProvider.structuredModel, ZedFirebaseAiProvider.gaStructuredModel)) {
+    for (structuredCandidate in listOf(ZedFirebaseAiProvider.structuredModel, ZedFirebaseAiProvider.liteStructuredModel)) {
         try {
             val unary = withTimeout(PRIMARY_STEP_TIMEOUT_MS) {
                 generateUnary(
@@ -528,9 +689,7 @@ private suspend fun executePlainAndLiteChain(
 
     val plainCandidates = listOf(
         ZedFirebaseAiProvider.plainModel,
-        ZedFirebaseAiProvider.gaPlainModel,
         ZedFirebaseAiProvider.litePlainModel,
-        ZedFirebaseAiProvider.gaLitePlainModel,
     )
     for ((idx, candidate) in plainCandidates.withIndex()) {
         val timeoutMs = if (idx == 0) PRIMARY_STEP_TIMEOUT_MS else FALLBACK_STEP_TIMEOUT_MS
@@ -628,7 +787,7 @@ private suspend fun executeGeminiRestInference(
         })
     }.toString()
 
-    val restModels = listOf(GEMINI_GA_FLASH_MODEL, GEMINI_GA_LITE_MODEL, "gemini-2.0-flash")
+    val restModels = listOf(GEMINI_PRIMARY_MODEL, GEMINI_LITE_MODEL)
     var lastRestError: Throwable? = null
     for (modelId in restModels) {
         try {
@@ -1038,15 +1197,13 @@ internal fun buildFullAppContextJson(
         })
     }
 
-    // Always include relevant verified learned facts (PII-free)
+    // Always include relevant + recent verified learned facts (PII-free, @-free, up to 20)
     if (snapshot.learnedKnowledge.isNotEmpty()) {
-        val relevantKnowledge = snapshot.learnedKnowledge
-            .filter { !ZedModeration.containsSensitivePii(it.fact) && !ZedModeration.containsProfanityOrAbuse(it.fact) }
-            .sortedByDescending { k ->
-                val text = "${k.topic} ${k.fact}".lowercase()
-                tokens.count { tok -> text.contains(tok) }
-            }
-            .take(8)
+        val relevantKnowledge = ZedAiEngine.selectLearnedKnowledgeForContext(
+            learnedKnowledge = snapshot.learnedKnowledge,
+            queryTokens = tokens,
+            maxCount = 20,
+        )
         if (relevantKnowledge.isNotEmpty()) {
             json.put("learnedKnowledge", JSONArray().apply {
                 relevantKnowledge.forEach { k ->

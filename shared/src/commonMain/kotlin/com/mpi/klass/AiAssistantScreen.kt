@@ -175,6 +175,11 @@ fun AiAssistantScreen(
                     } else null
                 }
 
+                val mergedKnowledge = (contextSnapshot.learnedKnowledge + knowledgeDef.await())
+                    .distinctBy { it.fact.trim().lowercase() }
+                    .sortedByDescending { it.createdAt }
+                    .take(200)
+
                 contextSnapshot = ZedContextSnapshot(
                     books = booksDef.await(),
                     teachers = teachersDef.await(),
@@ -182,7 +187,7 @@ fun AiAssistantScreen(
                     classrooms = classroomsDef.await(),
                     routinePlan = routineDef.await(),
                     donors = donorsDef.await(),
-                    learnedKnowledge = knowledgeDef.await(),
+                    learnedKnowledge = mergedKnowledge,
                     userProfile = studentProfDef.await(),
                     userFullProfile = fullProfDef.await(),
                     userRole = userRole,
@@ -212,6 +217,40 @@ fun AiAssistantScreen(
                 ),
             )
         )
+    }
+
+    fun applyLearnedKnowledge(entry: ZedKnowledgeEntry, targetMessageId: String): Boolean {
+        val cleanFact = entry.fact.trim()
+        val cleanTopic = entry.topic.trim()
+        if (cleanFact.isBlank() || cleanTopic.isBlank()) return false
+        if (cleanTopic.contains('@') || cleanFact.contains('@')) return false
+
+        val alreadyKnown = contextSnapshot.learnedKnowledge.any {
+            it.fact.trim().equals(cleanFact, ignoreCase = true)
+        }
+        if (alreadyKnown) return false
+
+        val now = getCurrentTimeMillis()
+        val savedEntry = entry.copy(
+            id = entry.id.ifBlank { "zk_${now}_${(100..999).random()}" },
+            topic = cleanTopic.take(115),
+            fact = cleanFact.take(480),
+            verified = true,
+            createdAt = now,
+        )
+        contextSnapshot = contextSnapshot.copy(
+            learnedKnowledge = (listOf(savedEntry) + contextSnapshot.learnedKnowledge)
+                .distinctBy { it.fact.trim().lowercase() }
+                .take(200),
+        )
+        val targetIdx = messages.indexOfFirst { it.id == targetMessageId }
+        if (targetIdx >= 0 && !messages[targetIdx].learnedSaved) {
+            messages[targetIdx] = messages[targetIdx].copy(learnedSaved = true)
+        }
+        scope.launch {
+            runCatching { saveZedKnowledgeInFirestore(savedEntry) }
+        }
+        return true
     }
 
     fun sendMessage(userPrompt: String) {
@@ -260,36 +299,44 @@ fun AiAssistantScreen(
                         }
                     },
                 )
-                val learnedEntry = reply.learnedFact
-                var savedKnowledge = false
-                if (learnedEntry != null) {
-                    val savedEntry = learnedEntry.copy(
-                        id = learnedEntry.id.ifBlank { "zk_${getCurrentTimeMillis()}_${(100..999).random()}" },
-                        createdAt = getCurrentTimeMillis(),
-                    )
-                    contextSnapshot = contextSnapshot.copy(
-                        learnedKnowledge = (listOf(savedEntry) + contextSnapshot.learnedKnowledge)
-                            .distinctBy { it.fact.lowercase() }
-                            .take(150),
-                    )
-                    savedKnowledge = true
-                    launch {
-                        runCatching { saveZedKnowledgeInFirestore(savedEntry) }
-                    }
-                }
                 val finalMsg = AiChatMessage(
                     id = replyId,
                     text = reply.answerText,
                     isFromUser = false,
                     sourceBadge = reply.sourceBadge,
                     blocks = reply.blocks,
-                    learnedSaved = savedKnowledge,
+                    learnedSaved = false,
                 )
                 val existingIdx = messages.indexOfFirst { it.id == replyId }
                 if (existingIdx >= 0) {
                     messages[existingIdx] = finalMsg
                 } else {
                     messages.add(finalMsg)
+                }
+
+                val directLearned = reply.learnedFact
+                if (directLearned != null) {
+                    applyLearnedKnowledge(directLearned, replyId)
+                } else {
+                    val isErrorOrOffline = reply.wasModerated ||
+                        reply.sourceBadge.contains("Error", ignoreCase = true) ||
+                        reply.sourceBadge.contains("Timeout", ignoreCase = true) ||
+                        reply.sourceBadge.contains("Offline", ignoreCase = true)
+                    if (!isErrorOrOffline && trimmed.length >= 8) {
+                        val snapshotForLearning = contextSnapshot
+                        scope.launch {
+                            val extracted = runCatching {
+                                extractConversationalLearnedFact(
+                                    userPrompt = trimmed,
+                                    assistantReply = reply.answerText,
+                                    snapshot = snapshotForLearning,
+                                )
+                            }.getOrNull()
+                            if (extracted != null) {
+                                applyLearnedKnowledge(extracted, replyId)
+                            }
+                        }
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
