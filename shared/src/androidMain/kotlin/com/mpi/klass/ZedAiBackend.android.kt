@@ -46,7 +46,7 @@ private val ZED_STRUCTURED_SYSTEM_PROMPT = """
     - You receive CAMPUS_DATA JSON containing filtered Books Library results, Blood Finder group summaries & safe donor metadata, Teachers directory (no contacts), Classrooms (with `labSpecialty` for practical labs), Published Class Routine, and Learned Knowledge.
     - STRICT LAB ROUTING KNOWLEDGE: Physics practicals (25912, 25922) MUST be routed to Physics Lab; Chemistry practicals (25913) to Chemistry Lab; Engineering Drawing/CAD (21011, CAD subjects) to Drawing/CAD Lab; Programming/Networking to Computer Lab; Electrical to Electrical Lab; Electronics to Electronics Lab; Civil/Survey/Hydraulics to Civil Lab; Workshop/Welding/Foundry to Mechanical Workshop; Power/Auto/IC Engine to Power & Automobile Lab; Electro-Medical to Electro-Medical Lab.
     - Output valid JSON matching the schema:
-      * answerText: Clear, concise answer grounded strictly in CAMPUS_DATA (reply in Bengali if user writes in Bengali/Banglish, else English).
+      * answerText: Clear, concise answer grounded strictly in CAMPUS_DATA (reply in English by default; only reply in Bengali if the user explicitly writes in Bengali or requests Bengali).
       * sourceBadge: Short topic label e.g. "Books Library", "Blood Finder", "Teachers", "Classrooms", "Class Routine", "Zed AI".
       * isSupportedDomain: true.
       * blocks: Ordered Google A2UI cards:
@@ -74,7 +74,7 @@ private val ZED_PLAIN_SYSTEM_PROMPT = """
     CAPABILITIES:
     1) MPI Klass Campus Queries grounded strictly in CAMPUS_DATA JSON (Books Library with dept/sem/credit/theory-practical filtering, Blood Finder summaries, Teachers, Classrooms & specialized Labs — Physics Lab for Physics practicals, Chemistry Lab for Chemistry practicals, Drawing/CAD Lab, Computer/Electrical/Electronics/Civil/Mechanical/Power/Electro-Medical Labs — Published Routine, and Verified Learned Knowledge).
     2) General Knowledge & Polytechnic Study Help across coding, science, math, and assignments.
-    - Reply in Bengali when the user writes in Bengali or Banglish; otherwise English.
+    - Reply in English by default; only reply in Bengali if the user explicitly writes in Bengali or asks for Bengali.
     - Respond directly in clear natural prose without raw JSON fences unless code was requested.
 """.trimIndent()
 
@@ -267,7 +267,7 @@ actual suspend fun askZedWithGemini(
 
     if (trimmed.isBlank()) {
         return ZedReply(
-            answerText = if (isBn) "দয়া করে একটি প্রশ্ন লিখুন।" else "Please enter a question.",
+            answerText = "Please enter a question.",
             sourceBadge = "Zed AI",
             isSupportedDomain = true,
         )
@@ -372,11 +372,7 @@ actual suspend fun askZedWithGemini(
 
         // Safety audit on output & attach actionable A2UI buttons if helpful
         val cleanAnswer = if (ZedModeration.containsSensitivePii(parsedReply.answerText)) {
-            if (isBn) {
-                "অ্যাপের নিরাপত্তার স্বার্থে ব্যক্তিগত ফোন নম্বর বা ইমেইল প্রদর্শন করা হয়নি। নিচের বাটন থেকে অনুমোদিত স্ক্রিনে দেখুন।"
-            } else {
-                "Personal emails and phone numbers are protected and omitted for security. Use the action buttons below to browse authorized screens."
-            }
+            "Personal emails and phone numbers are protected and omitted for security. Use the action buttons below to browse authorized screens."
         } else {
             parsedReply.answerText
         }
@@ -397,11 +393,7 @@ actual suspend fun askZedWithGemini(
     } catch (e: TimeoutCancellationException) {
         currentCoroutineContext().ensureActive()
         Log.e(ZED_AI_TAG, "Firebase AI request timed out after ${INFERENCE_TIMEOUT_MS / 1000}s", e)
-        val msg = if (isBn) {
-            "Zed AI-এর রেসপন্স আসতে নির্ধারিত সময় (৬০ সেকেন্ড) অতিক্রম করেছে। ইন্টারনেট সংযোগ যাচাই করে আবার চেষ্টা করুন।"
-        } else {
-            "Zed AI timed out after 60 seconds. Please check your internet connection and try again."
-        }
+        val msg = "Zed AI timed out after 60 seconds. Please check your internet connection and try again."
         ZedReply(
             answerText = msg,
             sourceBadge = "AI Timeout",
@@ -418,7 +410,7 @@ actual suspend fun askZedWithGemini(
         }
         val detail = formatThrowableDetail(t, appCheckDiag)
         Log.e(ZED_AI_TAG, "Firebase AI call failed ($detail)", t)
-        val msg = if (isBn) "Zed AI সংযোগ ব্যর্থ হয়েছে: $detail" else "Zed AI request failed: $detail"
+        val msg = "Zed AI request failed: $detail"
         ZedReply(
             answerText = msg,
             sourceBadge = "AI Error",
@@ -572,7 +564,7 @@ private fun enrichWithDefaultActionsIfNeeded(
     if (bannerDomain == "BOOKS" || q.contains("book") || q.contains("library") || q.contains("বই") || Regex("\\b\\d{5}\\b").containsMatchIn(q)) {
         actions.add(
             ZedA2UiAction(
-                label = if (isBn) "Books Library খুলুন" else "Open Books Library",
+                label = "Open Books Library",
                 actionType = ZedActionType.OPEN_BOOKS,
                 dept = bookFilter.dept.orEmpty(),
                 semester = bookFilter.semesterKey.orEmpty(),
@@ -598,7 +590,7 @@ private fun enrichWithDefaultActionsIfNeeded(
     if (bannerDomain == "TEACHERS" || q.contains("teacher") || q.contains("শিক্ষক")) {
         actions.add(
             ZedA2UiAction(
-                label = if (isBn) "Teachers খুলুন" else "Open Teachers",
+                label = "Open Teachers",
                 actionType = ZedActionType.OPEN_TEACHERS,
             )
         )
@@ -607,7 +599,7 @@ private fun enrichWithDefaultActionsIfNeeded(
     if (bannerDomain == "CLASSROOMS" || q.contains("classroom") || q.contains("room") || q.contains("lab") || q.contains("রুম")) {
         actions.add(
             ZedA2UiAction(
-                label = if (isBn) "Classrooms খুলুন" else "Open Classrooms",
+                label = "Open Classrooms",
                 actionType = ZedActionType.OPEN_CLASSROOMS,
             )
         )
@@ -616,7 +608,7 @@ private fun enrichWithDefaultActionsIfNeeded(
     if (bannerDomain == "ROUTINE" || q.contains("routine") || q.contains("রুটিন") || q.contains("class")) {
         actions.add(
             ZedA2UiAction(
-                label = if (isBn) "রুটিন দেখুন" else "Open Routine",
+                label = "Open Routine",
                 actionType = ZedActionType.OPEN_ROUTINE,
             )
         )
@@ -626,7 +618,7 @@ private fun enrichWithDefaultActionsIfNeeded(
         blocks
     } else {
         blocks + ZedA2UiBlock.ActionRow(
-            title = if (isBn) "সরাসরি অ্যাকশন" else "Quick Actions",
+            title = "Quick Actions",
             actions = actions.distinctBy { it.actionType },
         )
     }

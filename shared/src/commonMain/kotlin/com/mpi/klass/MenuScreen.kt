@@ -935,11 +935,11 @@ fun AppUpdateManagerSubScreen(
         val cleanVersion = latestVersion.trim().removePrefix("v").removePrefix("V").trim()
         val normalizedUrl = KlassUpdateUtils.normalizeApkDownloadUrl(apkUrl)
         if (enabled && (cleanVersion.isBlank() || normalizedUrl.isBlank())) {
-            showToast("ভার্সন এবং APK ডাউনলোড লিংক উভয়ই দিন।".localized(currentLang))
+            showToast("Please enter both a version and an APK download link.")
             return
         }
         if (normalizedUrl.isNotBlank() && !normalizedUrl.startsWith("https://", ignoreCase = true)) {
-            showToast("সঠিক https:// APK ডাউনলোড লিংক দিন।".localized(currentLang))
+            showToast("Please enter a valid https:// APK download link.")
             return
         }
         isSaving = true
@@ -957,11 +957,11 @@ fun AppUpdateManagerSubScreen(
                 if (res.isSuccess) {
                     apkUrl = normalizedUrl
                     latestVersion = cleanVersion
-                    showToast("অ্যাপ আপডেট কনফিগ সফলভাবে সেভ হয়েছে!".localized(currentLang))
+                    showToast("App update configuration saved successfully!")
                 } else {
                     showToast(
                         res.exceptionOrNull()?.message
-                            ?: "Firestore-এ সেভ করা যায়নি।".localized(currentLang),
+                            ?: "Could not save to Firestore.",
                     )
                 }
             } finally {
@@ -1026,8 +1026,8 @@ fun AppUpdateManagerSubScreen(
                     )
                     SocialInsetDivider(startIndent = 72.dp)
                     SignInToggleRow(
-                        title = "বাধ্যতামূলক আপডেট".localized(),
-                        subtitle = "ব্যবহার চালিয়ে যেতে আপডেট ইনস্টল করতে হবে। এড়িয়ে যাওয়ার সুযোগ নেই।".localized(),
+                        title = "Mandatory update",
+                        subtitle = "Users must install the update to continue using the app.",
                         icon = ShieldIcon,
                         accent = KlassFeaturePalette.admin(isDark).primary,
                         isDark = isDark,

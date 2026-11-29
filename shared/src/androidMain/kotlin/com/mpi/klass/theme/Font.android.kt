@@ -19,3 +19,6 @@ actual fun getHindSiliguriFontFamily(): FontFamily = FontFamily(
     Font(Res.font.hind_siliguri_semibold, FontWeight.SemiBold),
     Font(Res.font.hind_siliguri_bold, FontWeight.Bold),
 )
+
+@Composable
+actual fun getPlatformAppFontFamily(): FontFamily = FontFamily.Default

@@ -56,6 +56,7 @@ import com.mpi.klass.theme.KlassFeaturePalette
 import com.mpi.klass.theme.SparkleIcon
 import com.mpi.klass.theme.ThemeMode
 import com.mpi.klass.theme.UsersGroupIcon
+import com.mpi.klass.theme.getPlatformAppFontFamily
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
@@ -108,7 +109,7 @@ fun GuestHomeScreen(
         }
     }
 
-    val hindSiliguri = FontFamily.Default
+    val hindSiliguri = getPlatformAppFontFamily()
     val tabBackStack = remember { mutableStateListOf("home") }
     val selectedTab = tabBackStack.lastOrNull() ?: "home"
 

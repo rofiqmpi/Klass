@@ -596,7 +596,7 @@ private fun FullScreenTeacherDetailScreen(
         MinimalFullScreenSheet(
             title = "Teacher Profile".localized(),
             subtitle = "Faculty Directory".localized(),
-            levelLabel = "শিক্ষক তালিকা • প্রোফাইল",
+            levelLabel = "Teachers Directory • Profile",
             icon = GraduationCapIcon,
             accent = deptAcc.primary,
             isDark = isDark,
@@ -805,7 +805,7 @@ private fun FullScreenTeacherDetailScreen(
             MinimalFullScreenSheet(
                 title = "Assigned Subjects".localized(),
                 subtitle = teacher.name.ifBlank { teacher.email.substringBefore("@") },
-                levelLabel = "শিক্ষক তালিকা • বিষয়সমূহ",
+                levelLabel = "Teachers Directory • Subjects",
                 icon = BookIcon,
                 accent = KlassFeaturePalette.teaching(isDark).primary,
                 isDark = isDark,

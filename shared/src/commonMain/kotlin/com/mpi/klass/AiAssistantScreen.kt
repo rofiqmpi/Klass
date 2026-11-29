@@ -129,7 +129,7 @@ fun AiAssistantScreen(
     val firstName = remember(userDisplayName) {
         userDisplayName.trim().split(" ").firstOrNull()
             ?.takeIf { it.isNotBlank() && !it.equals("User", true) }
-            ?: "বন্ধু"
+            ?: "Friend"
     }
 
     var contextSnapshot by remember {
@@ -205,7 +205,7 @@ fun AiAssistantScreen(
         mutableStateListOf(
             AiChatMessage(
                 id = "zed_welcome",
-                text = "হাই $firstName! আমি Zed।\nMPI Klass অ্যাপের যেকোনো তথ্য কিংবা দুনিয়ার যেকোনো সাধারণ প্রশ্ন নির্দ্বিধায় জিজ্ঞাসা করুন।",
+                text = "Hi $firstName! I'm Zed.\nAsk anything about MPI Klass or any general question.",
                 isFromUser = false,
                 sourceBadge = "Zed AI",
                 blocks = listOf(
@@ -342,12 +342,7 @@ fun AiAssistantScreen(
                 throw e
             } catch (t: Throwable) {
                 val detail = t.message?.takeIf { it.isNotBlank() } ?: t::class.simpleName ?: "Unknown error"
-                val isBn = ZedAiEngine.prefersBengali(trimmed)
-                val errMsg = if (isBn) {
-                    "Zed AI রেসপন্স করতে পারেনি: $detail"
-                } else {
-                    "Zed AI could not respond: $detail"
-                }
+                val errMsg = "Zed AI could not respond: $detail"
                 val errBubble = AiChatMessage(
                     id = if (hasStreamBubble) replyId else "z_${baseId}_err",
                     text = errMsg,
@@ -396,7 +391,7 @@ fun AiAssistantScreen(
                                 messages.add(
                                     AiChatMessage(
                                         id = "zed_reset_${getCurrentTimeMillis()}",
-                                        text = "নতুন চ্যাট শুরু হলো, $firstName! ক্যাম্পাস বা যেকোনো বিষয়ে প্রশ্ন লিখুন।",
+                                        text = "Started a new chat, $firstName! Ask anything about campus or any general topic.",
                                         isFromUser = false,
                                         sourceBadge = "Zed AI",
                                         blocks = listOf(
@@ -512,7 +507,7 @@ fun AiAssistantScreen(
                             ) {
                                 if (inputText.isEmpty()) {
                                     Text(
-                                        text = "যেকোনো প্রশ্ন লিখুন...".localized(),
+                                        text = "Ask anything...",
                                         fontSize = 15.sp,
                                         fontFamily = hindSiliguri,
                                         color = cs.onSurfaceVariant,

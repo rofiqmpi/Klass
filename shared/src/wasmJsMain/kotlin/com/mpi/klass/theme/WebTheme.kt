@@ -34,6 +34,9 @@ actual fun getHindSiliguriFontFamily(): FontFamily = FontFamily(
 )
 
 @Composable
+actual fun getPlatformAppFontFamily(): FontFamily = getHindSiliguriFontFamily()
+
+@Composable
 actual fun SystemBarTheme(isDark: Boolean) {
     // Browsers have no system bars to tint.
 }

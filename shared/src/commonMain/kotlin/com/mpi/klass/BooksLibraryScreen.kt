@@ -500,7 +500,7 @@ fun BooksLibraryScreen(
             MinimalFullScreenSheet(
                 title = "Filter Books".localized(),
                 subtitle = "${filteredBooks.size} matching books",
-                levelLabel = "বই লাইব্রেরি • ফিল্টার",
+                levelLabel = "Books Library • Filter",
                 icon = FilterIcon,
                 accent = booksAccent.primary,
                 isDark = isDark,
@@ -691,7 +691,7 @@ private fun BookDetailFullSubScreen(
         MinimalFullScreenSheet(
             title = book.title.localized(),
             subtitle = if (cleanCode.isNotBlank()) "Subject Code $cleanCode" else "BTEB Curriculum Book",
-            levelLabel = "বই লাইব্রেরি • বিস্তারিত",
+            levelLabel = "Books Library • Details",
             icon = BookIcon,
             accent = booksAccent.primary,
             isDark = isDark,
@@ -1015,7 +1015,7 @@ private fun FullScreenBookFormScreen(
     MinimalFullScreenSheet(
         title = if (initialBook == null) "Add Book" else "Edit Book",
         subtitle = "BTEB Curriculum Catalog".localized(),
-        levelLabel = if (initialBook == null) "বই লাইব্রেরি • নতুন বই" else "বই লাইব্রেরি • এডিট",
+        levelLabel = if (initialBook == null) "Books Library • Add Book" else "Books Library • Edit Book",
         icon = BookIcon,
         accent = booksAccent.primary,
         isDark = isDark,

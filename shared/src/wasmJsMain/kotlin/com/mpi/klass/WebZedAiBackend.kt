@@ -17,7 +17,7 @@ private val WEB_ZED_STRUCTURED_SYSTEM_PROMPT = """
     - You receive CAMPUS_DATA JSON containing filtered Books Library results, Blood Finder group summaries & safe donor metadata, Teachers directory (no contacts), Classrooms (with `labSpecialty` for practical labs), Published Class Routine, and Learned Knowledge.
     - STRICT LAB ROUTING KNOWLEDGE: Physics practicals (25912, 25922) MUST be routed to Physics Lab; Chemistry practicals (25913) to Chemistry Lab; Engineering Drawing/CAD (21011, CAD subjects) to Drawing/CAD Lab; Programming/Networking to Computer Lab; Electrical to Electrical Lab; Electronics to Electronics Lab; Civil/Survey/Hydraulics to Civil Lab; Workshop/Welding/Foundry to Mechanical Workshop; Power/Auto/IC Engine to Power & Automobile Lab; Electro-Medical to Electro-Medical Lab.
     - Output valid JSON matching the schema:
-      * answerText: Clear, concise answer grounded strictly in CAMPUS_DATA (reply in Bengali if user writes in Bengali/Banglish, else English).
+      * answerText: Clear, concise answer grounded strictly in CAMPUS_DATA (reply in English by default; only reply in Bengali if the user explicitly writes in Bengali or requests Bengali).
       * sourceBadge: Short topic label e.g. "Books Library", "Blood Finder", "Teachers", "Classrooms", "Class Routine", "Zed AI".
       * isSupportedDomain: true.
       * blocks: Ordered Google A2UI cards (HEADER_BANNER, STAT_ROW, KEY_VALUE_CARD, ENTITY_LIST, SCHEDULE_LIST, CALLOUT, ACTION_ROW).
@@ -38,7 +38,7 @@ private val WEB_ZED_PLAIN_SYSTEM_PROMPT = """
     CAPABILITIES:
     1) MPI Klass Campus Queries grounded strictly in CAMPUS_DATA JSON (Books Library, Blood Finder summaries, Teachers, Classrooms & specialized Labs, Published Routine, and Verified Learned Knowledge).
     2) General Knowledge & Polytechnic Study Help across coding, science, math, and assignments.
-    - Reply in Bengali when the user writes in Bengali or Banglish; otherwise English.
+    - Reply in English by default; only reply in Bengali if the user explicitly writes in Bengali or asks for Bengali.
     - Respond directly in clear natural prose without raw JSON fences unless code was requested.
 """.trimIndent()
 
@@ -537,7 +537,7 @@ private fun enrichWebActionsIfNeeded(
     if (bannerDomain == "BOOKS" || q.contains("book") || q.contains("library") || q.contains("বই") || WEB_SUBJECT_CODE_REGEX.containsMatchIn(q)) {
         actions.add(
             ZedA2UiAction(
-                label = if (isBn) "Books Library খুলুন" else "Open Books Library",
+                label = "Open Books Library",
                 actionType = ZedActionType.OPEN_BOOKS,
                 dept = bookFilter.dept.orEmpty(),
                 semester = bookFilter.semesterKey.orEmpty(),
@@ -563,7 +563,7 @@ private fun enrichWebActionsIfNeeded(
     if (bannerDomain == "TEACHERS" || q.contains("teacher") || q.contains("শিক্ষক")) {
         actions.add(
             ZedA2UiAction(
-                label = if (isBn) "Teachers খুলুন" else "Open Teachers",
+                label = "Open Teachers",
                 actionType = ZedActionType.OPEN_TEACHERS,
             )
         )
@@ -572,7 +572,7 @@ private fun enrichWebActionsIfNeeded(
     if (bannerDomain == "CLASSROOMS" || q.contains("classroom") || q.contains("room") || q.contains("lab") || q.contains("রুম")) {
         actions.add(
             ZedA2UiAction(
-                label = if (isBn) "Classrooms খুলুন" else "Open Classrooms",
+                label = "Open Classrooms",
                 actionType = ZedActionType.OPEN_CLASSROOMS,
             )
         )
@@ -581,7 +581,7 @@ private fun enrichWebActionsIfNeeded(
     if (bannerDomain == "ROUTINE" || q.contains("routine") || q.contains("রুটিন") || q.contains("class")) {
         actions.add(
             ZedA2UiAction(
-                label = if (isBn) "রুটিন দেখুন" else "Open Routine",
+                label = "Open Routine",
                 actionType = ZedActionType.OPEN_ROUTINE,
             )
         )
@@ -591,7 +591,7 @@ private fun enrichWebActionsIfNeeded(
         blocks
     } else {
         blocks + ZedA2UiBlock.ActionRow(
-            title = if (isBn) "সরাসরি অ্যাকশন" else "Quick Actions",
+            title = "Quick Actions",
             actions = actions.distinctBy { it.actionType },
         )
     }
@@ -609,7 +609,7 @@ internal suspend fun askWebZedWithGemini(
 
     if (trimmed.isBlank()) {
         return ZedReply(
-            answerText = if (isBn) "দয়া করে একটি প্রশ্ন লিখুন।" else "Please enter a question.",
+            answerText = "Please enter a question.",
             sourceBadge = "Zed AI",
             isSupportedDomain = true,
         )
@@ -648,11 +648,7 @@ internal suspend fun askWebZedWithGemini(
 
     val res = WebFirebaseBridge.askZedAi(reqPayload, onPartialText)
     if (res == null) {
-        val msg = if (isBn) {
-            "Zed AI-এর রেসপন্স আসতে নির্ধারিত সময় (৬০ সেকেন্ড) অতিক্রম করেছে। আবার চেষ্টা করুন।"
-        } else {
-            "Zed AI timed out after 60 seconds. Please try again."
-        }
+        val msg = "Zed AI timed out after 60 seconds. Please try again."
         return ZedReply(
             answerText = msg,
             sourceBadge = "AI Timeout",
@@ -663,7 +659,7 @@ internal suspend fun askWebZedWithGemini(
 
     if (!res.optBool("ok", false)) {
         val err = res.optStr("error", "Unknown Firebase AI error")
-        val msg = if (isBn) "Zed AI সংযোগ ব্যর্থ হয়েছে: $err" else "Zed AI request failed: $err"
+        val msg = "Zed AI request failed: $err"
         return ZedReply(
             answerText = msg,
             sourceBadge = "AI Error",
@@ -674,7 +670,7 @@ internal suspend fun askWebZedWithGemini(
 
     val responseText = res.optStr("text").trim()
     if (responseText.isBlank()) {
-        val msg = if (isBn) "Zed AI থেকে খালি উত্তর এসেছে।" else "Gemini returned an empty response."
+        val msg = "Gemini returned an empty response."
         return ZedReply(
             answerText = msg,
             sourceBadge = "AI Error",
@@ -692,11 +688,7 @@ internal suspend fun askWebZedWithGemini(
     }
 
     val cleanAnswer = if (ZedModeration.containsSensitivePii(parsedReply.answerText)) {
-        if (isBn) {
-            "অ্যাপের নিরাপত্তার স্বার্থে ব্যক্তিগত ফোন নম্বর বা ইমেইল প্রদর্শন করা হয়নি। নিচের বাটন থেকে অনুমোদিত স্ক্রিনে দেখুন।"
-        } else {
-            "Personal emails and phone numbers are protected and omitted for security. Use the action buttons below to browse authorized screens."
-        }
+        "Personal emails and phone numbers are protected and omitted for security. Use the action buttons below to browse authorized screens."
     } else {
         parsedReply.answerText
     }

@@ -411,7 +411,7 @@ fun ProfileSetupScreen(
                                     onComplete(completedProfile)
                                 } else {
                                     errorMessage = result.exceptionOrNull()?.message
-                                        ?: "প্রোফাইল সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।"
+                                        ?: "Could not save profile. Please try again."
                                 }
                             }
                         }

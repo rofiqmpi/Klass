@@ -88,6 +88,7 @@ import com.mpi.klass.theme.SparkleIcon
 import com.mpi.klass.theme.SwapIcon
 import com.mpi.klass.theme.TelegramAnimatedIcon
 import com.mpi.klass.theme.ThemeMode
+import com.mpi.klass.theme.getPlatformAppFontFamily
 import com.mpi.klass.theme.TrashCanIcon
 import com.mpi.klass.theme.departmentAccent
 import kotlinx.coroutines.CoroutineScope
@@ -149,7 +150,7 @@ fun RoleHomeScreen(
     }
 
     val currentLang = LocalAppLanguage.current
-    val hindSiliguri = FontFamily.Default
+    val hindSiliguri = getPlatformAppFontFamily()
     val tabBackStack = remember { mutableStateListOf(initialTab) }
     val selectedTab = tabBackStack.lastOrNull() ?: "home"
     var lastBackPressTime by remember { mutableStateOf(0L) }
@@ -1281,14 +1282,14 @@ when (tab) {
 
             if (showDeleteAccountDialog) {
                 KlassConfirmDialog(
-                    title = "ডিলিট একাউন্ট".localized(),
-                    message = "আপনি কি নিশ্চিতভাবে আপনার অ্যাকাউন্টটি চিরতরে ডিলিট করতে চান? এটি করলে আপনার সকল তথ্য মুছে যাবে।".localized(),
+                    title = "Delete Account",
+                    message = "Are you sure you want to permanently delete your account? All of your data will be removed.",
                     icon = TrashCanIcon,
                     accent = KlassFeaturePalette.error(isDark).primary,
                     isDark = isDark,
                     hindSiliguri = hindSiliguri,
-                    confirmText = if (isDeletingAccount) "মুছে ফেলা হচ্ছে...".localized() else "হ্যাঁ".localized(),
-                    cancelText = "বাতিল".localized(),
+                    confirmText = if (isDeletingAccount) "Deleting..." else "Delete",
+                    cancelText = "Cancel",
                     isDestructive = true,
                     confirmTestTag = "confirm_delete_account_button",
                     cancelTestTag = "cancel_delete_account_button",

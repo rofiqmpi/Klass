@@ -401,7 +401,7 @@ internal fun KlassConfirmDialog(
     isDark: Boolean,
     hindSiliguri: FontFamily,
     confirmText: String,
-    cancelText: String = "বাতিল",
+    cancelText: String = "Cancel",
     isDestructive: Boolean = false,
     confirmTestTag: String? = null,
     cancelTestTag: String? = null,

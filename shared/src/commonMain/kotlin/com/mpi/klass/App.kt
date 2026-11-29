@@ -79,6 +79,7 @@ import com.mpi.klass.theme.KlassFeaturePalette
 import com.mpi.klass.theme.ShieldIcon
 import com.mpi.klass.theme.ThemeMode
 import com.mpi.klass.theme.getHindSiliguriFontFamily
+import com.mpi.klass.theme.getPlatformAppFontFamily
 import com.mpi.klass.theme.loadThemeMode
 import com.mpi.klass.theme.saveThemeMode
 import kotlin.math.PI
@@ -175,7 +176,7 @@ fun App(
     var isLoadingOverlay by remember { mutableStateOf(value = false) }
 
     val coroutineScope = rememberCoroutineScope()
-    val hindSiliguri = FontFamily.Default
+    val hindSiliguri = getPlatformAppFontFamily()
     val welcomeBengaliFont = getHindSiliguriFontFamily()
 
     var pendingWelcomePush by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -820,7 +821,7 @@ fun ErrorImagePopup(
     errorType: ErrorImageType,
     errorDetail: String? = null,
     isDark: Boolean,
-    fontFamily: FontFamily = FontFamily.Default,
+    fontFamily: FontFamily = getPlatformAppFontFamily(),
     onDismiss: () -> Unit,
 ) {
     val drawableRes = when (errorType) {
