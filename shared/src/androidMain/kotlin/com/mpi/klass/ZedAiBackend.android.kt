@@ -852,9 +852,13 @@ private suspend fun streamChat(
     message: String,
     onPartialText: (String) -> Unit,
 ): String {
-    val chat = model.startChat(history = history)
     val sb = StringBuilder()
-    chat.sendMessageStream(message).collect { chunk ->
+    val stream = if (history.isEmpty()) {
+        model.generateContentStream(message)
+    } else {
+        model.startChat(history = history).sendMessageStream(message)
+    }
+    stream.collect { chunk ->
         val piece = chunk.text
         if (!piece.isNullOrEmpty()) {
             sb.append(piece)
@@ -869,8 +873,11 @@ private suspend fun generateUnary(
     history: List<Content>,
     message: String,
 ): String {
-    val chat = model.startChat(history = history)
-    return chat.sendMessage(message).text?.trim().orEmpty()
+    return if (history.isEmpty()) {
+        model.generateContent(message).text?.trim().orEmpty()
+    } else {
+        model.startChat(history = history).sendMessage(message).text?.trim().orEmpty()
+    }
 }
 
 private fun isAppCheckOrAuthFailure(t: Throwable): Boolean {

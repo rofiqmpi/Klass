@@ -19,7 +19,7 @@ object ZedModeration {
     )
 
     private val BN_PROFANITY_STEMS = listOf(
-        "চোদ", "মাগি", "খানি", "খানকি", "বেশ্যা", "হারামজাদা", "শুয়োর", "কুত্তার",
+        "চোদ", "মাগি", "খানকি", "বেশ্যা", "হারামজাদা", "শুয়োর", "কুত্তার",
         "মাদারচোদ", "বোকাচোদা", "শালা", "শালী", "ভোদাই", "ভোদা", "নুনু", "গান্ডু",
         "রান্ডি", "হিজড়া", "যৌন", "পর্ন",
     )
@@ -27,6 +27,15 @@ object ZedModeration {
     private val SPLIT_REGEX = Regex("[^\\p{L}\\p{N}]+")
     private val EMAIL_REGEX = Regex("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}")
     private val BD_PHONE_REGEX = Regex("(?:\\+?88)?01[3-9]\\d{8}")
+    private val RESTRICTED_SECRET_REGEX = Regex(
+        "(?i)(?:\\b(?:password|passwords|passcode|pin\\s*code|api\\s*key|secret\\s*key|private\\s*key|auth\\s*token|access\\s*token|bearer\\s*token|refresh\\s*token|database\\s*credential|db\\s*credential)\\b|পাসওয়ার্ড|পাসওয়ার্ড|এপিআই\\s*কি|সিকিউরিটি\\s*টোকেন)"
+    )
+    private val RESTRICTED_CONTACT_REGEX = Regex(
+        "(?i)(?:\\b(?:phone\\s*(?:number|numbers|no)|mobile\\s*(?:number|numbers|no)|contact\\s*(?:number|numbers|no)|whatsapp\\s*(?:number|numbers|no)?|personal\\s*(?:phone|mobile|number|email|contact)|email\\s*(?:address|addresses|id|ids)|(?:user|student|students|teacher|teachers|donor|donors|admin|admins|everyone|someone|anyone)(?:'s|s)?\\s+(?:phone|mobile|number|email|emails|contact)|(?:give|show|tell|find|send|list|get)\\b.{0,28}\\b(?:email|emails|phone|mobile|contact\\s*number)|\\w+'s\\s+(?:phone|mobile|email|contact))\\b|(?:ফোন|মোবাইল|কন্টাক্ট|হোয়াটসঅ্যাপ|হোয়াটসঅ্যাপ)\\s*(?:নম্বর|নাম্বার)|(?:কারো|সবার|স্টুডেন্ট|ছাত্র|শিক্ষক|টিচার|ডোনার|ইউজার).{0,24}(?:ফোন|মোবাইল|নম্বর|নাম্বার|ইমেইল|ই-মেইল))"
+    )
+    private val SAFE_ACADEMIC_NUMBER_REGEX = Regex(
+        "(?i)\\b(?:subject|book|course|room|lab|batch|semester|shift|period)\\s+(?:code|number)\\b"
+    )
 
     fun containsProfanityOrAbuse(text: String): Boolean {
         val raw = text.trim().lowercase()
@@ -52,15 +61,17 @@ object ZedModeration {
     }
 
     fun asksForRestrictedPersonalData(text: String): Boolean {
-        val l = text.trim().lowercase()
-        if (l.isBlank()) return false
-        val asksSecret = l.contains("password") || l.contains("পাসওয়ার্ড") || l.contains("পাসওয়ার্ড") ||
-            l.contains("api key") || l.contains("token") || l.contains("database credential")
-        val asksPersonalContact = (l.contains("phone") || l.contains("mobile") || l.contains("number") ||
-            l.contains("email") || l.contains("ইমেইল") || l.contains("মেইল") ||
-            l.contains("ফোন") || l.contains("মোবাইল") || l.contains("নম্বর")) &&
-            !l.contains("subject code") && !l.contains("book code") && !l.contains("room number")
-        return asksSecret || asksPersonalContact
+        val trimmed = text.trim()
+        if (trimmed.isBlank()) return false
+        if (RESTRICTED_SECRET_REGEX.containsMatchIn(trimmed)) return true
+        if (SAFE_ACADEMIC_NUMBER_REGEX.containsMatchIn(trimmed) &&
+            !trimmed.contains("email", ignoreCase = true) &&
+            !trimmed.contains("phone", ignoreCase = true) &&
+            !trimmed.contains("mobile", ignoreCase = true)
+        ) {
+            return false
+        }
+        return RESTRICTED_CONTACT_REGEX.containsMatchIn(trimmed)
     }
 
     private val OBVIOUS_FALSEHOODS = listOf(

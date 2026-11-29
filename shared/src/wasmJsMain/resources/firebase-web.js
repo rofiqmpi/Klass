@@ -812,9 +812,10 @@ window.__klassFirebase = {
         role: h.role === "model" ? "model" : "user",
         parts: [{ text: String(h.text || "") }]
       }));
-      const chat = model.startChat({ history: formattedHistory });
       if (streamUpdates) {
-        const resStream = await chat.sendMessageStream(message);
+        const resStream = formattedHistory.length === 0
+          ? await model.generateContentStream(message)
+          : await model.startChat({ history: formattedHistory }).sendMessageStream(message);
         let fullText = "";
         for await (const chunk of resStream.stream) {
           const piece = typeof chunk.text === "function" ? chunk.text() : "";
@@ -825,7 +826,9 @@ window.__klassFirebase = {
         }
         return fullText.trim();
       } else {
-        const res = await chat.sendMessage(message);
+        const res = formattedHistory.length === 0
+          ? await model.generateContent(message)
+          : await model.startChat({ history: formattedHistory }).sendMessage(message);
         const text = res && res.response && typeof res.response.text === "function"
           ? res.response.text()
           : "";
@@ -920,6 +923,7 @@ window.__klassFirebase = {
     }
 
     const errMsg = (lastErr && (lastErr.message || lastErr.code)) || String(lastErr || "Gemini request failed");
+    console.error("[KlassWebFirebase] askZedAi final failure:", errMsg, lastErr);
     onDone(JSON.stringify({ ok: false, error: errMsg }));
   },
 
