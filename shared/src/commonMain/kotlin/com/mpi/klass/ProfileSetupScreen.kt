@@ -186,7 +186,7 @@ fun ProfileSetupScreen(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                 ) { focusManager.clearFocus(force = true) }
-                .padding(horizontal = 24.dp, vertical = 18.dp),
+                .padding(horizontal = 16.dp, vertical = 16.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -293,8 +293,8 @@ fun ProfileSetupScreen(
                         text = visibleStep.title.localized(),
                         color = cs.onSurface,
                         fontFamily = hindSiliguri,
-                        fontSize = 27.sp,
-                        lineHeight = 35.sp,
+                        fontSize = 20.sp,
+                        lineHeight = 26.sp,
                         fontWeight = FontWeight.Bold,
                     )
                     Spacer(Modifier.height(8.dp))
@@ -349,7 +349,7 @@ fun ProfileSetupScreen(
                         hindSiliguri = hindSiliguri,
                         enabled = !isSaving,
                         height = 52.dp,
-                        cornerRadius = 16.dp,
+                        cornerRadius = 12.dp,
                         testTag = "profile_setup_back_button",
                         modifier = Modifier.weight(0.85f),
                         onClick = {
@@ -373,7 +373,7 @@ fun ProfileSetupScreen(
                     enabled = !isSaving,
                     hindSiliguri = hindSiliguri,
                     height = 52.dp,
-                    cornerRadius = 16.dp,
+                    cornerRadius = 12.dp,
                     testTag = if (stepIndex == steps.lastIndex) "profile_setup_finish_button" else "profile_setup_next_button",
                     modifier = Modifier.weight(1.25f),
                     onClick = {

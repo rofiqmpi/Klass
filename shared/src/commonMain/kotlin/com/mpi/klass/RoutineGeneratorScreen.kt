@@ -78,8 +78,6 @@ import com.mpi.klass.theme.RefreshIcon
 import com.mpi.klass.theme.SparkleIcon
 import com.mpi.klass.theme.SwapIcon
 import com.mpi.klass.theme.WarningIcon
-import com.mpi.klass.theme.dayPaletteAt
-import com.mpi.klass.theme.departmentAccent
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -99,9 +97,9 @@ fun RoutineGeneratorScreen(
     val cs = MaterialTheme.colorScheme
     val genAccent = KlassFeaturePalette.routine(isDark)
     val publishAccent = KlassFeaturePalette.success(isDark)
-    val teacherAccent = KlassFeaturePalette.teaching(isDark)
-    val bookAccent = KlassFeaturePalette.books(isDark)
-    val adminAccent = KlassFeaturePalette.admin(isDark)
+    val teacherAccent = KlassFeaturePalette.routine(isDark)
+    val bookAccent = KlassFeaturePalette.routine(isDark)
+    val adminAccent = KlassFeaturePalette.routine(isDark)
     val conflictAccent = KlassFeaturePalette.error(isDark)
 
     var showExplorerScreen by remember { mutableStateOf(false) }
@@ -461,7 +459,7 @@ fun RoutineGeneratorScreen(
                         1 -> "$activeTeacherName • $filterShift"
                         else -> "Room ${filterRoomNumber.ifBlank { "-" }} • $filterShift"
                     }
-                    val explorerAccent = if (explorerMode == 0) departmentAccent(filterDept, isDark) else teacherAccent
+                    val explorerAccent = if (explorerMode == 0) KlassFeaturePalette.routine(isDark) else teacherAccent
 
                     Column(modifier = Modifier.fillMaxSize()) {
                         Surface(
@@ -885,9 +883,9 @@ private fun ExplorerFilterSubScreen(
     onRoomChange: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val teacherAccent = KlassFeaturePalette.teaching(isDark)
-    val roomAccent = KlassFeaturePalette.classrooms(isDark)
-    val deptAccent = departmentAccent(filterDept, isDark)
+    val teacherAccent = KlassFeaturePalette.routine(isDark)
+    val roomAccent = KlassFeaturePalette.routine(isDark)
+    val deptAccent = KlassFeaturePalette.routine(isDark)
 
     var showTeacherPicker by remember { mutableStateOf(false) }
     var showRoomPicker by remember { mutableStateOf(false) }
@@ -986,7 +984,7 @@ private fun ExplorerFilterSubScreen(
                                     MinimalIconChip(
                                         label = d,
                                         selected = filterDept == d,
-                                        accent = departmentAccent(d, isDark).primary,
+                                        accent = KlassFeaturePalette.routine(isDark).primary,
                                         isDark = isDark,
                                         hindSiliguri = hindSiliguri,
                                         onClick = { onDeptChange(d) },
@@ -1010,7 +1008,7 @@ private fun ExplorerFilterSubScreen(
                                     MinimalIconChip(
                                         label = RoutineRules.semesterShortLabel(s),
                                         selected = filterSem == s,
-                                        accent = dayPaletteAt(sIdx, isDark).primary,
+                                        accent = KlassFeaturePalette.routine(isDark).primary,
                                         isDark = isDark,
                                         hindSiliguri = hindSiliguri,
                                         onClick = { onSemChange(s) },
@@ -1130,8 +1128,8 @@ private fun RequestReviewSubScreen(
 ) {
     val approveAccent = KlassFeaturePalette.success(isDark)
     val declineAccent = KlassFeaturePalette.error(isDark)
-    val adminAccent = KlassFeaturePalette.admin(isDark)
-    val deptAccent = departmentAccent(req.department, isDark)
+    val adminAccent = KlassFeaturePalette.routine(isDark)
+    val deptAccent = KlassFeaturePalette.routine(isDark)
     val cs = MaterialTheme.colorScheme
 
     MinimalFullScreenSheet(
@@ -1185,7 +1183,7 @@ private fun RequestReviewSubScreen(
                     label = "Current Slot".localized(),
                     value = "${req.originalDay} • Period ${req.originalPeriod + 1} • Room ${req.originalRoomNumber}",
                     icon = ClockIcon,
-                    accent = KlassFeaturePalette.teachers(isDark).primary,
+                    accent = KlassFeaturePalette.routine(isDark).primary,
                     isDark = isDark,
                     hindSiliguri = hindSiliguri,
                 )
@@ -1264,8 +1262,8 @@ private fun ManualSlotEditorOverlay(
     val genAccent = KlassFeaturePalette.routine(isDark)
     val publishAccent = KlassFeaturePalette.success(isDark)
     val conflictAccent = KlassFeaturePalette.error(isDark)
-    val teacherAccent = KlassFeaturePalette.teaching(isDark)
-    val roomAccent = KlassFeaturePalette.classrooms(isDark)
+    val teacherAccent = KlassFeaturePalette.routine(isDark)
+    val roomAccent = KlassFeaturePalette.routine(isDark)
 
     val shift = initialEntry?.shift ?: conflict?.shift ?: RoutineRules.SHIFT_1
     val dept = initialEntry?.department ?: conflict?.department ?: "CST"
@@ -1411,7 +1409,7 @@ private fun ManualSlotEditorOverlay(
                             MinimalIconChip(
                                 label = day,
                                 selected = selectedDay.equals(day, true),
-                                accent = dayPaletteAt(dIdx, isDark).primary,
+                                accent = KlassFeaturePalette.routine(isDark).primary,
                                 isDark = isDark,
                                 hindSiliguri = hindSiliguri,
                                 onClick = { selectedDay = day },
@@ -1681,7 +1679,7 @@ private fun ScheduleSettingsSubScreen(
     onBack: () -> Unit,
 ) {
     val genAccent = KlassFeaturePalette.routine(isDark)
-    val bookAccent = KlassFeaturePalette.books(isDark)
+    val bookAccent = KlassFeaturePalette.routine(isDark)
     var showTimingPreview by remember { mutableStateOf(false) }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -1803,7 +1801,7 @@ private fun ScheduleSettingsSubScreen(
                             MinimalIconChip(
                                 label = RoutineRules.semesterShortLabel(sem),
                                 selected = selected,
-                                accent = dayPaletteAt(sIdx, isDark).primary,
+                                accent = KlassFeaturePalette.routine(isDark).primary,
                                 isDark = isDark,
                                 hindSiliguri = hindSiliguri,
                                 onClick = { onToggleSemester(sem) },
@@ -1841,7 +1839,7 @@ private fun ScheduleSettingsSubScreen(
                 ) {
                     listOf(
                         RoutineRules.SHIFT_1 to genAccent.primary,
-                        RoutineRules.SHIFT_2 to KlassFeaturePalette.teaching(isDark).primary,
+                        RoutineRules.SHIFT_2 to KlassFeaturePalette.routine(isDark).primary,
                     ).forEach { (sh, accent) ->
                         SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
                             GoogleSectionHeader(title = sh, hindSiliguri = hindSiliguri, accent = accent)
@@ -1914,7 +1912,7 @@ private fun ConflictsSubScreen(
                 item {
                     SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
                         conflicts.forEachIndexed { idx, conf ->
-                            val deptAccent = departmentAccent(conf.department, isDark)
+                            val deptAccent = KlassFeaturePalette.routine(isDark)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()

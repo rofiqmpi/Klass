@@ -1395,10 +1395,7 @@ internal fun MinimalFullScreenSheet(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .then(
-                if (minimal) Modifier.background(cs.background)
-                else Modifier.rainbowScreenBackground(isDark, resolvedAccent)
-            ),
+            .background(cs.background),
     ) {
         Column(
             modifier = Modifier

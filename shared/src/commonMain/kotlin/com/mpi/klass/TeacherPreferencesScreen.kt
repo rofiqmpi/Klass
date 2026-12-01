@@ -58,8 +58,6 @@ import com.mpi.klass.theme.GraduationCapIcon
 import com.mpi.klass.theme.InfoCircleIcon
 import com.mpi.klass.theme.KlassFeaturePalette
 import com.mpi.klass.theme.LayerGroupIcon
-import com.mpi.klass.theme.dayPaletteAt
-import com.mpi.klass.theme.departmentAccent
 import kotlinx.coroutines.launch
 
 private enum class SubjectPickerStep {
@@ -123,7 +121,7 @@ fun TeacherPreferencesScreen(
     val scope = rememberCoroutineScope()
     val cs = MaterialTheme.colorScheme
     val cleanEmail = email.trim().lowercase()
-    val teachingAccent = KlassFeaturePalette.teaching(isDark)
+    val teachingAccent = KlassFeaturePalette.routine(isDark)
 
     var isLoading by remember { mutableStateOf(true) }
     var isSaving by remember { mutableStateOf(false) }
@@ -206,7 +204,7 @@ fun TeacherPreferencesScreen(
     }
 
     val totalSelectedCount = selectedBySemester.values.sumOf { it.size }
-    val deptColor = departmentAccent(selectedDept, isDark)
+    val deptColor = KlassFeaturePalette.routine(isDark)
 
     fun savePrefs() {
         if (cleanEmail.isBlank()) {
@@ -344,7 +342,7 @@ fun TeacherPreferencesScreen(
                                             ) {
                                                 RoutineRules.ALL_TEACHER_DEPARTMENTS.forEach { dept ->
                                                     val isSelected = selectedDept.equals(dept, ignoreCase = true)
-                                                    val dAccent = departmentAccent(dept, isDark)
+                                                    val dAccent = KlassFeaturePalette.routine(isDark)
                                                     MinimalIconChip(
                                                         label = dept,
                                                         selected = isSelected,
@@ -511,7 +509,7 @@ fun TeacherPreferencesScreen(
                                     SocialInsetDivider(startIndent = 16.dp)
                                     nonEmptySems.forEachIndexed { idx, semKey ->
                                         val semIdx = RoutineRules.ALL_SEMESTER_KEYS.indexOf(semKey).coerceAtLeast(0)
-                                        val dayAccent = dayPaletteAt(semIdx, isDark)
+                                        val dayAccent = KlassFeaturePalette.routine(isDark)
                                         val codes = selectedBySemester[semKey].orEmpty().sorted()
                                         KlassNavigationRow(
                                             title = RoutineRules.semesterDisplayLabel(semKey),
@@ -608,7 +606,7 @@ private fun DepartmentPickerStepScreen(
     onSelectDepartment: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val teachingAccent = KlassFeaturePalette.teaching(isDark)
+    val teachingAccent = KlassFeaturePalette.routine(isDark)
     val totalSelected = selectedBySemester.values.sumOf { it.size }
     val allSelectedCodes = remember(selectedBySemester.toMap()) {
         selectedBySemester.values.flatten().toSet()
@@ -646,7 +644,7 @@ private fun DepartmentPickerStepScreen(
                     )
 
                     RoutineRules.TECH_DEPARTMENTS.forEachIndexed { idx, dept ->
-                        val dAccent = departmentAccent(dept, isDark)
+                        val dAccent = KlassFeaturePalette.routine(isDark)
                         val deptBooks = remember(allBooks, dept) { booksForDeptAnySem(allBooks, dept) }
                         val deptSelectedCount = remember(deptBooks, allSelectedCodes) {
                             deptBooks.count { it.subjectCode.trim() in allSelectedCodes }
@@ -684,7 +682,7 @@ private fun SemesterPickerStepScreen(
     onFinish: () -> Unit,
     onBackToDepts: () -> Unit,
 ) {
-    val deptAccent = departmentAccent(department, isDark)
+    val deptAccent = KlassFeaturePalette.routine(isDark)
 
     MinimalFullScreenSheet(
         title = "Step 2: $department Semester",
@@ -698,7 +696,7 @@ private fun SemesterPickerStepScreen(
         headerActions = {
             HeaderSavePillButton(
                 text = "Finish".localized(),
-                accent = KlassFeaturePalette.teaching(isDark).primary,
+                accent = KlassFeaturePalette.routine(isDark).primary,
                 isDark = isDark,
                 hindSiliguri = hindSiliguri,
                 onClick = onFinish,
@@ -718,7 +716,7 @@ private fun SemesterPickerStepScreen(
                     )
 
                     RoutineRules.ALL_SEMESTER_KEYS.forEachIndexed { idx, semKey ->
-                        val dayAccent = dayPaletteAt(idx, isDark)
+                        val dayAccent = KlassFeaturePalette.routine(isDark)
                         val semBooks = remember(allBooks, department, semKey) {
                             booksForDeptAndSem(allBooks, department, semKey)
                         }
@@ -767,8 +765,8 @@ private fun SubjectChecklistStepScreen(
 ) {
     val cs = MaterialTheme.colorScheme
     val semIdx = RoutineRules.ALL_SEMESTER_KEYS.indexOf(semKey).coerceAtLeast(0)
-    val dayAccent = dayPaletteAt(semIdx, isDark)
-    val teachingAccent = KlassFeaturePalette.teaching(isDark)
+    val dayAccent = KlassFeaturePalette.routine(isDark)
+    val teachingAccent = KlassFeaturePalette.routine(isDark)
 
     var searchQuery by remember(department, semKey) { mutableStateOf("") }
     var inspectingBook by remember { mutableStateOf<LibraryBook?>(null) }
@@ -970,7 +968,7 @@ private fun SubjectChecklistStepScreen(
                         )
                         SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
                             book.departmentSemesters.entries.forEachIndexed { idx, (dept, sems) ->
-                                val dAccent = departmentAccent(dept, isDark)
+                                val dAccent = KlassFeaturePalette.routine(isDark)
                                 KlassDetailFieldRow(
                                     label = "$dept Department",
                                     value = sems.joinToString(", ") { RoutineRules.semesterDisplayLabel(it) },

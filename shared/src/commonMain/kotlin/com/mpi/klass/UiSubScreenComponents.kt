@@ -1,10 +1,8 @@
 package com.mpi.klass
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
+import com.mpi.klass.theme.minimalSubScreenEnter
+import com.mpi.klass.theme.minimalSubScreenExit
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
@@ -72,8 +70,8 @@ internal fun KlassSubScreenHost(
 ) {
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn() + slideInHorizontally(initialOffsetX = { (it * 0.14f).toInt() }),
-        exit = fadeOut() + slideOutHorizontally(targetOffsetX = { (it * 0.14f).toInt() }),
+        enter = minimalSubScreenEnter(),
+        exit = minimalSubScreenExit(),
         modifier = Modifier
             .fillMaxSize()
             .zIndex(zIndex),

@@ -58,7 +58,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -421,10 +420,10 @@ internal fun FacebookProfileContent(
         .ifBlank { cleanEmail.substringBefore("@") }
         .ifBlank { role.defaultName }
 
-    val profileAccent = KlassFeaturePalette.profile(isDark)
+    val profileAccent = KlassFeaturePalette.routine(isDark)
     val routineAccent = KlassFeaturePalette.routine(isDark)
     val primaryAccent = profileAccent.primary
-    val sheetGlassBg = if (isDark) cs.surfaceContainerLow.copy(alpha = 0.94f) else Color.White.copy(alpha = 0.96f)
+    val sheetGlassBg = cs.surfaceContainerLow
 
     val currentLang = LocalAppLanguage.current
     val roleCategoryLine = remember(role, profile, isBengali, currentLang) {
@@ -577,21 +576,14 @@ internal fun FacebookProfileContent(
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .background(
-                                        Brush.verticalGradient(
-                                            colors = listOf(
-                                                profileAccent.softTint.copy(alpha = if (isDark) 0.36f else 0.55f),
-                                                cs.surfaceContainerLow.copy(alpha = if (isDark) 0.50f else 0.68f),
-                                            )
-                                        )
-                                    ),
+                                    .background(cs.surfaceContainerLow),
                             )
                         }
                     }
 
                     // Rounded top shoulder overlapping cover bottom (sits cleanly above cover layer)
                     Surface(
-                        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+                        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
                         color = sheetGlassBg,
                         shadowElevation = 0.dp,
                         modifier = Modifier
@@ -660,8 +652,8 @@ internal fun FacebookProfileContent(
                         Text(
                             text = displayName,
                             color = cs.onSurface,
-                            fontSize = 25.sp,
-                            lineHeight = 30.sp,
+                            fontSize = 20.sp,
+                            lineHeight = 26.sp,
                             fontFamily = hindSiliguri,
                             fontWeight = FontWeight.Bold,
                             textAlign = TextAlign.Center,
@@ -840,8 +832,8 @@ internal fun FacebookProfileContent(
         }
         val sheetAccent = when (cat) {
             "Academic" -> KlassFeaturePalette.routine(isDark).primary
-            "Contact" -> KlassFeaturePalette.teachers(isDark).primary
-            else -> KlassFeaturePalette.appearance(isDark).primary
+            "Contact" -> KlassFeaturePalette.routine(isDark).primary
+            else -> KlassFeaturePalette.routine(isDark).primary
         }
         if (cat != null) {
             ProfileDetailsSubScreen(
@@ -923,21 +915,21 @@ private fun ProfileAllDetailsSections(
         SocialSectionDividerBand(isDark = isDark, height = 8.dp)
         GoogleSectionHeader(
             title = "Contact".localized(),
-            accent = KlassFeaturePalette.teachers(isDark).primary,
+            accent = KlassFeaturePalette.routine(isDark).primary,
             hindSiliguri = hindSiliguri,
         )
         SocialSurfaceBlock(
             isDark = isDark,
             showTopHairline = true,
             showBottomHairline = true,
-            accentTint = KlassFeaturePalette.teachers(isDark).primary,
+            accentTint = KlassFeaturePalette.routine(isDark).primary,
         ) {
             contactFields.forEachIndexed { idx, field ->
                 KlassDetailFieldRow(
                     label = field.label,
                     value = field.value,
                     icon = field.icon,
-                    accent = KlassFeaturePalette.teachers(isDark).primary,
+                    accent = KlassFeaturePalette.routine(isDark).primary,
                     isDark = isDark,
                     hindSiliguri = hindSiliguri,
                     trailingContent = if (isOwnProfile) {
@@ -956,17 +948,17 @@ private fun ProfileAllDetailsSections(
         SocialSectionDividerBand(isDark = isDark, height = 8.dp)
         GoogleSectionHeader(
             title = "Personal".localized(),
-            accent = KlassFeaturePalette.appearance(isDark).primary,
+            accent = KlassFeaturePalette.routine(isDark).primary,
             hindSiliguri = hindSiliguri,
         )
         SocialSurfaceBlock(
             isDark = isDark,
             showTopHairline = true,
             showBottomHairline = true,
-            accentTint = KlassFeaturePalette.appearance(isDark).primary,
+            accentTint = KlassFeaturePalette.routine(isDark).primary,
         ) {
             personalFields.forEachIndexed { idx, field ->
-                val rowAccent = if (field.isHighlight) bloodAccent.primary else KlassFeaturePalette.appearance(isDark).primary
+                val rowAccent = if (field.isHighlight) bloodAccent.primary else KlassFeaturePalette.routine(isDark).primary
                 KlassDetailFieldRow(
                     label = field.label,
                     value = field.value,
@@ -1075,7 +1067,7 @@ private fun GuestSignInPrompt(
     onSignInClick: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val profileAccent = KlassFeaturePalette.profile(isDark)
+    val profileAccent = KlassFeaturePalette.routine(isDark)
     MinimalBackdrop(isDark = isDark, focusAccent = profileAccent.primary) {
         Box(
             modifier = Modifier
@@ -1158,7 +1150,7 @@ internal fun LoginPasswordSetupDialog(
     val cs = MaterialTheme.colorScheme
     val currentLang = LocalAppLanguage.current
     val scope = rememberCoroutineScope()
-    val accent = KlassFeaturePalette.teaching(isDark)
+    val accent = KlassFeaturePalette.routine(isDark)
     val errorAccent = KlassFeaturePalette.error(isDark)
     val okAccent = KlassFeaturePalette.success(isDark)
 
@@ -1197,8 +1189,8 @@ internal fun LoginPasswordSetupDialog(
     val confirmMatches = confirmPassword.isNotEmpty() && newPassword == confirmPassword
     val confirmMismatched = confirmPassword.isNotEmpty() && newPassword != confirmPassword
 
-    val panelSurface = if (isDark) Color(0xFF182438) else Color(0xFFF6F9FC)
-    val borderSubtle = if (isDark) Color.White.copy(alpha = 0.11f) else Color(0xFFE2E8F0)
+    val panelSurface = cs.surfaceContainerLow
+    val borderSubtle = cs.outlineVariant
 
     val screenTitle = if (hasExistingPassword) {
         "পাসওয়ার্ড পরিবর্তন করুন".localized()

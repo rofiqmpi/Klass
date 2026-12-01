@@ -1,6 +1,7 @@
 package com.mpi.klass
 
 import androidx.compose.animation.AnimatedContent
+import com.mpi.klass.theme.minimalScreenTransform
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -536,6 +537,7 @@ fun App(
                 AnimatedContent(
                     targetState = currentScreen,
                     modifier = Modifier.fillMaxSize(),
+                    transitionSpec = { minimalScreenTransform(targetState !is AppScreen.Welcome) },
                 ) { screen ->
                     when (screen) {
                         AppScreen.Welcome -> {

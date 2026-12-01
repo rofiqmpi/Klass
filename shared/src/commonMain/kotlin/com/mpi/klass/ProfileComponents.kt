@@ -121,98 +121,94 @@ internal fun profileFieldMeta(
     role: UserRole,
     isDark: Boolean,
 ): Triple<String, String, Pair<ImageVector, Color>> {
-    val profileAccent = KlassFeaturePalette.profile(isDark).primary
-    val academicAccent = KlassFeaturePalette.routine(isDark).primary
-    val contactAccent = KlassFeaturePalette.teachers(isDark).primary
-    val bloodAccent = KlassFeaturePalette.blood(isDark).primary
-    val personalAccent = KlassFeaturePalette.appearance(isDark).primary
-    val locationAccent = KlassFeaturePalette.classrooms(isDark).primary
+    // Minimal: a single primary accent for every profile field.
+    val accent = KlassFeaturePalette.routine(isDark).primary
 
     return when (field) {
         ProfileField.NAME -> Triple(
             "আপনার নাম কী?",
             "প্রোফাইলে যে পূর্ণ নাম দেখানো হবে তা লিখুন",
-            SolidUserIcon to profileAccent,
+            SolidUserIcon to accent,
         )
         ProfileField.BIO -> Triple(
             "আপনার সম্পর্কে",
             "আপনার পরিচিতি বা সংক্ষিপ্ত বায়ো লিখুন",
-            HandWaveIcon to profileAccent,
+            HandWaveIcon to accent,
         )
         ProfileField.DEPARTMENT -> Triple(
             "আপনার বিভাগ কোনটি?",
             "আপনার টেকনোলজি বা বিভাগ নির্বাচন করুন",
-            GraduationCapIcon to academicAccent,
+            GraduationCapIcon to accent,
         )
         ProfileField.SEMESTER -> Triple(
             "আপনি কোন সেমিস্টারে পড়েন?",
             "আপনার চলমান সেমিস্টার নির্বাচন করুন",
-            LayerGroupIcon to academicAccent,
+            LayerGroupIcon to accent,
         )
         ProfileField.SHIFT -> Triple(
             "আপনার শিফট কোনটি?",
             "১ম বা ২য় শিফট নির্বাচন করুন",
-            ClockIcon to academicAccent,
+            ClockIcon to accent,
         )
         ProfileField.SECTION -> Triple(
             "আপনার গ্রুপ বা সেকশন কোনটি?",
             "আপনার ক্লাস গ্রুপ নির্বাচন করুন",
-            UsersRectangleIcon to academicAccent,
+            UsersRectangleIcon to accent,
         )
         ProfileField.ROLL_NUMBER -> Triple(
             "আপনার রোল নম্বর",
             "বোর্ড রোল নম্বর লিখুন (যেমন: 648123)",
-            IdCardIcon to academicAccent,
+            IdCardIcon to accent,
         )
         ProfileField.REGISTRATION_NUMBER -> Triple(
             "রেজিস্ট্রেশন নম্বর",
             "বোর্ড রেজিস্ট্রেশন নম্বর লিখুন",
-            FileLinesIcon to academicAccent,
+            FileLinesIcon to accent,
         )
         ProfileField.PHONE -> Triple(
             "ফোন নম্বর",
             "সচল মোবাইল নম্বর লিখুন (যেমন: 017XXXXXXXX)",
-            PhoneSolidIcon to contactAccent,
+            PhoneSolidIcon to accent,
         )
         ProfileField.CONTACT_EMAIL -> Triple(
             "যোগাযোগের ইমেইল",
             if (role == UserRole.TEACHER) "সহকর্মী ও শিক্ষার্থীদের যোগাযোগের ইমেইল" else "যোগাযোগের জন্য সচল ইমেইল লিখুন",
-            EnvelopeSolidIcon to contactAccent,
+            EnvelopeSolidIcon to accent,
         )
         ProfileField.BLOOD_GROUP -> Triple(
             "রক্তের গ্রুপ",
             "আপনার রক্তের গ্রুপ নির্বাচন করুন",
-            DropletIcon to bloodAccent,
+            DropletIcon to accent,
         )
         ProfileField.ADDRESS -> Triple(
             "বর্তমান ঠিকানা",
             "গ্রাম/মহল্লা, উপজেলা, জেলা লিখুন বা GPS ব্যবহার করুন",
-            LocationDotIcon to locationAccent,
+            LocationDotIcon to accent,
         )
         ProfileField.PERMANENT_ADDRESS -> Triple(
             "স্থায়ী ঠিকানা",
             "আপনার স্থায়ী ঠিকানা লিখুন",
-            HomeIcon to locationAccent,
+            HomeIcon to accent,
         )
         ProfileField.DOB -> Triple(
             "জন্মতারিখ কবে?",
             "চাকা ঘুরিয়ে আপনার জন্মতারিখ নির্ধারণ করুন",
-            CalendarDaysIcon to personalAccent,
+            CalendarDaysIcon to accent,
         )
         ProfileField.GENDER -> Triple(
             "লিঙ্গ",
             "আপনার লিঙ্গ নির্বাচন করুন",
-            VenusMarsIcon to personalAccent,
+            VenusMarsIcon to accent,
         )
         ProfileField.RELIGION -> Triple(
             "ধর্ম",
             "আপনার ধর্ম নির্বাচন করুন",
-            PrayingHandsIcon to personalAccent,
+            PrayingHandsIcon to accent,
         )
         ProfileField.MARITAL_STATUS -> Triple(
             "বৈবাহিক অবস্থা",
             "বর্তমান বৈবাহিক অবস্থা নির্বাচন করুন",
-            RingIcon to personalAccent,
+            RingIcon to accent,
         )
     }
 }
@@ -423,11 +419,7 @@ fun FacebookDobWheelPicker(
         }
     }
 
-    val cardBg = if (isDark) {
-        cs.surfaceContainerLow.copy(alpha = 0.78f)
-    } else {
-        Color.White.copy(alpha = 0.86f)
-    }
+    val cardBg = cs.surfaceContainerLow
     val bandBg = accent.copy(alpha = if (isDark) 0.22f else 0.12f)
     val bandBorder = accent.copy(alpha = if (isDark) 0.48f else 0.34f)
     val fadeTop = cardBg
@@ -445,7 +437,7 @@ fun FacebookDobWheelPicker(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(12.dp),
             color = cardBg,
             border = BorderStroke(1.dp, accent.copy(alpha = if (isDark) 0.34f else 0.24f)),
             shadowElevation = 0.dp,
@@ -501,7 +493,7 @@ fun FacebookDobWheelPicker(
                 ) {
                     // Center highlighted selection band (Facebook-style pill bar)
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(12.dp),
                         color = bandBg,
                         border = BorderStroke(1.dp, bandBorder),
                         shadowElevation = 0.dp,
@@ -607,7 +599,7 @@ fun FacebookDobWheelPicker(
 
         // Live formatted date & age readout pill
         Surface(
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(12.dp),
             color = bandBg,
             border = BorderStroke(0.75.dp, bandBorder),
             shadowElevation = 0.dp,
@@ -771,7 +763,7 @@ internal fun ProfileFieldInputBody(
         profileFieldChoices(field, role, department)
     }
     val multiline = isProfileFieldMultiline(field)
-    val surfaceBg = if (isDark) cs.surfaceContainerLow.copy(alpha = 0.74f) else Color.White.copy(alpha = 0.86f)
+    val surfaceBg = cs.surfaceContainerLow
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -793,7 +785,7 @@ internal fun ProfileFieldInputBody(
                         val selected = value.equals(choice, ignoreCase = true)
                         Surface(
                             onClick = { onValueChange(choice) },
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(12.dp),
                             color = if (selected) {
                                 accent.copy(alpha = if (isDark) 0.22f else 0.13f)
                             } else {
@@ -878,7 +870,7 @@ internal fun ProfileFieldInputBody(
                             else -> KeyboardType.Text
                         },
                     ),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(12.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = accent,
                         unfocusedBorderColor = cs.outlineVariant,
@@ -892,7 +884,7 @@ internal fun ProfileFieldInputBody(
                     KlassTonalButton(
                         text = "অটো-লোকেশন (GPS)".localized(),
                         icon = LocationDotIcon,
-                        accent = KlassFeaturePalette.classrooms(isDark).primary,
+                        accent = KlassFeaturePalette.routine(isDark).primary,
                         isDark = isDark,
                         hindSiliguri = hindSiliguri,
                         height = 44.dp,
@@ -1052,7 +1044,7 @@ internal fun ProfileStepEditorSubScreen(
                     .widthIn(max = 680.dp)
                     .align(Alignment.CenterHorizontally)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp, vertical = 18.dp),
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
             ) {
                 Surface(
                     shape = CircleShape,
@@ -1087,8 +1079,8 @@ internal fun ProfileStepEditorSubScreen(
                     text = titleRaw.localized(),
                     color = cs.onSurface,
                     fontFamily = hindSiliguri,
-                    fontSize = 27.sp,
-                    lineHeight = 34.sp,
+                    fontSize = 20.sp,
+                    lineHeight = 26.sp,
                     fontWeight = FontWeight.Bold,
                 )
                 Spacer(Modifier.height(8.dp))
@@ -1141,7 +1133,7 @@ internal fun ProfileStepEditorSubScreen(
                     .fillMaxWidth()
                     .widthIn(max = 680.dp)
                     .align(Alignment.CenterHorizontally)
-                    .padding(horizontal = 24.dp, vertical = 14.dp),
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
             ) {
                 KlassPrimaryButton(
                     text = "সংরক্ষণ করুন".localized(),
@@ -1150,7 +1142,7 @@ internal fun ProfileStepEditorSubScreen(
                     isDark = isDark,
                     hindSiliguri = hindSiliguri,
                     height = 52.dp,
-                    cornerRadius = 16.dp,
+                    cornerRadius = 12.dp,
                     testTag = "edit_single_field_bottom_save",
                     modifier = Modifier.fillMaxWidth(),
                     onClick = ::trySave,
