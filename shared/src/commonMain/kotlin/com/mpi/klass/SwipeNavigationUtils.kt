@@ -6,13 +6,9 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -86,7 +82,6 @@ import com.mpi.klass.theme.KlassFeaturePalette
 import com.mpi.klass.theme.MessageBubbleIcon
 import com.mpi.klass.theme.NotificationIcon
 import com.mpi.klass.theme.RefreshIcon
-import com.mpi.klass.theme.SparkleIcon
 import com.mpi.klass.theme.TelegramAnimatedIcon
 import com.mpi.klass.theme.departmentAccent
 import com.mpi.klass.theme.getPlatformAppFontFamily
@@ -117,9 +112,8 @@ data class RoutineQuickFilter(
 
 /**
  * Floating Home Routine header with color-coded Profile ring, wide shadowless capsule
- * 1-line batch badge (when expanded, hides AI button smoothly to reclaim its width and
- * expands downward into a 4-column snap-wheel picker popup over the routine),
- * plus AI button and Notification button with unread red dot.
+ * 1-line batch badge (when expanded, expands downward into a 4-column snap-wheel
+ * picker popup over the routine), plus Notification button with unread red dot.
  */
 @Composable
 fun HomeRoutineHeader(
@@ -128,7 +122,6 @@ fun HomeRoutineHeader(
     photoUrl: String?,
     avatarSeed: String,
     onProfileClick: () -> Unit,
-    onAiClick: () -> Unit,
     onNotificationClick: () -> Unit,
     titleText: String = "",
     subtitleText: String = "",
@@ -611,87 +604,7 @@ fun HomeRoutineHeader(
             }
         }
 
-        // 3. Zed AI Assistant Button
-        AnimatedVisibility(
-            visible = !isExpanded,
-            enter = fadeIn(tween(120, delayMillis = 20)) +
-                scaleIn(
-                    initialScale = 0.68f,
-                    animationSpec = spring(dampingRatio = 0.74f, stiffness = 880f),
-                ) +
-                expandHorizontally(
-                    animationSpec = spring(dampingRatio = 0.80f, stiffness = 880f),
-                    expandFrom = Alignment.Start,
-                ),
-            exit = fadeOut(tween(75)) +
-                scaleOut(
-                    targetScale = 0.60f,
-                    animationSpec = tween(90, easing = FastOutSlowInEasing),
-                ) +
-                shrinkHorizontally(
-                    animationSpec = tween(120, easing = FastOutSlowInEasing),
-                    shrinkTowards = Alignment.End,
-                ),
-        ) {
-            val aiInteraction = remember { MutableInteractionSource() }
-            val aiPressed by aiInteraction.collectIsPressedAsState()
-            var aiTrigger by remember { mutableIntStateOf(0) }
-            val aiScale by animateFloatAsState(
-                targetValue = if (aiPressed) 0.90f else 1f,
-                animationSpec = spring(dampingRatio = 0.65f, stiffness = 750f),
-                label = "home_ai_scale",
-            )
-            Box(modifier = Modifier.size(48.dp)) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clip(CircleShape)
-                        .clickable(
-                            interactionSource = aiInteraction,
-                            indication = androidx.compose.material3.ripple(bounded = false, radius = 24.dp),
-                            onClick = {
-                                aiTrigger++
-                                onAiClick()
-                            },
-                        )
-                        .testTag("home_ai_button"),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = glassBg,
-                        border = BorderStroke(1.dp, aiAccent.borderTint),
-                        shadowElevation = 0.dp,
-                        tonalElevation = 0.dp,
-                        modifier = Modifier
-                            .size(42.dp)
-                            .graphicsLayer {
-                                scaleX = aiScale
-                                scaleY = aiScale
-                            },
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(aiAccent.softTint),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            TelegramAnimatedIcon(
-                                icon = SparkleIcon,
-                                contentDescription = "Zed AI".localized(),
-                                tint = aiAccent.primary,
-                                size = 19.dp,
-                                interactionSource = aiInteraction,
-                                triggerKey = aiTrigger,
-                                hasActivity = false,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // 4. Notification Button (48.dp touch box, 42.dp visual circle centered at y = 24.dp) + crisp Red Dot
+        // 3. Notification Button (48.dp touch box, 42.dp visual circle centered at y = 24.dp) + crisp Red Dot
         val notiInteraction = remember { MutableInteractionSource() }
         val notiPressed by notiInteraction.collectIsPressedAsState()
         var notiTrigger by remember { mutableIntStateOf(0) }

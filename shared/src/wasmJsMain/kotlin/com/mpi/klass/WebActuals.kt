@@ -237,7 +237,7 @@ actual suspend fun downloadRoutinePdf(
     }
 }
 
-// ─── Session, Toast, Time & Zed AI ───────────────────────────────────────────
+// ─── Session, Toast & Time ───────────────────────────────────────────────────
 
 actual fun showToast(message: String) {
     jsShowToast(message)
@@ -270,30 +270,6 @@ actual fun clearUserSession() {
     jsStorageRemove("klass_session_name")
     jsStorageRemove("klass_session_photo")
 }
-
-actual suspend fun askZedWithGemini(
-    prompt: String,
-    snapshot: ZedContextSnapshot,
-    todayEnglishDay: String,
-    history: List<AiChatMessage>,
-    onPartialText: (String) -> Unit,
-): ZedReply = askWebZedWithGemini(
-    prompt = prompt,
-    snapshot = snapshot,
-    todayEnglishDay = todayEnglishDay,
-    history = history,
-    onPartialText = onPartialText,
-)
-
-actual suspend fun extractConversationalLearnedFact(
-    userPrompt: String,
-    assistantReply: String,
-    snapshot: ZedContextSnapshot,
-): ZedKnowledgeEntry? = extractWebConversationalLearnedFact(
-    userPrompt = userPrompt,
-    assistantReply = assistantReply,
-    snapshot = snapshot,
-)
 
 actual fun currentDayNameEnglish(): String = dayNameFromJs()
 

@@ -62,7 +62,6 @@ import com.mpi.klass.theme.CrownIcon
 import com.mpi.klass.theme.DarkModeIcon
 import com.mpi.klass.theme.DoorOpenIcon
 import com.mpi.klass.theme.DownloadIcon
-import com.mpi.klass.theme.DropletIcon
 import com.mpi.klass.theme.FeatureAccent
 import com.mpi.klass.theme.GraduationCapIcon
 import com.mpi.klass.theme.InfoCircleIcon
@@ -77,7 +76,6 @@ import com.mpi.klass.theme.PaletteIcon
 import com.mpi.klass.theme.PersonIcon
 import com.mpi.klass.theme.RefreshIcon
 import com.mpi.klass.theme.ShieldIcon
-import com.mpi.klass.theme.SparkleIcon
 import com.mpi.klass.theme.TelegramAnimatedIcon
 import com.mpi.klass.theme.ThemeMode
 import com.mpi.klass.theme.TrashCanIcon
@@ -102,14 +100,12 @@ fun MenuScreen(
     currentThemeMode: ThemeMode = ThemeMode.DEFAULT,
     onThemeModeChange: (ThemeMode) -> Unit = {},
     onProfileClick: () -> Unit = {},
-    onAiClick: () -> Unit = {},
     onNoticeClick: () -> Unit = {},
     onClassroomClick: () -> Unit = {},
     onBooksClick: () -> Unit = {},
     onTeachersClick: () -> Unit = {},
     onRoutineManagerClick: () -> Unit = {},
     onTeacherPreferencesClick: () -> Unit = {},
-    onBloodFinderClick: () -> Unit = {},
     onAppearanceClick: () -> Unit = {},
     onSignInControlClick: () -> Unit = {},
     onAdminApprovalsClick: () -> Unit = {},
@@ -191,28 +187,6 @@ fun MenuScreen(
                     icon = NotificationIcon,
                     accent = KlassFeaturePalette.notifications(isDark),
                     onClick = onNoticeClick,
-                )
-            )
-            add(
-                MenuTileSpec(
-                    id = "blood_finder",
-                    title = "Blood finder".localized(currentLang),
-                    subtitle = "Verified campus donor directory".localized(currentLang),
-                    icon = DropletIcon,
-                    accent = KlassFeaturePalette.blood(isDark),
-                    badgeText = "SOS",
-                    onClick = onBloodFinderClick,
-                )
-            )
-            add(
-                MenuTileSpec(
-                    id = "ai_assistant",
-                    title = "Zed ai".localized(currentLang),
-                    subtitle = "Smart campus knowledge & A2UI actions".localized(currentLang),
-                    icon = SparkleIcon,
-                    accent = KlassFeaturePalette.ai(isDark),
-                    badgeText = "ZED",
-                    onClick = onAiClick,
                 )
             )
             add(

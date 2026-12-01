@@ -86,7 +86,6 @@ class MainActivity : ComponentActivity() {
 
         super.onCreate(savedInstanceState)
         configureAppCheck(this, intent)
-        registerAppCheckDiagnostics()
         ensurePushNotificationChannels(this)
 
         credentialManager = CredentialManager.create(this)
@@ -657,19 +656,6 @@ private const val TOKEN_STORE_PREFIX = "com.google.firebase.appcheck.store."
 private const val DEBUG_SECRET_KEY = "com.google.firebase.appcheck.debug.DEBUG_SECRET"
 private const val LEGACY_POISONED_DEBUG_SECRET = "b81a2f64-9d18-4e5c-a352-78d91f42e316"
 private const val RECAPTCHA_SITE_KEY_RES = "recaptcha_site_key"
-
-private fun registerAppCheckDiagnostics() {
-    ZedAppCheckDiagnostics.register {
-        try {
-            val tokenResult = FirebaseAppCheck.getInstance().getAppCheckToken(false).await()
-            if (tokenResult.token.isBlank()) "Empty App Check token returned." else null
-        } catch (e: Exception) {
-            e.localizedMessage?.takeIf { it.isNotBlank() }
-                ?: e::class.simpleName
-                ?: "App Check token retrieval failed."
-        }
-    }
-}
 
 fun configureAppCheck(context: Context, intent: Intent?) {
     try {

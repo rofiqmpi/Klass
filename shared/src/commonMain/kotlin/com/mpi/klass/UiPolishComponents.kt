@@ -99,7 +99,6 @@ import com.mpi.klass.theme.KlassFeaturePalette
 import com.mpi.klass.theme.MessageBubbleIcon
 import com.mpi.klass.theme.NotificationIcon
 import com.mpi.klass.theme.SearchIcon
-import com.mpi.klass.theme.SparkleIcon
 import com.mpi.klass.theme.TelegramAnimatedIcon
 import com.mpi.klass.theme.rainbowScreenStops
 import klass.shared.generated.resources.Res
@@ -431,14 +430,11 @@ internal fun GoogleTopAppBar(
 @Composable
 internal fun HeaderAiNotificationActions(
     isDark: Boolean,
-    showAi: Boolean = true,
     showNotification: Boolean = true,
     hasUnreadNotifications: Boolean = NotificationSeenStore.hasUnread(),
-    onAiClick: () -> Unit = {},
     onNotificationClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val aiAccent = KlassFeaturePalette.ai(isDark)
     val notiAccent = KlassFeaturePalette.notifications(isDark)
     val minimal = LocalKlassMinimal.current
     val quietTint = MaterialTheme.colorScheme.onSurfaceVariant
@@ -450,53 +446,6 @@ internal fun HeaderAiNotificationActions(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        if (showAi) {
-            val aiInteraction = remember { MutableInteractionSource() }
-            val aiPressed by aiInteraction.collectIsPressedAsState()
-            var aiTrigger by remember { mutableIntStateOf(0) }
-            val aiScale by animateFloatAsState(
-                targetValue = if (aiPressed) 0.92f else 1f,
-                animationSpec = spring(dampingRatio = 0.65f, stiffness = 750f),
-                label = "header_ai_scale",
-            )
-            Surface(
-                onClick = {
-                    aiTrigger++
-                    onAiClick()
-                },
-                interactionSource = aiInteraction,
-                shape = CircleShape,
-                color = baseBg,
-                border = if (minimal) null else BorderStroke(1.dp, aiAccent.borderTint),
-                shadowElevation = 0.dp,
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .size(42.dp)
-                    .graphicsLayer {
-                        scaleX = aiScale
-                        scaleY = aiScale
-                    }
-                    .testTag("top_bar_ai_button"),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(if (minimal) Color.Transparent else aiAccent.softTint),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    TelegramAnimatedIcon(
-                        icon = SparkleIcon,
-                        contentDescription = "Zed AI".localized(),
-                        tint = if (minimal) quietTint else aiAccent.primary,
-                        size = 19.dp,
-                        interactionSource = aiInteraction,
-                        triggerKey = aiTrigger,
-                        hasActivity = false,
-                    )
-                }
-            }
-        }
-
         if (showNotification) {
             val notiInteraction = remember { MutableInteractionSource() }
             val notiPressed by notiInteraction.collectIsPressedAsState()
@@ -1681,7 +1630,7 @@ internal fun rememberKlassShimmerBrush(isDark: Boolean): Brush {
 }
 
 /**
- * Full-screen row-card shimmer skeleton (used by Directory, Blood Finder, Teachers, Books,
+ * Full-screen row-card shimmer skeleton (used by Directory, Teachers, Books,
  * Classrooms, and Admin Approvals). Each row mirrors the real feed layout for that screen.
  */
 @Composable
