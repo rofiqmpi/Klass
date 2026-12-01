@@ -182,17 +182,6 @@ data class RoutineEditRequest(
     val resolvedAt: Long = 0L,
 )
 
-data class BloodDonorItem(
-    val id: String = "",
-    val name: String = "",
-    val bloodGroup: String = "",
-    val phone: String = "",
-    val roleLabel: String = "",
-    val department: String = "",
-    val address: String = "",
-    val email: String = "",
-)
-
 object RoutineRules {
     const val SHIFT_1 = "1st Shift"
     const val SHIFT_2 = "2nd Shift"
@@ -380,4 +369,3 @@ expect suspend fun resolveRoutineEditRequestInFirestore(
     adminNote: String,
 ): Result<Unit>
 
-expect suspend fun fetchBloodDonorsFromFirestore(): List<BloodDonorItem>

@@ -119,12 +119,6 @@ internal external fun jsTranslateText(text: String, sl: String, tl: String, cb: 
 @JsFun("(filename, title, htmlBody) => (window.__klassFirebase && window.__klassFirebase.downloadHtmlRoutine) ? window.__klassFirebase.downloadHtmlRoutine(filename, title, htmlBody) : false")
 internal external fun jsDownloadHtmlRoutine(filename: String, title: String, htmlBody: String): Boolean
 
-@JsFun("(payloadJson, onChunk, onDone) => { if (window.__klassFirebase && window.__klassFirebase.askZedAi) window.__klassFirebase.askZedAi(payloadJson, onChunk, onDone); else onDone(JSON.stringify({ ok: false, error: 'WEB_FIREBASE_AI_UNAVAILABLE' })); }")
-internal external fun jsAskZedAi(payloadJson: String, onChunk: (String) -> Unit, onDone: (String) -> Unit)
-
-@JsFun("(payloadJson, onDone) => { if (window.__klassFirebase && window.__klassFirebase.extractZedFact) window.__klassFirebase.extractZedFact(payloadJson, onDone); else onDone(JSON.stringify({ ok: false, error: 'WEB_FIREBASE_AI_UNAVAILABLE' })); }")
-internal external fun jsExtractZedFact(payloadJson: String, onDone: (String) -> Unit)
-
 internal object WebBackendUnavailable :
     UnsupportedOperationException("Firebase Web backend is not configured.")
 
@@ -327,31 +321,4 @@ internal object WebFirebaseBridge {
             }
         }
     }
-
-    suspend fun askZedAi(
-        payloadJson: String,
-        onPartialText: (String) -> Unit,
-    ): JValue.JObj? {
-        if (!ensureReady()) return null
-        return withTimeoutOrNull(60_000L) {
-            suspendCancellableCoroutine { cont ->
-                jsAskZedAi(
-                    payloadJson = payloadJson,
-                    onChunk = { partial ->
-                        if (cont.isActive && partial.isNotBlank()) {
-                            onPartialText(partial)
-                        }
-                    },
-                    onDone = { rawJson ->
-                        if (cont.isActive) {
-                            cont.resume(WebJson.parseObj(rawJson))
-                        }
-                    },
-                )
-            }
-        }
-    }
-
-    suspend fun extractZedFact(payloadJson: String): JValue.JObj? =
-        callJson(15_000L) { cb -> jsExtractZedFact(payloadJson, cb) }
 }

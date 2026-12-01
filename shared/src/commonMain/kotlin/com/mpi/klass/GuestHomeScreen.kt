@@ -53,7 +53,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.mpi.klass.theme.ChevronRightIcon
 import com.mpi.klass.theme.KlassFeaturePalette
-import com.mpi.klass.theme.SparkleIcon
 import com.mpi.klass.theme.ThemeMode
 import com.mpi.klass.theme.UsersGroupIcon
 import com.mpi.klass.theme.getPlatformAppFontFamily
@@ -92,13 +91,10 @@ fun GuestHomeScreen(
     var isClassroomSubOverlayOpen by remember { mutableStateOf(false) }
     var isBooksSubOverlayOpen by remember { mutableStateOf(false) }
     var isNotificationsSubOverlayOpen by remember { mutableStateOf(false) }
-    var isBloodFinderSubOverlayOpen by remember { mutableStateOf(false) }
     var isProfileSubOverlayOpen by remember { mutableStateOf(false) }
     var booksInitDept by remember { mutableStateOf<String?>(null) }
     var booksInitSem by remember { mutableStateOf<String?>(null) }
     var booksInitQuery by remember { mutableStateOf("") }
-    var bloodInitGroup by remember { mutableStateOf("All") }
-    var bloodInitQuery by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
         isRoutineLoading = true
@@ -309,10 +305,6 @@ fun GuestHomeScreen(
                                             isRoutineFilterExpanded = false
                                             navigateTo("profile")
                                         },
-                                        onAiClick = {
-                                            isRoutineFilterExpanded = false
-                                            navigateTo("ai")
-                                        },
                                         onNotificationClick = {
                                             isRoutineFilterExpanded = false
                                             navigateTo("notification")
@@ -366,7 +358,6 @@ Column(
                                     actions = {
                                         HeaderAiNotificationActions(
                                             isDark = isDark,
-                                            onAiClick = { navigateTo("ai") },
                                             onNotificationClick = { navigateTo("notification") },
                                         )
                                     },
@@ -383,7 +374,6 @@ Column(
                                         currentThemeMode = currentThemeMode,
                                         onThemeModeChange = onThemeModeChange,
                                         onProfileClick = { navigateTo("profile") },
-                                        onAiClick = { navigateTo("ai") },
                                         onNoticeClick = { navigateTo("notification") },
                                         onBooksClick = {
                                             booksInitDept = null
@@ -392,11 +382,6 @@ Column(
                                             navigateTo("books")
                                         },
                                         onClassroomClick = { navigateTo("classrooms") },
-                                        onBloodFinderClick = {
-                                            bloodInitGroup = "All"
-                                            bloodInitQuery = ""
-                                            navigateTo("blood_finder")
-                                        },
                                         onAppearanceClick = { navigateTo("appearance") },
                                         onSignInClick = onSwitchToLogin,
                                         topContentPadding = 0.dp,
@@ -443,7 +428,6 @@ when (tab) {
                                     actions = {
                                         HeaderAiNotificationActions(
                                             isDark = isDark,
-                                            onAiClick = { navigateTo("ai") },
                                             onNotificationClick = { navigateTo("notification") },
                                         )
                                     },
@@ -492,9 +476,7 @@ when (tab) {
                                     actions = {
                                         HeaderAiNotificationActions(
                                             isDark = isDark,
-                                            showAi = true,
                                             showNotification = false,
-                                            onAiClick = { navigateTo("ai") },
                                         )
                                     },
                                 )
@@ -528,7 +510,6 @@ when (tab) {
                                     actions = {
                                         HeaderAiNotificationActions(
                                             isDark = isDark,
-                                            onAiClick = { navigateTo("ai") },
                                             onNotificationClick = { navigateTo("notification") },
                                         )
                                     },
@@ -562,7 +543,6 @@ when (tab) {
                                     actions = {
                                         HeaderAiNotificationActions(
                                             isDark = isDark,
-                                            onAiClick = { navigateTo("ai") },
                                             onNotificationClick = { navigateTo("notification") },
                                         )
                                     },
@@ -579,40 +559,6 @@ when (tab) {
                             }
                         }
                     }
-                    "blood_finder" -> {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .flatScreenBackground(),
-                        ) {
-                            AnimatedVisibility(visible = !isBloodFinderSubOverlayOpen) {
-                                GoogleTopAppBar(
-                                    title = "Blood finder".localized(),
-                                    hindSiliguri = hindSiliguri,
-                                    onNavigationClick = { goBack() },
-                                    actions = {
-                                        HeaderAiNotificationActions(
-                                            isDark = isDark,
-                                            onAiClick = { navigateTo("ai") },
-                                            onNotificationClick = { navigateTo("notification") },
-                                        )
-                                    },
-                                )
-                            }
-                            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                                BloodFinderScreen(
-                                    isDark = isDark,
-                                    hindSiliguri = hindSiliguri,
-                                    topContentPadding = 0.dp,
-                                    isGuest = true,
-                                    initialBloodGroup = bloodInitGroup,
-                                    initialQuery = bloodInitQuery,
-                                    onSignInClick = onSwitchToLogin,
-                                    onFullScreenOverlayChange = { isBloodFinderSubOverlayOpen = it },
-                                )
-                            }
-                        }
-                    }
                     "appearance" -> {
                         AppearanceSubScreen(
                             isDark = isDark,
@@ -621,41 +567,6 @@ when (tab) {
                             onThemeModeChange = onThemeModeChange,
                             onBack = { goBack() },
                         )
-                    }
-                    "ai" -> {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .flatScreenBackground(),
-                        ) {
-                            AiAssistantScreen(
-                                isDark = isDark,
-                                hindSiliguri = hindSiliguri,
-                                onBack = { goBack() },
-                                onNotificationClick = { navigateTo("notification") },
-                                onNavigateAction = { action ->
-                                    when (action.actionType) {
-                                        ZedActionType.OPEN_BOOKS -> {
-                                            booksInitDept = action.dept.takeIf { it.isNotBlank() }
-                                            booksInitSem = action.semester.takeIf { it.isNotBlank() }
-                                            booksInitQuery = action.query
-                                            navigateTo("books")
-                                        }
-                                        ZedActionType.OPEN_BLOOD -> {
-                                            bloodInitGroup = action.bloodGroup.ifBlank { "All" }
-                                            bloodInitQuery = action.query
-                                            navigateTo("blood_finder")
-                                        }
-                                        ZedActionType.OPEN_CLASSROOMS -> navigateTo("classrooms")
-                                        ZedActionType.OPEN_ROUTINE -> navigateTo("home")
-                                        ZedActionType.OPEN_NOTIFICATIONS -> navigateTo("notification")
-                                        ZedActionType.OPEN_TEACHERS -> showToast("Sign in to browse the Teachers directory.".localized())
-                                        ZedActionType.COPY_TEXT, ZedActionType.ASK_FOLLOWUP -> Unit
-                                    }
-                                },
-                                userDisplayName = currentUserName,
-                            )
-                        }
                     }
                 }
 }

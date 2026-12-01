@@ -27,7 +27,3 @@ Any signed-in user can read whole `students` / `teachers` / `users` documents, i
 parents' names) to `students/{email}/private/profile` readable only by the owner and admins, and keep the
 public document limited to name, photo, department, blood group. This requires changes in
 `RoleConfig.android.kt` and the profile screens, so it ships separately.
-
-## 5. Zed AI knowledge base
-`zed_knowledge` accepts client-written `verified: true`. Treat entries as unmoderated until a Cloud Function
-(or admin-only review flow) sets `verified`.

@@ -84,7 +84,6 @@ import com.mpi.klass.theme.KlassFeaturePalette
 import com.mpi.klass.theme.NotificationIcon
 import com.mpi.klass.theme.PersonIcon
 import com.mpi.klass.theme.RightArrowIcon
-import com.mpi.klass.theme.SparkleIcon
 import com.mpi.klass.theme.SwapIcon
 import com.mpi.klass.theme.TelegramAnimatedIcon
 import com.mpi.klass.theme.ThemeMode
@@ -161,13 +160,10 @@ fun RoleHomeScreen(
     var isProfileSubOverlayOpen by remember { mutableStateOf(false) }
     var isProfileEditing by remember(email) { mutableStateOf(false) }
     var isNotificationsSubOverlayOpen by remember { mutableStateOf(false) }
-    var isBloodFinderSubOverlayOpen by remember { mutableStateOf(false) }
     var isTeacherPrefsSubOverlayOpen by remember { mutableStateOf(false) }
     var booksInitDept by remember { mutableStateOf<String?>(null) }
     var booksInitSem by remember { mutableStateOf<String?>(null) }
     var booksInitQuery by remember { mutableStateOf("") }
-    var bloodInitGroup by remember { mutableStateOf("All") }
-    var bloodInitQuery by remember { mutableStateOf("") }
     var zedExplorerTrigger by remember { mutableIntStateOf(0) }
     var zedRequestsTrigger by remember { mutableIntStateOf(0) }
     var zedPendingRequestsCount by remember { mutableIntStateOf(0) }
@@ -557,10 +553,6 @@ fun RoleHomeScreen(
                                             isRoutineFilterExpanded = false
                                             navigateTo("profile")
                                         },
-                                        onAiClick = {
-                                            isRoutineFilterExpanded = false
-                                            navigateTo("ai")
-                                        },
                                         onNotificationClick = {
                                             isRoutineFilterExpanded = false
                                             navigateTo("notification")
@@ -616,7 +608,6 @@ Column(
                                     actions = {
                                         HeaderAiNotificationActions(
                                             isDark = isDark,
-                                            onAiClick = { navigateTo("ai") },
                                             onNotificationClick = { navigateTo("notification") },
                                         )
                                     },
@@ -633,7 +624,6 @@ Column(
                                         currentThemeMode = currentThemeMode,
                                         onThemeModeChange = onThemeModeChange,
                                         onProfileClick = { navigateTo("profile") },
-                                        onAiClick = { navigateTo("ai") },
                                         onNoticeClick = { navigateTo("notification") },
                                         onClassroomClick = { navigateTo("classrooms") },
                                         onBooksClick = {
@@ -645,11 +635,6 @@ Column(
                                         onTeachersClick = { navigateTo("teachers") },
                                         onRoutineManagerClick = { navigateTo("routine_manager") },
                                         onTeacherPreferencesClick = { navigateTo("teacher_prefs") },
-                                        onBloodFinderClick = {
-                                            bloodInitGroup = "All"
-                                            bloodInitQuery = ""
-                                            navigateTo("blood_finder")
-                                        },
                                         onAppearanceClick = { navigateTo("appearance") },
                                         onSignInControlClick = { navigateTo("admin_signin_control") },
                                         onAdminApprovalsClick = { navigateTo("admin_approvals") },
@@ -825,27 +810,6 @@ when (tab) {
                                                 }
                                             }
 
-                                            Surface(
-                                                onClick = { navigateTo("ai") },
-                                                shape = CircleShape,
-                                                color = barIconBg,
-                                                border = BorderStroke(0.75.dp, barIconBorder),
-                                                shadowElevation = 0.dp,
-                                                modifier = Modifier
-                                                    .minimumInteractiveComponentSize()
-                                                    .size(40.dp)
-                                                    .testTag("profile_ai_button"),
-                                            ) {
-                                                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                                    TelegramAnimatedIcon(
-                                                        icon = SparkleIcon,
-                                                        contentDescription = "Zed AI".localized(),
-                                                        tint = barIconTint,
-                                                        size = 18.dp,
-                                                    )
-                                                }
-                                            }
-
                                             Box {
                                                 Surface(
                                                     onClick = { navigateTo("notification") },
@@ -902,9 +866,7 @@ when (tab) {
                                     actions = {
                                         HeaderAiNotificationActions(
                                             isDark = isDark,
-                                            showAi = true,
                                             showNotification = false,
-                                            onAiClick = { navigateTo("ai") },
                                         )
                                     },
                                 )
@@ -939,7 +901,6 @@ when (tab) {
                                     actions = {
                                         HeaderAiNotificationActions(
                                             isDark = isDark,
-                                            onAiClick = { navigateTo("ai") },
                                             onNotificationClick = { navigateTo("notification") },
                                         )
                                     },
@@ -970,7 +931,6 @@ when (tab) {
                                     actions = {
                                         HeaderAiNotificationActions(
                                             isDark = isDark,
-                                            onAiClick = { navigateTo("ai") },
                                             onNotificationClick = { navigateTo("notification") },
                                         )
                                     },
@@ -1004,7 +964,6 @@ when (tab) {
                                     actions = {
                                         HeaderAiNotificationActions(
                                             isDark = isDark,
-                                            onAiClick = { navigateTo("ai") },
                                             onNotificationClick = { navigateTo("notification") },
                                         )
                                     },
@@ -1081,7 +1040,6 @@ when (tab) {
                                             }
                                             HeaderAiNotificationActions(
                                                 isDark = isDark,
-                                                onAiClick = { navigateTo("ai") },
                                                 onNotificationClick = { navigateTo("notification") },
                                             )
                                         }
@@ -1121,7 +1079,6 @@ when (tab) {
                                         if (!mustCompleteTeacherSetup) {
                                             HeaderAiNotificationActions(
                                                 isDark = isDark,
-                                                onAiClick = { navigateTo("ai") },
                                                 onNotificationClick = { navigateTo("notification") },
                                             )
                                         }
@@ -1149,38 +1106,6 @@ when (tab) {
                             }
                         }
                     }
-                    "blood_finder" -> {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .flatScreenBackground(),
-                        ) {
-                            AnimatedVisibility(visible = !isBloodFinderSubOverlayOpen) {
-                                GoogleTopAppBar(
-                                    title = "Blood finder".localized(),
-                                    hindSiliguri = hindSiliguri,
-                                    onNavigationClick = { goBack() },
-                                    actions = {
-                                        HeaderAiNotificationActions(
-                                            isDark = isDark,
-                                            onAiClick = { navigateTo("ai") },
-                                            onNotificationClick = { navigateTo("notification") },
-                                        )
-                                    },
-                                )
-                            }
-                            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                                BloodFinderScreen(
-                                    isDark = isDark,
-                                    hindSiliguri = hindSiliguri,
-                                    topContentPadding = 0.dp,
-                                    initialBloodGroup = bloodInitGroup,
-                                    initialQuery = bloodInitQuery,
-                                    onFullScreenOverlayChange = { isBloodFinderSubOverlayOpen = it },
-                                )
-                            }
-                        }
-                    }
                     "appearance" -> {
                         AppearanceSubScreen(
                             isDark = isDark,
@@ -1203,46 +1128,6 @@ when (tab) {
                             hindSiliguri = hindSiliguri,
                             onBack = { goBack() },
                         )
-                    }
-                    "ai" -> {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .flatScreenBackground(),
-                        ) {
-                            AiAssistantScreen(
-                                isDark = isDark,
-                                hindSiliguri = hindSiliguri,
-                                onBack = { goBack() },
-                                onNotificationClick = { navigateTo("notification") },
-                                onNavigateAction = { action ->
-                                    when (action.actionType) {
-                                        ZedActionType.OPEN_BOOKS -> {
-                                            booksInitDept = action.dept.takeIf { it.isNotBlank() }
-                                            booksInitSem = action.semester.takeIf { it.isNotBlank() }
-                                            booksInitQuery = action.query
-                                            navigateTo("books")
-                                        }
-                                        ZedActionType.OPEN_BLOOD -> {
-                                            bloodInitGroup = action.bloodGroup.ifBlank { "All" }
-                                            bloodInitQuery = action.query
-                                            navigateTo("blood_finder")
-                                        }
-                                        ZedActionType.OPEN_TEACHERS -> navigateTo("teachers")
-                                        ZedActionType.OPEN_CLASSROOMS -> navigateTo("classrooms")
-                                        ZedActionType.OPEN_ROUTINE -> {
-                                            if (currentRole == UserRole.ADMIN) navigateTo("routine_manager")
-                                            else navigateTo("home")
-                                        }
-                                        ZedActionType.OPEN_NOTIFICATIONS -> navigateTo("notification")
-                                        ZedActionType.COPY_TEXT, ZedActionType.ASK_FOLLOWUP -> Unit
-                                    }
-                                },
-                                userDisplayName = currentUserName,
-                                userRole = currentRole,
-                                userEmail = email,
-                            )
-                        }
                     }
                 }
 }
