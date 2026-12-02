@@ -112,6 +112,8 @@ sealed interface AppScreen {
         val photoUrl: String?,
         val profile: StudentProfile,
         val showPasswordSetupOnEntry: Boolean = false,
+        /** No-auth student setup: only the four routine selections, saved on-device. */
+        val localStudentSetup: Boolean = false,
     ) : AppScreen
 }
 
@@ -152,8 +154,21 @@ fun App(
                 val session = loadUserSession()
                 when {
                     session == null || session.role.trim().uppercase() == "GUEST" -> {
-                        clearUserSession()
-                        AppScreen.Welcome
+                        // No signed-in session: a locally stored student setup
+                        // (department / semester / shift / group) restores the
+                        // student home directly — students never sign in.
+                        val localStudent = loadStudentLocalSetup()
+                        if (localStudent != null && localStudent.isComplete) {
+                            AppScreen.RoleHome(
+                                role = UserRole.STUDENT,
+                                email = "",
+                                name = "শিক্ষার্থী",
+                                photoUrl = null,
+                            )
+                        } else {
+                            clearUserSession()
+                            AppScreen.Welcome
+                        }
                     }
                     else -> {
                         AppScreen.RoleHome(
@@ -205,6 +220,50 @@ fun App(
         activeErrorType = type
     }
 
+    /**
+     * Admin home entry: the admin's auth is already verified by this point.
+     * Admin setup is only name + phone (the email is the auth email), so if
+     * the phone is missing the admin is sent to the short admin setup first.
+     * Declared before openAuthenticatedScreen, which calls it (local
+     * functions cannot be forward-referenced).
+     */
+    fun openAdminHome(
+        email: String,
+        name: String,
+        photoUrl: String?,
+        showPasswordSetup: Boolean,
+    ) {
+        coroutineScope.launch {
+            val adminProfile = RoleConfig.fetchStudentProfile(email)
+            if (adminProfile?.phone.isNullOrBlank()) {
+                val setupProfile = adminProfile ?: StudentProfile(
+                    email = email.trim().lowercase(),
+                    name = name,
+                    photoUrl = photoUrl,
+                    profileSetupComplete = false,
+                )
+                currentScreen = AppScreen.ProfileSetup(
+                    role = UserRole.ADMIN,
+                    email = email,
+                    name = setupProfile.name.ifBlank { name },
+                    photoUrl = setupProfile.photoUrl ?: photoUrl,
+                    profile = setupProfile,
+                    showPasswordSetupOnEntry = showPasswordSetup,
+                )
+            } else {
+                currentScreen = AppScreen.RoleHome(
+                    role = UserRole.ADMIN,
+                    email = email,
+                    name = name,
+                    photoUrl = photoUrl,
+                    initialTab = "home",
+                    showPasswordSetupOnEntry = showPasswordSetup,
+                )
+            }
+            isLoadingOverlay = false
+        }
+    }
+
     fun openAuthenticatedScreen(
         role: UserRole,
         email: String,
@@ -212,27 +271,35 @@ fun App(
         photoUrl: String?,
         showPasswordSetup: Boolean,
     ) {
+        // Admins need only name + phone on top of their auth email: if the
+        // phone is missing, route them to the short admin setup instead.
+        if (role == UserRole.ADMIN) {
+            openAdminHome(email, name, photoUrl, showPasswordSetup)
+            return
+        }
         coroutineScope.launch {
-            if (role != UserRole.ADMIN) {
-                val profile = RoleConfig.fetchStudentProfile(email)
-                if (profile?.profileSetupComplete != true) {
-                    val setupProfile = profile ?: StudentProfile(
-                        email = email.trim().lowercase(),
-                        name = name,
-                        photoUrl = photoUrl,
-                        profileSetupComplete = false,
-                    )
-                    currentScreen = AppScreen.ProfileSetup(
-                        role = role,
-                        email = email,
-                        name = setupProfile.name.ifBlank { name },
-                        photoUrl = setupProfile.photoUrl ?: photoUrl,
-                        profile = setupProfile,
-                        showPasswordSetupOnEntry = showPasswordSetup,
-                    )
-                    isLoadingOverlay = false
-                    return@launch
-                }
+            val profile = RoleConfig.fetchStudentProfile(email)
+            if (profile?.profileSetupComplete != true) {
+                val setupProfile = profile ?: StudentProfile(
+                    email = email.trim().lowercase(),
+                    name = name,
+                    photoUrl = photoUrl,
+                    profileSetupComplete = false,
+                )
+                currentScreen = AppScreen.ProfileSetup(
+                    role = role,
+                    email = email,
+                    name = setupProfile.name.ifBlank { name },
+                    photoUrl = setupProfile.photoUrl ?: photoUrl,
+                    profile = setupProfile,
+                    showPasswordSetupOnEntry = showPasswordSetup,
+                    // Students never authenticate: an incomplete student goes
+                    // through the short four-selection setup instead of the
+                    // full profile wizard.
+                    localStudentSetup = role == UserRole.STUDENT,
+                )
+                isLoadingOverlay = false
+                return@launch
             }
 
             currentScreen = AppScreen.RoleHome(
@@ -273,6 +340,9 @@ fun App(
                     name = setupProfile.name.ifBlank { session.name },
                     photoUrl = setupProfile.photoUrl ?: session.photoUrl,
                     profile = setupProfile,
+                    // Students never authenticate: the short four-selection
+                    // setup, not the full profile wizard.
+                    localStudentSetup = sessionRole == UserRole.STUDENT,
                 )
             }
         }
@@ -286,9 +356,55 @@ fun App(
                 if (adminStatus == AdminStatus.DECLINED) {
                     clearUserSession()
                     currentScreen = AppScreen.Welcome
+                } else {
+                    // Admin setup is only name + phone: prompt for the phone
+                    // when a returning admin has not set one yet.
+                    val adminProfile = RoleConfig.fetchStudentProfile(session.email)
+                    if (adminProfile?.phone.isNullOrBlank()) {
+                        currentScreen = AppScreen.ProfileSetup(
+                            role = UserRole.ADMIN,
+                            email = session.email,
+                            name = session.name,
+                            photoUrl = session.photoUrl,
+                            profile = adminProfile ?: StudentProfile(
+                                email = session.email.trim().lowercase(),
+                                name = session.name,
+                                photoUrl = session.photoUrl,
+                                profileSetupComplete = false,
+                            ),
+                        )
+                    }
                 }
             }
         } catch (_: Exception) {}
+    }
+
+    /**
+     * Student entry — no authentication at all. A student taps "Student" and
+     * goes straight to a short setup with only four selections (department,
+     * semester, shift, group), stored on this device only. A student who
+     * already completed the setup goes straight to their routine home.
+     */
+    fun launchStudentLocalSetup() {
+        val existing = loadStudentLocalSetup()
+        if (existing != null && existing.isComplete) {
+            currentScreen = AppScreen.RoleHome(
+                role = UserRole.STUDENT,
+                email = "",
+                name = "শিক্ষার্থী",
+                photoUrl = null,
+            )
+            return
+        }
+        currentScreen = AppScreen.ProfileSetup(
+            role = UserRole.STUDENT,
+            email = "",
+            name = "",
+            photoUrl = null,
+            profile = existing?.toStudentProfile()
+                ?: StudentProfile(profileSetupComplete = false),
+            localStudentSetup = true,
+        )
     }
 
     fun launchRoleSignIn(targetRole: UserRole) {
@@ -355,14 +471,11 @@ fun App(
                                     saveUserSession(UserSession(role = UserRole.ADMIN.name, email = cleanEmail, name = userName, photoUrl = finalAdminPhoto))
                                     val hasPassword = RoleConfig.hasPasswordSet(cleanEmail)
                                     triggerWelcomePush(userName, "Admin")
-                                    currentScreen = AppScreen.RoleHome(
-                                        role = UserRole.ADMIN,
-                                        email = cleanEmail,
-                                        name = userName,
-                                        photoUrl = finalAdminPhoto,
-                                        showPasswordSetupOnEntry = !hasPassword,
-                                    )
-                                    isLoadingOverlay = false
+                                    // Admin setup is only name + phone: if the
+                                    // phone is missing, the short admin setup
+                                    // runs first (openAdminHome clears the
+                                    // loading overlay when it navigates).
+                                    openAdminHome(cleanEmail, userName, finalAdminPhoto, !hasPassword)
                                 }
                                 AdminStatus.PENDING -> {
                                     isLoadingOverlay = false
@@ -514,8 +627,11 @@ fun App(
 
 
     // Signing out is a purely local action; it must not require internet.
+    // A local student has no account: signing out also forgets the four
+    // locally stored selections, so the next student starts from setup.
     fun signOutAndReturnToWelcome() {
         clearUserSession()
+        clearStudentLocalSetup()
         cancelAllClassPushNotifications()
         onSignOutGoogle()
         currentScreen = AppScreen.Welcome
@@ -551,7 +667,7 @@ fun App(
                                     currentLanguage = AppLanguage.BENGALI,
                                     onLanguageChange = {},
                                     onGuestClick = { launchGuestMode() },
-                                    onStudentClick = { launchRoleSignIn(UserRole.STUDENT) },
+                                    onStudentClick = { launchStudentLocalSetup() },
                                     onTeacherClick = { launchRoleSignIn(UserRole.TEACHER) },
                                     onAdminClick = { launchRoleSignIn(UserRole.ADMIN) },
                                     onEmailPasswordLogin = { emailInput, passwordInput ->
@@ -572,39 +688,100 @@ fun App(
                                     initialProfile = screen.profile,
                                     hindSiliguri = hindSiliguri,
                                     isDark = isDark,
+                                    localOnly = screen.localStudentSetup,
                                     onSave = { updatedProfile ->
-                                        val provider = RoleConfig.fetchUserProfile(screen.email)
-                                            ?.provider?.ifBlank { "google" } ?: "google"
-                                        val userResult = RoleConfig.saveUserProfile(
-                                            email = screen.email,
-                                            name = updatedProfile.name,
-                                            photoUrl = updatedProfile.photoUrl,
-                                            provider = provider,
-                                            category = screen.role.name,
-                                        )
-                                        if (userResult.isFailure) {
-                                            userResult
+                                        if (screen.localStudentSetup) {
+                                            // No-auth student setup: the four selections
+                                            // live on this device only — no Firestore
+                                            // profile and no Firebase Auth account.
+                                            saveStudentLocalSetup(
+                                                StudentLocalSetup(
+                                                    department = updatedProfile.department,
+                                                    semester = updatedProfile.semester,
+                                                    shift = updatedProfile.shift,
+                                                    section = updatedProfile.section,
+                                                )
+                                            )
+                                            if (screen.email.isNotBlank()) {
+                                                // Legacy student with an existing account:
+                                                // keep the Firestore profile in sync with
+                                                // the four new selections. Server data is
+                                                // never deleted.
+                                                val provider = RoleConfig.fetchUserProfile(screen.email)
+                                                    ?.provider?.ifBlank { "google" } ?: "google"
+                                                val userResult = RoleConfig.saveUserProfile(
+                                                    email = screen.email,
+                                                    name = updatedProfile.name,
+                                                    photoUrl = updatedProfile.photoUrl,
+                                                    provider = provider,
+                                                    category = screen.role.name,
+                                                )
+                                                if (userResult.isFailure) {
+                                                    userResult
+                                                } else {
+                                                    RoleConfig.saveStudentProfile(updatedProfile)
+                                                }
+                                            } else {
+                                                Result.success(Unit)
+                                            }
                                         } else {
-                                            RoleConfig.saveStudentProfile(updatedProfile)
+                                            val provider = RoleConfig.fetchUserProfile(screen.email)
+                                                ?.provider?.ifBlank { "google" } ?: "google"
+                                            val userResult = RoleConfig.saveUserProfile(
+                                                email = screen.email,
+                                                name = updatedProfile.name,
+                                                photoUrl = updatedProfile.photoUrl,
+                                                provider = provider,
+                                                category = screen.role.name,
+                                            )
+                                            if (userResult.isFailure) {
+                                                userResult
+                                            } else {
+                                                RoleConfig.saveStudentProfile(updatedProfile)
+                                            }
                                         }
                                     },
                                     onComplete = { completedProfile ->
-                                        saveUserSession(
-                                            UserSession(
-                                                role = screen.role.name,
+                                        if (screen.localStudentSetup) {
+                                            // No session is saved for a no-auth student
+                                            // (there is no email to restore it with);
+                                            // the four local selections restore the home.
+                                            if (screen.email.isNotBlank()) {
+                                                saveUserSession(
+                                                    UserSession(
+                                                        role = screen.role.name,
+                                                        email = screen.email,
+                                                        name = completedProfile.name,
+                                                        photoUrl = completedProfile.photoUrl,
+                                                    )
+                                                )
+                                            }
+                                            currentScreen = AppScreen.RoleHome(
+                                                role = screen.role,
+                                                email = screen.email,
+                                                name = completedProfile.name.ifBlank { "শিক্ষার্থী" },
+                                                photoUrl = completedProfile.photoUrl,
+                                                initialTab = "home",
+                                                showPasswordSetupOnEntry = screen.showPasswordSetupOnEntry,
+                                            )
+                                        } else {
+                                            saveUserSession(
+                                                UserSession(
+                                                    role = screen.role.name,
+                                                    email = screen.email,
+                                                    name = completedProfile.name,
+                                                    photoUrl = completedProfile.photoUrl,
+                                                )
+                                            )
+                                            currentScreen = AppScreen.RoleHome(
+                                                role = screen.role,
                                                 email = screen.email,
                                                 name = completedProfile.name,
                                                 photoUrl = completedProfile.photoUrl,
+                                                initialTab = if (screen.role == UserRole.TEACHER) "teacher_prefs" else "home",
+                                                showPasswordSetupOnEntry = screen.showPasswordSetupOnEntry,
                                             )
-                                        )
-                                        currentScreen = AppScreen.RoleHome(
-                                            role = screen.role,
-                                            email = screen.email,
-                                            name = completedProfile.name,
-                                            photoUrl = completedProfile.photoUrl,
-                                            initialTab = if (screen.role == UserRole.TEACHER) "teacher_prefs" else "home",
-                                            showPasswordSetupOnEntry = screen.showPasswordSetupOnEntry,
-                                        )
+                                        }
                                     },
                                 )
                             }
@@ -642,6 +819,25 @@ fun App(
                                     onBackToWelcome = { navigateBackToWelcomeWithoutSignOut() },
                                     onProfileUpdated = { newName, newPhotoUrl ->
                                         currentScreen = screen.copy(name = newName, photoUrl = newPhotoUrl)
+                                    },
+                                    onEditStudentClass = { currentStudentProfile ->
+                                        // Student changes their class (department /
+                                        // semester / shift / group) — same short
+                                        // four-selection setup, pre-filled. For a
+                                        // legacy student with an account the
+                                        // Firestore profile is kept in sync on save.
+                                        val local = loadStudentLocalSetup()
+                                        val initial = currentStudentProfile
+                                            ?: local?.toStudentProfile()
+                                            ?: StudentProfile(profileSetupComplete = false)
+                                        currentScreen = AppScreen.ProfileSetup(
+                                            role = UserRole.STUDENT,
+                                            email = screen.email,
+                                            name = screen.name,
+                                            photoUrl = screen.photoUrl,
+                                            profile = initial,
+                                            localStudentSetup = true,
+                                        )
                                     },
                                     initialTab = screen.initialTab,
                                     promptPasswordSetup = screen.showPasswordSetupOnEntry,

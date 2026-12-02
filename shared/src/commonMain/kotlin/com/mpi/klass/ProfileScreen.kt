@@ -481,22 +481,24 @@ internal fun FacebookProfileContent(
         if (emailDisplay.isNotBlank() && canViewerSeeProfileField("contact_email", profile, role, isOwnProfile)) {
             add(GoogleContactField("contact_email", "ইমেল ঠিকানা".localized(), emailDisplay, false, EnvelopeSolidIcon, actionType = ProfileFieldActionType.EMAIL, privacy = privacyOf("contact_email")))
         }
-        if (profile.address.isNotBlank() && canViewerSeeProfileField("address", profile, role, isOwnProfile)) {
+        // Admins keep only name + phone + auth email: no addresses.
+        if (role != UserRole.ADMIN && profile.address.isNotBlank() && canViewerSeeProfileField("address", profile, role, isOwnProfile)) {
             add(GoogleContactField("address", "বর্তমান ঠিকানা".localized(), profile.address, false, LocationDotIcon, privacy = privacyOf("address")))
         }
-        if (profile.permanentAddress.isNotBlank() && canViewerSeeProfileField("permanent_address", profile, role, isOwnProfile)) {
+        if (role != UserRole.ADMIN && profile.permanentAddress.isNotBlank() && canViewerSeeProfileField("permanent_address", profile, role, isOwnProfile)) {
             add(GoogleContactField("permanent_address", "স্থায়ী ঠিকানা".localized(), profile.permanentAddress, false, LocationDotIcon, privacy = privacyOf("permanent_address")))
         }
     }
 
     val personalFields = buildList {
-        if (profile.bloodGroup.isNotBlank() && canViewerSeeProfileField("blood_group", profile, role, isOwnProfile)) {
+        // Admins keep only name + phone + auth email: no personal details.
+        if (role != UserRole.ADMIN && profile.bloodGroup.isNotBlank() && canViewerSeeProfileField("blood_group", profile, role, isOwnProfile)) {
             add(GoogleContactField("blood_group", "রক্তের গ্রুপ".localized(), profile.bloodGroup, false, DropletIcon, isHighlight = true, privacy = privacyOf("blood_group")))
         }
-        if (dobDisplay.isNotBlank() && canViewerSeeProfileField("dob", profile, role, isOwnProfile)) {
+        if (role != UserRole.ADMIN && dobDisplay.isNotBlank() && canViewerSeeProfileField("dob", profile, role, isOwnProfile)) {
             add(GoogleContactField("dob", "জন্ম তারিখ".localized(), dobDisplay, false, CalendarDaysIcon, privacy = privacyOf("dob")))
         }
-        if (profile.gender.isNotBlank() && canViewerSeeProfileField("gender", profile, role, isOwnProfile)) {
+        if (role != UserRole.ADMIN && profile.gender.isNotBlank() && canViewerSeeProfileField("gender", profile, role, isOwnProfile)) {
             add(GoogleContactField("gender", "লিঙ্গ".localized(), profile.gender.localized(), false, VenusMarsIcon, privacy = privacyOf("gender")))
         }
         if (role != UserRole.ADMIN && profile.religion.isNotBlank() && canViewerSeeProfileField("religion", profile, role, isOwnProfile)) {
@@ -692,8 +694,8 @@ internal fun FacebookProfileContent(
 
                     Spacer(modifier = Modifier.height(6.dp))
 
-                    // Centered Bio
-                    if (profile.bio.isNotBlank() && canViewerSeeProfileField("bio", profile, role, isOwnProfile)) {
+                    // Centered Bio (admins keep only name + phone + auth email)
+                    if (role != UserRole.ADMIN && profile.bio.isNotBlank() && canViewerSeeProfileField("bio", profile, role, isOwnProfile)) {
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = profile.bio,

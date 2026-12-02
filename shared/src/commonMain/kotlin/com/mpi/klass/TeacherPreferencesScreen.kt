@@ -129,6 +129,9 @@ fun TeacherPreferencesScreen(
     var teacherName by remember(cleanEmail) { mutableStateOf(userName) }
     var selectedDept by remember(cleanEmail) { mutableStateOf("CST") }
     var selectedShift by remember(cleanEmail) { mutableStateOf(RoutineRules.SHIFT_1) }
+    // A teacher's shift is fixed to the shift they are employed in (from
+    // their profile) and cannot be changed here. Empty while unknown.
+    var homeShift by remember(cleanEmail) { mutableStateOf("") }
     var selectedTimePref by remember(cleanEmail) { mutableStateOf(TeacherTimePreference.ANY) }
 
     var allBooks by remember { mutableStateOf<List<LibraryBook>>(emptyList()) }
@@ -197,6 +200,13 @@ fun TeacherPreferencesScreen(
                     selectedShift = RoutineRules.normalizeShift(profile.shift)
                 }
             }
+            // Lock the shift to the employed shift from the teacher's profile.
+            // A previously saved preference shift never overrides it.
+            val employedShift = if (profile?.shift.isNullOrBlank()) "" else RoutineRules.normalizeShift(profile.shift)
+            homeShift = employedShift
+            if (employedShift.isNotBlank()) {
+                selectedShift = employedShift
+            }
             wizardDept = selectedDept.takeIf { it in RoutineRules.ALL_TEACHER_DEPARTMENTS } ?: "CST"
         } finally {
             isLoading = false
@@ -225,7 +235,8 @@ fun TeacherPreferencesScreen(
                     email = cleanEmail,
                     name = teacherName.ifBlank { cleanEmail.substringBefore("@") },
                     department = selectedDept,
-                    shift = selectedShift,
+                    // Shift is locked to the employed shift when known.
+                    shift = homeShift.ifBlank { selectedShift },
                     timePreference = selectedTimePref,
                     semesterSubjects = cleanedMap,
                     schedulingSetupComplete = true,
@@ -355,6 +366,9 @@ fun TeacherPreferencesScreen(
                                                 }
                                             }
 
+                                            // The shift is fixed to the teacher's employed
+                                            // shift and cannot be changed here.
+                                            val shiftLocked = homeShift.isNotBlank()
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
                                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -369,9 +383,17 @@ fun TeacherPreferencesScreen(
                                                         hindSiliguri = hindSiliguri,
                                                         testTag = "teacher_shift_$sh",
                                                         modifier = Modifier.weight(1f),
-                                                        onClick = { selectedShift = sh },
+                                                        onClick = { if (!shiftLocked) selectedShift = sh },
                                                     )
                                                 }
+                                            }
+                                            if (shiftLocked) {
+                                                Text(
+                                                    text = "Your shift is fixed to your employed shift.".localized(),
+                                                    fontSize = 13.sp,
+                                                    fontFamily = hindSiliguri,
+                                                    color = cs.onSurfaceVariant,
+                                                )
                                             }
                                         }
                                     }

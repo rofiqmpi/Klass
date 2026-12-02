@@ -100,6 +100,7 @@ fun MenuScreen(
     currentThemeMode: ThemeMode = ThemeMode.DEFAULT,
     onThemeModeChange: (ThemeMode) -> Unit = {},
     onProfileClick: () -> Unit = {},
+    onStudentClassClick: () -> Unit = {},
     onNoticeClick: () -> Unit = {},
     onClassroomClick: () -> Unit = {},
     onBooksClick: () -> Unit = {},
@@ -189,16 +190,30 @@ fun MenuScreen(
                     onClick = onNoticeClick,
                 )
             )
-            add(
-                MenuTileSpec(
-                    id = "profile",
-                    title = "Profile".localized(currentLang),
-                    subtitle = "Academic info & profile overview".localized(currentLang),
-                    icon = PersonIcon,
-                    accent = KlassFeaturePalette.routine(isDark),
-                    onClick = onProfileClick,
+            if (role == UserRole.STUDENT) {
+                // Students have no profile: they change their class instead.
+                add(
+                    MenuTileSpec(
+                        id = "student_class",
+                        title = "My class".localized(currentLang),
+                        subtitle = "Department, semester, shift & group".localized(currentLang),
+                        icon = GraduationCapIcon,
+                        accent = KlassFeaturePalette.routine(isDark),
+                        onClick = onStudentClassClick,
+                    )
                 )
-            )
+            } else {
+                add(
+                    MenuTileSpec(
+                        id = "profile",
+                        title = "Profile".localized(currentLang),
+                        subtitle = "Academic info & profile overview".localized(currentLang),
+                        icon = PersonIcon,
+                        accent = KlassFeaturePalette.routine(isDark),
+                        onClick = onProfileClick,
+                    )
+                )
+            }
         }
     }
 
