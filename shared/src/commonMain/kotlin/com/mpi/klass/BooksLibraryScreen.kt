@@ -82,7 +82,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.mpi.klass.theme.AwardIcon
 import com.mpi.klass.theme.ProSectionLabel
+import com.mpi.klass.theme.VisualIconChip
+import com.mpi.klass.theme.VisualStatTile
 import com.mpi.klass.theme.BookIcon
+import com.mpi.klass.theme.CalendarDaysIcon
 import com.mpi.klass.theme.CheckIcon
 import com.mpi.klass.theme.ChevronDownIcon
 import com.mpi.klass.theme.ClockIcon
@@ -373,14 +376,17 @@ fun BooksLibraryScreen(
 
                         else -> {
                             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                                val cols = if (maxWidth >= 620.dp) 2 else 1
+                                // Visual cover tiles: always two columns, like a
+                                // book shelf — never a single text column.
+                                val cols = 2
                                 val indexedRows = remember(filteredBooks, cols) {
                                     filteredBooks.withIndex().chunked(cols)
                                 }
 
                                 LazyColumn(
                                     modifier = Modifier.fillMaxSize(),
-                                    contentPadding = PaddingValues(top = 4.dp, bottom = 88.dp),
+                                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 88.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
                                     itemsIndexed(
                                         items = indexedRows,
@@ -391,6 +397,7 @@ fun BooksLibraryScreen(
                                         Column(modifier = Modifier.fillMaxWidth()) {
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp),
                                                 verticalAlignment = Alignment.Top,
                                             ) {
                                                 rowItems.forEach { indexed ->
@@ -421,9 +428,6 @@ fun BooksLibraryScreen(
                                                 if (cols == 2 && rowItems.size == 1) {
                                                     Spacer(modifier = Modifier.weight(1f))
                                                 }
-                                            }
-                                            if (rowIdx < indexedRows.lastIndex) {
-                                                SocialInsetDivider(startIndent = if (cols == 1) 76.dp else 16.dp)
                                             }
                                         }
                                     }
@@ -685,6 +689,7 @@ private fun BookDetailFullSubScreen(
     onDeleteClick: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val cs = MaterialTheme.colorScheme
     val booksAccent = KlassFeaturePalette.routine(isDark)
     val cleanCode = AppStrings.convertBengaliDigitsToAscii(book.subjectCode)
     val creditClean = AppStrings.convertBengaliDigitsToAscii(book.credit.ifBlank { "0" })
@@ -730,32 +735,38 @@ private fun BookDetailFullSubScreen(
                     .padding(bottom = 28.dp),
             ) {
                 Spacer(modifier = Modifier.height(10.dp))
-                SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
-                    KlassDetailFieldRow(
-                        label = "Theory Classes / Week".localized(),
-                        value = "${book.theoryClassesPerWeek} periods",
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    VisualStatTile(
                         icon = ClockIcon,
+                        value = "${book.theoryClassesPerWeek}",
+                        label = "Theory / Week".localized(),
                         accent = booksAccent.primary,
                         isDark = isDark,
                         hindSiliguri = hindSiliguri,
+                        modifier = Modifier.weight(1f),
                     )
-                    SocialInsetDivider(startIndent = 72.dp)
-                    KlassDetailFieldRow(
-                        label = "Practical Lab / Week".localized(),
-                        value = "${book.practicalClassesPerWeek} periods",
+                    VisualStatTile(
                         icon = LayerGroupIcon,
+                        value = "${book.practicalClassesPerWeek}",
+                        label = "Practical / Week".localized(),
                         accent = booksAccent.primary,
                         isDark = isDark,
                         hindSiliguri = hindSiliguri,
+                        modifier = Modifier.weight(1f),
                     )
-                    SocialInsetDivider(startIndent = 72.dp)
-                    KlassDetailFieldRow(
-                        label = "Subject Credit".localized(),
-                        value = "$creditClean Credits",
+                    VisualStatTile(
                         icon = AwardIcon,
+                        value = creditClean,
+                        label = "Credits".localized(),
                         accent = booksAccent.primary,
                         isDark = isDark,
                         hindSiliguri = hindSiliguri,
+                        modifier = Modifier.weight(1f),
                     )
                 }
 
@@ -766,24 +777,80 @@ private fun BookDetailFullSubScreen(
                         hindSiliguri = hindSiliguri,
                         accent = booksAccent.primary,
                     )
-                    SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
                         val entries = book.departmentSemesters.entries.toList()
-                        entries.forEachIndexed { idx, (dept, sems) ->
+                        entries.forEach { (dept, sems) ->
                             val deptShort = dept.substringBefore(" (").trim()
-                            val deptAcc = booksAccent
-                            val semSummary = sems.joinToString(", ") { semKey ->
-                                librarySemesters.firstOrNull { it.key == semKey }?.shortEn ?: semKey
-                            }
-                            KlassDetailFieldRow(
-                                label = "$deptShort (${sems.size} Sem)",
-                                value = semSummary.ifBlank { "All Semesters" },
-                                icon = GraduationCapIcon,
-                                accent = deptAcc.primary,
-                                isDark = isDark,
-                                hindSiliguri = hindSiliguri,
-                            )
-                            if (idx < entries.lastIndex) {
-                                SocialInsetDivider(startIndent = 72.dp)
+                            Surface(
+                                shape = RoundedCornerShape(20.dp),
+                                color = cs.surfaceContainerLow,
+                                border = BorderStroke(1.dp, cs.outlineVariant),
+                                shadowElevation = 0.dp,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = booksAccent.softTint,
+                                            border = BorderStroke(0.75.dp, booksAccent.borderTint),
+                                            modifier = Modifier.size(40.dp),
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                                Icon(
+                                                    imageVector = GraduationCapIcon,
+                                                    contentDescription = null,
+                                                    tint = booksAccent.primary,
+                                                    modifier = Modifier.size(20.dp),
+                                                )
+                                            }
+                                        }
+                                        Text(
+                                            text = "$deptShort (${sems.size} Sem)",
+                                            fontSize = 16.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            fontFamily = hindSiliguri,
+                                            color = cs.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        if (sems.isEmpty()) {
+                                            VisualIconChip(
+                                                icon = CheckIcon,
+                                                label = "All Semesters",
+                                                accent = booksAccent.primary,
+                                                isDark = isDark,
+                                                hindSiliguri = hindSiliguri,
+                                            )
+                                        } else {
+                                            sems.forEach { semKey ->
+                                                VisualIconChip(
+                                                    icon = CalendarDaysIcon,
+                                                    label = librarySemesters.firstOrNull { it.key == semKey }?.shortEn ?: semKey,
+                                                    accent = booksAccent.primary,
+                                                    isDark = isDark,
+                                                    hindSiliguri = hindSiliguri,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -832,134 +899,139 @@ private fun LibraryBookCard(
 
     Surface(
         onClick = onClick,
-        color = Color.Transparent,
+        shape = RoundedCornerShape(20.dp),
+        color = cardAccent.softTint,
+        border = BorderStroke(1.dp, cardAccent.borderTint),
+        shadowElevation = 0.dp,
         modifier = Modifier
             .fillMaxWidth()
             .testTag(testTag),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = if (canEdit) 6.dp else 16.dp, top = 12.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Surface(
-                shape = CircleShape,
-                color = cardAccent.softTint,
-                border = BorderStroke(0.75.dp, cardAccent.borderTint),
-                modifier = Modifier.size(44.dp),
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Cover: one big book icon on the pastel tint.
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(92.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = BookIcon,
-                        contentDescription = null,
-                        tint = cardAccent.primary,
-                        modifier = Modifier.size(19.dp),
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.width(14.dp))
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        text = book.title.localized(),
-                        color = cs.onSurface,
-                        fontSize = 17.sp,
-                        fontFamily = hindSiliguri,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (book.subjectCode.isNotBlank()) {
-                        Surface(
-                            shape = CircleShape,
-                            color = cardAccent.softTint,
-                            border = BorderStroke(0.75.dp, cardAccent.borderTint),
+                Icon(
+                    imageVector = BookIcon,
+                    contentDescription = null,
+                    tint = cardAccent.primary,
+                    modifier = Modifier.size(44.dp),
+                )
+                if (canEdit) {
+                    Box(modifier = Modifier.align(Alignment.TopEnd)) {
+                        IconButton(
+                            onClick = { menuExpanded = true },
+                            modifier = Modifier.size(48.dp),
                         ) {
-                            Text(
-                                text = AppStrings.convertBengaliDigitsToAscii(book.subjectCode),
-                                color = cardAccent.primary,
-                                fontSize = 12.5.sp,
-                                fontFamily = hindSiliguri,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            Icon(
+                                imageVector = MoreVertIcon,
+                                contentDescription = "Book actions".localized(),
+                                tint = cs.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false },
+                            containerColor = cs.surfaceContainerLow,
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Edit".localized(), fontSize = 15.5.sp, fontFamily = hindSiliguri) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = EditIcon,
+                                        contentDescription = null,
+                                        tint = cs.primary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onEditClick()
+                                },
+                                modifier = Modifier.testTag(editTestTag),
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Delete".localized(), fontSize = 15.5.sp, color = cs.error, fontFamily = hindSiliguri) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = TrashCanIcon,
+                                        contentDescription = null,
+                                        tint = cs.error,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onDeleteClick()
+                                },
+                                modifier = Modifier.testTag(deleteTestTag),
                             )
                         }
                     }
                 }
+            }
 
+            // Spine: title + code chip + dept line on a clean face.
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        if (isDark) cs.surfaceContainerLow else Color.White,
+                        RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp),
+                    )
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 Text(
-                    text = deptSummary,
-                    color = cs.onSurfaceVariant,
-                    fontSize = 14.5.sp,
+                    text = book.title.localized(),
+                    color = cs.onSurface,
+                    fontSize = 15.sp,
                     fontFamily = hindSiliguri,
-                    maxLines = 1,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-            }
-
-            if (canEdit) {
-                Box {
-                    IconButton(
-                        onClick = { menuExpanded = true },
-                        modifier = Modifier.size(48.dp),
+                if (book.subjectCode.isNotBlank()) {
+                    Surface(
+                        shape = CircleShape,
+                        color = cardAccent.softTint,
+                        border = BorderStroke(0.75.dp, cardAccent.borderTint),
                     ) {
-                        Icon(
-                            imageVector = MoreVertIcon,
-                            contentDescription = "Book actions".localized(),
-                            tint = cs.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp),
+                        Text(
+                            text = AppStrings.convertBengaliDigitsToAscii(book.subjectCode),
+                            color = cardAccent.primary,
+                            fontSize = 12.5.sp,
+                            fontFamily = hindSiliguri,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                         )
                     }
-
-                DropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = { menuExpanded = false },
-                    containerColor = cs.surfaceContainerLow,
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
-                    DropdownMenuItem(
-                        text = { Text("Edit".localized(), fontSize = 15.5.sp, fontFamily = hindSiliguri) },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = EditIcon,
-                                contentDescription = null,
-                                tint = cs.primary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        },
-                        onClick = {
-                            menuExpanded = false
-                            onEditClick()
-                        },
-                        modifier = Modifier.testTag(editTestTag),
+                    Icon(
+                        imageVector = GraduationCapIcon,
+                        contentDescription = null,
+                        tint = cs.onSurfaceVariant,
+                        modifier = Modifier.size(13.dp),
                     )
-                    DropdownMenuItem(
-                        text = { Text("Delete".localized(), fontSize = 15.5.sp, color = cs.error, fontFamily = hindSiliguri) },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = TrashCanIcon,
-                                contentDescription = null,
-                                tint = cs.error,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        },
-                        onClick = {
-                            menuExpanded = false
-                            onDeleteClick()
-                        },
-                        modifier = Modifier.testTag(deleteTestTag),
+                    Text(
+                        text = deptSummary,
+                        color = cs.onSurfaceVariant,
+                        fontSize = 12.5.sp,
+                        fontFamily = hindSiliguri,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-            }
             }
         }
     }

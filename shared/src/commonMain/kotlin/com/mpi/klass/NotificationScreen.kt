@@ -355,7 +355,8 @@ fun NotificationScreen(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .testTag("notifications_feed_list"),
-                                contentPadding = PaddingValues(top = 2.dp, bottom = navBarBottom + 28.dp),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = navBarBottom + 28.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 // Hero: the next class owns the screen; the rest is a list.
                                 if (sortedAlerts.isNotEmpty()) {
@@ -367,7 +368,7 @@ fun NotificationScreen(
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(horizontal = 20.dp, vertical = 10.dp),
+                                                .padding(vertical = 10.dp),
                                         ) {
                                             ProHeroCard(
                                                 onClick = {
@@ -375,26 +376,46 @@ fun NotificationScreen(
                                                     selectedAlert = nextAlert
                                                 },
                                             ) {
-                                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                                     Row(
                                                         modifier = Modifier.fillMaxWidth(),
-                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                                                         verticalAlignment = Alignment.CenterVertically,
                                                     ) {
-                                                        ProHeroLabel(
-                                                            text = "Next class".localized(),
-                                                            hindSiliguri = hindSiliguri,
-                                                            accent = notiAccent.primary,
-                                                        )
-                                                        Text(
-                                                            text = nextCountdown,
-                                                            fontSize = 13.sp,
-                                                            fontWeight = FontWeight.SemiBold,
-                                                            fontFamily = hindSiliguri,
-                                                            color = notiAccent.primary,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis,
-                                                        )
+                                                        Surface(
+                                                            shape = CircleShape,
+                                                            color = if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.65f),
+                                                            border = BorderStroke(0.75.dp, notiAccent.borderTint),
+                                                            modifier = Modifier.size(56.dp),
+                                                        ) {
+                                                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                                                Icon(
+                                                                    imageVector = ClockIcon,
+                                                                    contentDescription = null,
+                                                                    tint = notiAccent.primary,
+                                                                    modifier = Modifier.size(28.dp),
+                                                                )
+                                                            }
+                                                        }
+                                                        Column(
+                                                            modifier = Modifier.weight(1f),
+                                                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                                                        ) {
+                                                            ProHeroLabel(
+                                                                text = "Next class".localized(),
+                                                                hindSiliguri = hindSiliguri,
+                                                                accent = notiAccent.primary,
+                                                            )
+                                                            Text(
+                                                                text = nextCountdown,
+                                                                fontSize = 20.sp,
+                                                                fontWeight = FontWeight.Bold,
+                                                                fontFamily = hindSiliguri,
+                                                                color = notiAccent.primary,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis,
+                                                            )
+                                                        }
                                                     }
                                                     Text(
                                                         text = nextAlert.subjectTitle,
@@ -440,9 +461,6 @@ fun NotificationScreen(
                                             item.onClick()
                                         },
                                     )
-                                    if (index < sortedActions.lastIndex || sortedAlerts.isNotEmpty()) {
-                                        SocialInsetDivider(startIndent = 84.dp)
-                                    }
                                 }
 
                                 itemsIndexed(
@@ -475,9 +493,6 @@ fun NotificationScreen(
                                             selectedAlert = alert
                                         },
                                     )
-                                    if (index < sortedAlerts.lastIndex) {
-                                        SocialInsetDivider(startIndent = 84.dp)
-                                    }
                                 }
                             }
                         }
@@ -629,13 +644,20 @@ private fun FacebookNotificationRow(
     }
     val ringBg = if (isDark) Color(0xFF0F172A) else Color.White
 
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(20.dp),
+        color = rowBg,
+        border = BorderStroke(1.dp, if (isUnread) accent.copy(alpha = 0.28f) else cs.outlineVariant.copy(alpha = 0.5f)),
+        shadowElevation = 0.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(testTag),
+    ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(rowBg)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp)
-            .testTag(testTag),
+            .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -748,6 +770,7 @@ private fun FacebookNotificationRow(
                 modifier = Modifier.size(16.dp),
             )
         }
+    }
     }
 }
 
