@@ -289,6 +289,9 @@ actual suspend fun saveTeacherSchedulingPrefInFirestore(pref: TeacherSchedulingP
     val data = mapOf(
         "email" to cleanEmail,
         "name" to updated.name,
+        // Scheduling prefs live in the teacher's single 'users' document.
+        "category" to "TEACHER",
+        "role" to "TEACHER",
         "department" to updated.department,
         "shift" to updated.shift,
         "time_preference" to updated.timePreference.key,
@@ -302,7 +305,7 @@ actual suspend fun saveTeacherSchedulingPrefInFirestore(pref: TeacherSchedulingP
     withTimeoutOrNull(8.seconds) {
         for ((db, label) in getRepoFirestoreInstances()) {
             try {
-                db.collection("teachers").document(cleanEmail).set(data, SetOptions.merge()).awaitTask()
+                db.collection("users").document(cleanEmail).set(data, SetOptions.merge()).awaitTask()
                 ok = true
             } catch (e: Exception) {
                 err = e
@@ -324,7 +327,7 @@ actual suspend fun fetchTeacherSchedulingPrefFromFirestore(email: String): Teach
     val remote = withTimeoutOrNull(7.seconds) {
         for ((db, _) in getRepoFirestoreInstances()) {
             try {
-                val doc = db.collection("teachers").document(cleanEmail).get().awaitTask()
+                val doc = db.collection("users").document(cleanEmail).get().awaitTask()
                 if (doc.exists()) {
                     val data = doc.data ?: continue
                     val semMap = parseSemesterSubjects(data["semester_subjects"])
@@ -359,7 +362,7 @@ actual suspend fun fetchAllTeacherSchedulingPrefsFromFirestore(): List<TeacherSc
     withTimeoutOrNull(9.seconds) {
         for ((db, _) in getRepoFirestoreInstances()) {
             try {
-                val snap = db.collection("teachers").get().awaitTask()
+                val snap = db.collection("users").whereEqualTo("category", "TEACHER").get().awaitTask()
                 for (doc in snap.documents) {
                     val data = doc.data ?: continue
                     val email = ((data["email"] as? String)?.ifBlank { null } ?: doc.id).trim().lowercase()

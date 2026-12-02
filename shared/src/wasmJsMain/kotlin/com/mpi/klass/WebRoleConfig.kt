@@ -473,106 +473,6 @@ actual suspend fun signInWithEmailAndPasswordAccount(
 
 // ─── Admin Authorization & User Collections ──────────────────────────────────
 
-private fun isDocMatchingEmail(docId: String, data: JValue.JObj, cleanEmail: String): Boolean {
-    if (!data.optBool("enabled", true)) return false
-    if (docId.trim().lowercase() == cleanEmail) return true
-    val emailFields = listOf("email", "Email", "mail", "admin_email", "adminEmail", "user_email", "userEmail")
-    for (f in emailFields) {
-        if (data.optStr(f).trim().lowercase() == cleanEmail) return true
-    }
-    for ((_, value) in data.entries) {
-        if (value is JValue.JStr && value.value.trim().lowercase() == cleanEmail) return true
-        if (value is JValue.JArr) {
-            if (value.items.any { it is JValue.JStr && it.value.trim().lowercase() == cleanEmail }) return true
-        }
-    }
-    return false
-}
-
-actual suspend fun checkIsAuthorizedAdminEmail(email: String): Boolean {
-    if (email.isBlank()) return false
-    val cleanEmail = email.trim().lowercase()
-    if (cleanEmail == PRIMARY_ADMIN_EMAIL) return true
-
-    for (colName in listOf("admins", "admin")) {
-        val direct = WebFirebaseBridge.getDoc(colName, cleanEmail, tryAllDbs = true)
-        if (direct != null && isDocMatchingEmail(cleanEmail, direct, cleanEmail)) return true
-
-        val queried = WebFirebaseBridge.queryEquals(colName, "email", cleanEmail, mergeAllDbs = true)
-        if (queried.any { isDocMatchingEmail(it.id, it.data, cleanEmail) }) return true
-
-        val (_, allDocs) = WebFirebaseBridge.getCollection(colName, mergeAllDbs = true)
-        if (allDocs.any { isDocMatchingEmail(it.id, it.data, cleanEmail) }) return true
-    }
-    return false
-}
-
-actual suspend fun saveAdminInFirestore(
-    email: String,
-    name: String,
-    photoUrl: String?,
-): Result<Unit> {
-    if (email.isBlank()) return Result.failure(Exception("Invalid email"))
-    val cleanEmail = email.trim().lowercase()
-    val now = jsNowMillis().toLong()
-    val data = jObj {
-        put("email", cleanEmail)
-        put("name", name)
-        put("role", "ADMIN")
-        put("status", "APPROVED")
-        put("enabled", true)
-        put("last_login_at", now)
-        put("updated_at", now)
-        if (!photoUrl.isNullOrBlank()) put("photo_url", photoUrl)
-    }
-    val res = WebFirebaseBridge.setDoc("admins", cleanEmail, data, merge = true, writeAllDbs = false)
-    return if (res.isSuccess || !jsIsOnline()) Result.success(Unit) else res
-}
-
-actual suspend fun saveTeacherInFirestore(
-    email: String,
-    name: String,
-    photoUrl: String?,
-    provider: String,
-): Result<Unit> {
-    if (email.isBlank()) return Result.failure(Exception("Invalid email"))
-    val cleanEmail = email.trim().lowercase()
-    val now = jsNowMillis().toLong()
-    val data = jObj {
-        put("email", cleanEmail)
-        put("name", name)
-        put("role", "TEACHER")
-        put("provider", provider)
-        put("registered_at", now)
-        put("updated_at", now)
-        if (!photoUrl.isNullOrBlank()) put("photo_url", photoUrl)
-    }
-    val res = WebFirebaseBridge.setDoc("teachers", cleanEmail, data, merge = true, writeAllDbs = false)
-    return if (res.isSuccess || !jsIsOnline()) Result.success(Unit) else res
-}
-
-actual suspend fun saveStudentInFirestore(
-    email: String,
-    name: String,
-    photoUrl: String?,
-    provider: String,
-): Result<Unit> {
-    if (email.isBlank()) return Result.failure(Exception("Invalid email"))
-    val cleanEmail = email.trim().lowercase()
-    val now = jsNowMillis().toLong()
-    val data = jObj {
-        put("email", cleanEmail)
-        put("name", name)
-        put("role", "STUDENT")
-        put("provider", provider)
-        put("registered_at", now)
-        put("updated_at", now)
-        if (!photoUrl.isNullOrBlank()) put("photo_url", photoUrl)
-    }
-    val res = WebFirebaseBridge.setDoc("students", cleanEmail, data, merge = true, writeAllDbs = false)
-    return if (res.isSuccess || !jsIsOnline()) Result.success(Unit) else res
-}
-
 actual suspend fun saveStudentProfileDataInFirestore(profile: StudentProfile): Result<Unit> {
     if (profile.email.isBlank()) return Result.failure(Exception("Invalid email"))
     val cleanEmail = profile.email.trim().lowercase()
@@ -620,11 +520,6 @@ actual suspend fun saveStudentProfileDataInFirestore(profile: StudentProfile): R
         ?.trim()?.uppercase()?.ifBlank { null }
         ?: resolveRegisteredRoleFromFirestore(cleanEmail)?.name
         ?: category
-    val finalRoleCollection = when (resolvedCategory) {
-        "TEACHER" -> "teachers"
-        "ADMIN" -> "admins"
-        else -> "students"
-    }
 
     if (jsIsOnline() && !WebFirebaseBridge.isSignedIn()) {
         return Result.failure(Exception("সেশন মেয়াদ উত্তীর্ণ হয়েছে। দয়া করে Google দিয়ে পুনরায় সাইন-ইন করুন।"))
@@ -635,6 +530,7 @@ actual suspend fun saveStudentProfileDataInFirestore(profile: StudentProfile): R
         put("email", cleanEmail)
         put("name", profile.name)
         put("bio", profile.bio)
+        put("category", resolvedCategory)
         put("role", resolvedCategory)
         put("semester", profile.semester)
         put("shift", profile.shift)
@@ -660,24 +556,9 @@ actual suspend fun saveStudentProfileDataInFirestore(profile: StudentProfile): R
         if (!profile.coverPhotoUrl.isNullOrBlank()) put("cover_photo_url", profile.coverPhotoUrl)
     }
 
-    val userPatch = jObj {
-        put("email", cleanEmail)
-        put("name", profile.name)
-        put("bio", profile.bio)
-        put("category", resolvedCategory)
-        put("phone", profile.phone)
-        put("department", profile.department)
-        put("address", profile.address)
-        put("field_privacy", privacyObj)
-        put("updated_at", now)
-        if (!profile.photoUrl.isNullOrBlank()) put("photo_url", profile.photoUrl)
-        if (!profile.coverPhotoUrl.isNullOrBlank()) put("cover_photo_url", profile.coverPhotoUrl)
-    }
-
-    val roleRes = WebFirebaseBridge.setDoc(finalRoleCollection, cleanEmail, data, merge = true, writeAllDbs = false)
-    val userRes = WebFirebaseBridge.setDoc("users", cleanEmail, userPatch, merge = true, writeAllDbs = false)
-    if (roleRes.isSuccess) return Result.success(Unit)
-    return if (!jsIsOnline()) Result.success(Unit) else roleRes.exceptionOrNull()?.let { Result.failure(it) } ?: userRes
+    val userRes = WebFirebaseBridge.setDoc("users", cleanEmail, data, merge = true, writeAllDbs = false)
+    if (userRes.isSuccess) return Result.success(Unit)
+    return if (!jsIsOnline()) Result.success(Unit) else userRes
 }
 
 actual suspend fun fetchStudentProfileDataFromFirestore(email: String): StudentProfile? {
@@ -697,20 +578,8 @@ actual suspend fun fetchStudentProfileDataFromFirestore(email: String): StudentP
         profileSetupComplete = false,
     )
 
-    val localCategory = jsStorageGet(localDbKey(cleanEmail, "category"))?.trim()?.uppercase()
-    val resolvedCategory = localCategory?.takeIf { it.isNotBlank() }
-        ?: resolveRegisteredRoleFromFirestore(cleanEmail)?.name
-        ?: "STUDENT"
-    val primaryCol = when (resolvedCategory) {
-        "TEACHER" -> "teachers"
-        "ADMIN" -> "admins"
-        else -> "students"
-    }
-
-    var doc = WebFirebaseBridge.getDoc(primaryCol, cleanEmail, tryAllDbs = true)
-    if (doc == null && primaryCol != "students") {
-        doc = WebFirebaseBridge.getDoc("students", cleanEmail, tryAllDbs = true)
-    }
+    // Single source: the 'users' document holds the full profile now.
+    val doc = WebFirebaseBridge.getDoc("users", cleanEmail, tryAllDbs = true)
 
     if (doc != null) {
         val remoteUpdatedAt = doc.optLong("updated_at", 0L)
@@ -824,17 +693,10 @@ actual suspend fun updateStudentAddressInFirestore(email: String, address: Strin
     jsStorageSet(localDbKey(cleanEmail, "student_address"), cleanAddress)
     jsStorageSet(localDbKey(cleanEmail, "student_time"), now.toString())
 
-    val category = jsStorageGet(localDbKey(cleanEmail, "category"))?.trim()?.uppercase() ?: ""
-    val roleCollection = when (category) {
-        "TEACHER" -> "teachers"
-        "ADMIN" -> "admins"
-        else -> "students"
-    }
     val patch = jObj {
         put("address", cleanAddress)
         put("updated_at", now)
     }
-    WebFirebaseBridge.setDoc(roleCollection, cleanEmail, patch, merge = true, writeAllDbs = true)
     WebFirebaseBridge.setDoc("users", cleanEmail, patch, merge = true, writeAllDbs = true)
     return Result.success(Unit)
 }
@@ -854,6 +716,7 @@ actual suspend fun saveUserInFirestore(
         put("name", name)
         put("provider", provider)
         put("category", category)
+        put("role", category)
         put("updated_at", now)
         if (!photoUrl.isNullOrBlank()) put("photo_url", photoUrl)
     }
@@ -865,52 +728,20 @@ actual suspend fun fetchUserFromFirestore(email: String): UserProfile? {
     if (email.isBlank()) return null
     val cleanEmail = email.trim().lowercase()
 
-    WebFirebaseBridge.getDoc("admins", cleanEmail, tryAllDbs = true)?.let { d ->
-        val st = d.optStr("status").trim().uppercase()
-        if (st != "DECLINED") {
-            return UserProfile(
-                email = d.optStr("email").ifBlank { cleanEmail },
-                name = d.optStr("name").ifBlank { cleanEmail.substringBefore("@") },
-                photoUrl = d.optNullableStr("photo_url"),
-                provider = d.optStr("provider").ifBlank { "google" },
-                category = "ADMIN",
-                registeredAt = d.optLong("registered_at", 0L),
-                updatedAt = d.optLong("updated_at", 0L),
-            )
-        }
-    }
-
-    WebFirebaseBridge.getDoc("teachers", cleanEmail, tryAllDbs = true)?.let { d ->
-        return UserProfile(
-            email = d.optStr("email").ifBlank { cleanEmail },
-            name = d.optStr("name"),
-            photoUrl = d.optNullableStr("photo_url"),
-            provider = d.optStr("provider").ifBlank { "google" },
-            category = "TEACHER",
-            registeredAt = d.optLong("registered_at", 0L),
-            updatedAt = d.optLong("updated_at", 0L),
-        )
-    }
-
-    WebFirebaseBridge.getDoc("students", cleanEmail, tryAllDbs = true)?.let { d ->
-        return UserProfile(
-            email = d.optStr("email").ifBlank { cleanEmail },
-            name = d.optStr("name"),
-            photoUrl = d.optNullableStr("photo_url"),
-            provider = d.optStr("provider").ifBlank { "google" },
-            category = "STUDENT",
-            registeredAt = d.optLong("registered_at", 0L),
-            updatedAt = d.optLong("updated_at", 0L),
-        )
-    }
-
+    // Single source of truth: the 'users' collection. Every user (teacher,
+    // student, admin) lives here, distinguished by category.
     WebFirebaseBridge.getDoc("users", cleanEmail, tryAllDbs = true)?.let { d ->
+        val category = d.optStr("category").ifBlank { d.optStr("role") }.ifBlank { "STUDENT" }.uppercase()
+        // A declined admin request is not a usable profile.
+        if (category == "ADMIN" && d.optStr("status").trim().uppercase() == "DECLINED") {
+            return null
+        }
         return UserProfile(
             email = d.optStr("email").ifBlank { cleanEmail },
             name = d.optStr("name"),
             photoUrl = d.optNullableStr("photo_url"),
             provider = d.optStr("provider"),
-            category = d.optStr("category").ifBlank { "STUDENT" },
+            category = category,
             registeredAt = d.optLong("registered_at", 0L),
             updatedAt = d.optLong("updated_at", 0L),
         )
@@ -921,12 +752,8 @@ actual suspend fun fetchUserFromFirestore(email: String): UserProfile? {
 actual suspend fun deleteUserFromFirestore(email: String, role: String): Result<Unit> {
     if (email.isBlank()) return Result.failure(Exception("Invalid email"))
     val cleanEmail = email.trim().lowercase()
+    // Single 'users' collection holds every user; nothing else to delete.
     WebFirebaseBridge.deleteDoc("users", cleanEmail, writeAllDbs = true)
-    when (role.trim().uppercase()) {
-        "ADMIN" -> WebFirebaseBridge.deleteDoc("admins", cleanEmail, writeAllDbs = true)
-        "TEACHER" -> WebFirebaseBridge.deleteDoc("teachers", cleanEmail, writeAllDbs = true)
-        "STUDENT" -> WebFirebaseBridge.deleteDoc("students", cleanEmail, writeAllDbs = true)
-    }
     WebFirebaseBridge.deleteCurrentAuthUser()
     return Result.success(Unit)
 }
@@ -997,16 +824,19 @@ actual suspend fun getAdminStatusFromFirestore(email: String): AdminStatus {
     fun parseStatus(d: JValue.JObj): AdminStatus {
         val st = d.optStr("status").trim().uppercase()
         val enabled = d.optBool("enabled", true)
+        val category = d.optStr("category").ifBlank { d.optStr("role") }.trim().uppercase()
         return when {
-            st == "APPROVED" || (st.isBlank() && enabled) -> AdminStatus.APPROVED
+            st == "APPROVED" -> AdminStatus.APPROVED
             st == "DECLINED" -> AdminStatus.DECLINED
             st == "PENDING" -> AdminStatus.PENDING
-            else -> AdminStatus.APPROVED
+            st.isBlank() && category == "ADMIN" && enabled -> AdminStatus.APPROVED
+            st.isBlank() -> AdminStatus.NOT_REQUESTED
+            else -> if (category == "ADMIN") AdminStatus.APPROVED else AdminStatus.NOT_REQUESTED
         }
     }
 
-    WebFirebaseBridge.getDoc("admins", cleanEmail, tryAllDbs = true)?.let { return parseStatus(it) }
-    val queried = WebFirebaseBridge.queryEquals("admins", "email", cleanEmail, mergeAllDbs = true)
+    WebFirebaseBridge.getDoc("users", cleanEmail, tryAllDbs = true)?.let { return parseStatus(it) }
+    val queried = WebFirebaseBridge.queryEquals("users", "email", cleanEmail, mergeAllDbs = true)
     queried.firstOrNull()?.let { return parseStatus(it.data) }
     return AdminStatus.NOT_REQUESTED
 }
@@ -1018,34 +848,62 @@ actual suspend fun submitAdminRequestToFirestore(
 ): Result<Unit> {
     if (email.isBlank()) return Result.failure(Exception("Invalid email"))
     val cleanEmail = email.trim().lowercase()
-    if (cleanEmail == PRIMARY_ADMIN_EMAIL) {
-        return saveAdminInFirestore(cleanEmail, name, photoUrl)
-    }
     val now = jsNowMillis().toLong()
-    val data = jObj {
-        put("email", cleanEmail)
-        put("name", name)
-        put("photo_url", photoUrl ?: "")
-        put("role", "ADMIN")
-        put("status", "PENDING")
-        put("requested_at", now)
-        put("updated_at", now)
+
+    // The primary admin is approved directly in the single 'users' collection.
+    if (cleanEmail == PRIMARY_ADMIN_EMAIL) {
+        val data = jObj {
+            put("email", cleanEmail)
+            put("name", name)
+            put("category", "ADMIN")
+            put("role", "ADMIN")
+            put("status", "APPROVED")
+            put("enabled", true)
+            put("last_login_at", now)
+            put("updated_at", now)
+            if (!photoUrl.isNullOrBlank()) put("photo_url", photoUrl)
+        }
+        WebFirebaseBridge.setDoc("users", cleanEmail, data, merge = true, writeAllDbs = true)
+        return Result.success(Unit)
     }
-    WebFirebaseBridge.setDoc("admins", cleanEmail, data, merge = true, writeAllDbs = true)
+
+    // A request never changes the requester's existing category (a teacher
+    // asking for admin stays a teacher while the request is pending).
+    val hasExistingDoc = WebFirebaseBridge.getDoc("users", cleanEmail, tryAllDbs = true) != null
+    val data = if (hasExistingDoc) {
+        jObj {
+            put("status", "PENDING")
+            put("requested_at", now)
+            put("updated_at", now)
+        }
+    } else {
+        jObj {
+            put("email", cleanEmail)
+            put("name", name)
+            put("photo_url", photoUrl ?: "")
+            put("category", "ADMIN")
+            put("role", "ADMIN")
+            put("status", "PENDING")
+            put("requested_at", now)
+            put("updated_at", now)
+        }
+    }
+    WebFirebaseBridge.setDoc("users", cleanEmail, data, merge = true, writeAllDbs = true)
     return Result.success(Unit)
 }
 
 actual suspend fun fetchPendingAdminRequestsFromFirestore(): List<AdminRequestItem> {
     val currentAuthEmail = WebFirebaseBridge.currentEmail()
-    val (_, docs) = WebFirebaseBridge.getCollection("admins", mergeAllDbs = true)
+    // Pending admin requests are 'users' docs with status PENDING.
+    val docs = WebFirebaseBridge.queryEquals("users", "status", "PENDING", mergeAllDbs = true)
     val list = mutableListOf<AdminRequestItem>()
     for (doc in docs) {
         val em = doc.data.optStr("email").ifBlank { doc.id }.trim().lowercase()
         val st = doc.data.optStr("status").trim().uppercase()
-        if (em.isBlank() || em == currentAuthEmail || em == PRIMARY_ADMIN_EMAIL || st == "APPROVED" || st == "DECLINED") {
+        if (em.isBlank() || em == currentAuthEmail || em == PRIMARY_ADMIN_EMAIL || st != "PENDING") {
             continue
         }
-        if (st == "PENDING" && list.none { it.email == em }) {
+        if (list.none { it.email == em }) {
             list.add(
                 AdminRequestItem(
                     email = em,
@@ -1066,11 +924,17 @@ actual suspend fun updateAdminRequestStatusInFirestore(
 ): Result<Unit> {
     if (email.isBlank()) return Result.failure(Exception("Invalid email"))
     val cleanEmail = email.trim().lowercase()
+    val status = newStatus.trim().uppercase()
     val data = jObj {
-        put("status", newStatus.trim().uppercase())
+        put("status", status)
         put("updated_at", jsNowMillis().toLong())
+        // Approving a request makes the user an admin in the single collection.
+        if (status == "APPROVED") {
+            put("category", "ADMIN")
+            put("role", "ADMIN")
+        }
     }
-    WebFirebaseBridge.setDoc("admins", cleanEmail, data, merge = true, writeAllDbs = true)
+    WebFirebaseBridge.setDoc("users", cleanEmail, data, merge = true, writeAllDbs = true)
     return Result.success(Unit)
 }
 
@@ -1129,21 +993,11 @@ actual suspend fun fetchLoggedInTeachersFromFirestore(): List<TeacherDirectoryIt
         )
     }
 
-    val (_, teacherDocs) = WebFirebaseBridge.getCollection("teachers", mergeAllDbs = true)
-    teacherDocs.forEach { itemFromDoc(it)?.let { item -> mergeIntoMap(item.email, item) } }
-
+    // Single source: 'users' documents with category TEACHER. The teacher's
+    // full profile (department, shift, phone, ...) and scheduling prefs live
+    // in the same document.
     val userTeacherDocs = WebFirebaseBridge.queryEquals("users", "category", "TEACHER", mergeAllDbs = true)
     userTeacherDocs.forEach { itemFromDoc(it)?.let { item -> mergeIntoMap(item.email, item) } }
-
-    for (teacherEmail in teacherMap.keys.toList()) {
-        val profileDoc = WebFirebaseBridge.getDoc("students", teacherEmail, tryAllDbs = true)
-        if (profileDoc != null) {
-            val roleInProfile = profileDoc.optStr("role").trim().uppercase()
-            if (roleInProfile.isBlank() || roleInProfile == "TEACHER") {
-                itemFromDoc(WebFirestoreDoc(teacherEmail, profileDoc))?.let { mergeIntoMap(teacherEmail, it) }
-            }
-        }
-    }
 
     return teacherMap.values
         .map { item ->
@@ -1161,23 +1015,20 @@ actual suspend fun fetchLoggedInTeachersFromFirestore(): List<TeacherDirectoryIt
 actual suspend fun deleteTeacherFromDatabaseInFirestore(email: String): Result<Unit> {
     if (email.isBlank()) return Result.failure(Exception("Invalid email"))
     val cleanEmail = email.trim().lowercase()
-    WebFirebaseBridge.deleteDoc("teachers", cleanEmail, writeAllDbs = true)
-    val matching = WebFirebaseBridge.queryEquals("teachers", "email", cleanEmail, mergeAllDbs = true)
-    matching.forEach { WebFirebaseBridge.deleteDoc("teachers", it.id, writeAllDbs = true) }
-
+    // Delete the teacher's document from the single 'users' collection
+    // (direct doc + email-matched docs).
     val userDoc = WebFirebaseBridge.getDoc("users", cleanEmail, tryAllDbs = true)
     if (userDoc != null) {
-        val cat = userDoc.optStr("category").trim().uppercase()
+        val cat = userDoc.optStr("category").ifBlank { userDoc.optStr("role") }.trim().uppercase()
         if (cat.isBlank() || cat == "TEACHER") {
             WebFirebaseBridge.deleteDoc("users", cleanEmail, writeAllDbs = true)
         }
     }
-
-    val studentDoc = WebFirebaseBridge.getDoc("students", cleanEmail, tryAllDbs = true)
-    if (studentDoc != null) {
-        val roleStr = studentDoc.optStr("role").trim().uppercase()
-        if (roleStr.isBlank() || roleStr == "TEACHER") {
-            WebFirebaseBridge.deleteDoc("students", cleanEmail, writeAllDbs = true)
+    val matching = WebFirebaseBridge.queryEquals("users", "email", cleanEmail, mergeAllDbs = true)
+    matching.forEach { doc ->
+        val cat = doc.data.optStr("category").ifBlank { doc.data.optStr("role") }.trim().uppercase()
+        if (cat.isBlank() || cat == "TEACHER") {
+            WebFirebaseBridge.deleteDoc("users", doc.id, writeAllDbs = true)
         }
     }
     return Result.success(Unit)
@@ -1417,24 +1268,16 @@ actual suspend fun resolveRegisteredRoleFromFirestore(email: String): UserRole? 
     if (cleanEmail.isBlank()) return null
     if (cleanEmail == PRIMARY_ADMIN_EMAIL) return UserRole.ADMIN
 
-    WebFirebaseBridge.getDoc("admins", cleanEmail, tryAllDbs = true)?.let { d ->
-        if (isDocMatchingEmail(cleanEmail, d, cleanEmail) && d.optStr("status").trim().uppercase() != "DECLINED") {
-            return UserRole.ADMIN
-        }
-    }
-
+    // Single source of truth: the 'users' document's category field
+    // (falling back to the legacy 'role' field).
     WebFirebaseBridge.getDoc("users", cleanEmail, tryAllDbs = true)?.let { d ->
-        UserRole.fromRaw(d.optStr("category"))?.let { return it }
-    }
-
-    WebFirebaseBridge.getDoc("teachers", cleanEmail, tryAllDbs = true)?.let {
-        return UserRole.TEACHER
-    }
-
-    WebFirebaseBridge.getDoc("students", cleanEmail, tryAllDbs = true)?.let { d ->
-        val docRole = d.optStr("role").trim().uppercase()
-        if (docRole.isBlank() || docRole == "STUDENT") {
-            return UserRole.STUDENT
+        val cat = UserRole.fromRaw(d.optStr("category")) ?: UserRole.fromRaw(d.optStr("role"))
+        if (cat != null) {
+            // A declined admin request is not an admin role.
+            if (cat == UserRole.ADMIN && d.optStr("status").trim().uppercase() == "DECLINED") {
+                return null
+            }
+            return cat
         }
     }
 

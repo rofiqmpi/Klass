@@ -1057,7 +1057,7 @@ fun ErrorImagePopup(
         }
         ErrorImageType.CONFIGURATION_ERROR -> "Firebase কনফিগারেশন চেক করুন। Google sign-in provider এবং নেটওয়ার্ক সেটিংস যাচাই করুন।"
         ErrorImageType.SIGN_IN_DISABLED -> "এডমিন এই ধরনের সাইন ইন সাময়িকভাবে বন্ধ রেখেছেন। পরে আবার চেষ্টা করুন অথবা এডমিনের সাথে যোগাযোগ করুন।"
-        ErrorImageType.ADMIN_NOT_AUTHORIZED -> "শুধু Firebase Firestore-এর admins কালেকশনে থাকা অনুমোদিত email দিয়ে এডমিন হিসেবে প্রবেশ করা যাবে।"
+        ErrorImageType.ADMIN_NOT_AUTHORIZED -> "শুধু Firebase Firestore-এর users কালেকশনে category ADMIN হিসেবে অনুমোদিত email দিয়ে এডমিন হিসেবে প্রবেশ করা যাবে।"
         ErrorImageType.ADMIN_REQUEST_PENDING -> "আপনার এডমিন অ্যাক্সেস রিকোয়েস্টটি পেন্ডিং রয়েছে। পূর্বে অনুমোদিত কোনো এডমিন আপনার ইমেইলটি অনুমোদন (Approve) করলে আপনি এডমিন হিসেবে প্রবেশ করতে পারবেন।"
         ErrorImageType.ADMIN_REQUEST_DECLINED -> "আপনার এডমিন অ্যাক্সেস রিকোয়েস্টটি এডমিন কর্তৃক বাতিল বা প্রত্যাখ্যান (Decline) করা হয়েছে।"
         ErrorImageType.ROLE_MISMATCH -> errorDetail?.takeIf { it.isNotBlank() }
@@ -1083,7 +1083,7 @@ fun ErrorImagePopup(
             "এডমিনের সাথে যোগাযোগ করুন এবং সাইন ইন চালু করতে অনুরোধ করুন।",
         )
         ErrorImageType.ADMIN_NOT_AUTHORIZED -> listOf(
-            "Firebase Console-এ Firestore Database > admins কালেকশনে আপনার email ডকুমেন্ট হিসেবে যোগ করুন।",
+            "Firebase Console-এ Firestore Database > users কালেকশনে আপনার email ডকুমেন্ট হিসেবে যোগ করুন (category ADMIN, status APPROVED)।",
             "অনুমোদিত ইমেইল অ্যাকাউন্ট দিয়ে পুনরায় চেষ্টা করুন।",
         )
         ErrorImageType.ADMIN_REQUEST_PENDING -> listOf(

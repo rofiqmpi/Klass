@@ -293,10 +293,6 @@ expect suspend fun setOrUpdateLoginPassword(
 ): Result<Unit>
 expect suspend fun checkHasLoginPassword(email: String): Boolean
 expect suspend fun signInWithEmailAndPasswordAccount(email: String, password: String): EmailPasswordLoginResult
-expect suspend fun checkIsAuthorizedAdminEmail(email: String): Boolean
-expect suspend fun saveAdminInFirestore(email: String, name: String, photoUrl: String?): Result<Unit>
-expect suspend fun saveTeacherInFirestore(email: String, name: String, photoUrl: String?, provider: String): Result<Unit>
-expect suspend fun saveStudentInFirestore(email: String, name: String, photoUrl: String?, provider: String): Result<Unit>
 expect suspend fun saveStudentProfileDataInFirestore(profile: StudentProfile): Result<Unit>
 expect suspend fun fetchStudentProfileDataFromFirestore(email: String): StudentProfile?
 expect suspend fun updateStudentAddressInFirestore(email: String, address: String): Result<Unit>
@@ -320,11 +316,6 @@ expect suspend fun seedBtebLibraryBooksInFirestore(forceReseed: Boolean = false)
 expect suspend fun resolveRegisteredRoleFromFirestore(email: String): UserRole?
 
 object RoleConfig {
-    private const val USERS_COLLECTION = "users"
-    private const val ADMINS_COLLECTION = "admins"
-    private const val TEACHERS_COLLECTION = "teachers"
-    private const val STUDENTS_COLLECTION = "students"
-
     fun configureLocalEmulator(host: String = "10.0.2.2") {
         // No-op: Always connect directly to live Firebase services
     }
@@ -341,8 +332,8 @@ object RoleConfig {
         // 1. Save locally on device
         saveLocalProfile(cleanEmail, name, photoUrl, provider, UserRole.TEACHER.name)
 
-        // 2. Save directly to Firebase 'teachers' collection across databases
-        return saveTeacherInFirestore(cleanEmail, name, photoUrl, provider)
+        // 2. Save to the single Firebase 'users' collection (category TEACHER)
+        return saveUserInFirestore(cleanEmail, name, photoUrl, provider, UserRole.TEACHER.name)
     }
 
     suspend fun saveStudentProfile(
@@ -357,8 +348,10 @@ object RoleConfig {
         // 1. Save locally on device
         saveLocalProfile(cleanEmail, name, photoUrl, provider, UserRole.STUDENT.name)
 
-        // 2. Save directly to Firebase 'students' collection across databases
-        return saveStudentInFirestore(cleanEmail, name, photoUrl, provider)
+        // 2. Save to the single Firebase 'users' collection (category STUDENT).
+        // New no-auth students never reach here (no email / no sign-in); this
+        // path only keeps legacy signed-in student accounts in sync.
+        return saveUserInFirestore(cleanEmail, name, photoUrl, provider, UserRole.STUDENT.name)
     }
 
     suspend fun saveUserProfile(
@@ -374,16 +367,14 @@ object RoleConfig {
         // 1. Save locally on device
         saveLocalProfile(cleanEmail, name, photoUrl, provider, category)
 
-        // 2. Specialized collection saving
-        val roleResult = when (category.uppercase()) {
+        // 2. Save once to the single Firebase 'users' collection across active
+        // databases. Every user (teacher, student, admin) lives in 'users',
+        // distinguished by the category field — no per-role collections.
+        return when (category.uppercase()) {
             UserRole.TEACHER.name -> saveTeacherProfile(cleanEmail, name, photoUrl, provider)
             UserRole.STUDENT.name -> saveStudentProfile(cleanEmail, name, photoUrl, provider)
-            else -> Result.success(Unit)
+            else -> saveUserInFirestore(cleanEmail, name, photoUrl, provider, category)
         }
-        if (roleResult.isFailure) return roleResult
-
-        // 3. Save to live Firebase Firestore 'users' collection across active databases
-        return saveUserInFirestore(cleanEmail, name, photoUrl, provider, category)
     }
 
     suspend fun isAuthorizedAdminEmail(email: String): Boolean {
@@ -397,7 +388,9 @@ object RoleConfig {
         if (email.isBlank()) return Result.failure(Exception("Invalid admin email"))
         val cleanEmail = email.trim().lowercase()
         saveLocalProfile(cleanEmail, name, photoUrl, "google", UserRole.ADMIN.name)
-        return saveAdminInFirestore(cleanEmail, name, photoUrl)
+        // Admins live in the single 'users' collection (category ADMIN).
+        // Approval status is NOT set here — it comes from the admin-request flow.
+        return saveUserInFirestore(cleanEmail, name, photoUrl, "google", UserRole.ADMIN.name)
     }
 
     suspend fun fetchUserProfile(email: String): UserProfile? {
@@ -436,7 +429,8 @@ object RoleConfig {
         val photoUrl = local?.photoUrl
         val provider = local?.provider ?: "google"
 
-        // If updated to TEACHER, also record into 'teachers' collection
+        // If updated to TEACHER, also record the teacher profile (single
+        // 'users' collection, category TEACHER).
         if (category.equals(UserRole.TEACHER.name, ignoreCase = true)) {
             saveTeacherProfile(cleanEmail, name, photoUrl, provider)
         }

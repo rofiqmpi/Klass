@@ -14,6 +14,9 @@ private fun readRoutineCacheString(key: String): String? =
 private fun teacherPrefToJObj(pref: TeacherSchedulingPref): JValue.JObj = jObj {
     put("email", pref.email.trim().lowercase())
     put("name", pref.name)
+    // Scheduling prefs live in the teacher's single 'users' document.
+    put("category", "TEACHER")
+    put("role", "TEACHER")
     put("department", pref.department)
     put("shift", pref.shift)
     put("time_preference", pref.timePreference.key)
@@ -249,7 +252,7 @@ actual suspend fun saveTeacherSchedulingPrefInFirestore(pref: TeacherSchedulingP
     val updated = pref.copy(email = cleanEmail, updatedAt = now, schedulingSetupComplete = true)
     val payload = teacherPrefToJObj(updated)
     cacheRoutineString("teacher_pref_$cleanEmail", WebJson.stringify(payload))
-    return WebFirebaseBridge.setDoc("teachers", cleanEmail, payload, merge = true, writeAllDbs = true)
+    return WebFirebaseBridge.setDoc("users", cleanEmail, payload, merge = true, writeAllDbs = true)
 }
 
 actual suspend fun fetchTeacherSchedulingPrefFromFirestore(email: String): TeacherSchedulingPref? {
@@ -260,7 +263,7 @@ actual suspend fun fetchTeacherSchedulingPrefFromFirestore(email: String): Teach
         WebJson.parseObj(raw)?.let { teacherPrefFromJObj(cleanEmail, it) }
     }
 
-    val remoteDoc = WebFirebaseBridge.getDoc("teachers", cleanEmail, tryAllDbs = true)
+    val remoteDoc = WebFirebaseBridge.getDoc("users", cleanEmail, tryAllDbs = true)
     val remote = remoteDoc?.let { d ->
         teacherPrefFromJObj(cleanEmail, d).also { pref ->
             cacheRoutineString("teacher_pref_$cleanEmail", WebJson.stringify(teacherPrefToJObj(pref)))
@@ -275,7 +278,7 @@ actual suspend fun fetchTeacherSchedulingPrefFromFirestore(email: String): Teach
 }
 
 actual suspend fun fetchAllTeacherSchedulingPrefsFromFirestore(): List<TeacherSchedulingPref> {
-    val (_, docs) = WebFirebaseBridge.getCollection("teachers", mergeAllDbs = true)
+    val docs = WebFirebaseBridge.queryEquals("users", "category", "TEACHER", mergeAllDbs = true)
     val map = linkedMapOf<String, TeacherSchedulingPref>()
     for (doc in docs) {
         val incoming = teacherPrefFromJObj(doc.id, doc.data)
