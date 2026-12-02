@@ -51,29 +51,42 @@ import com.mpi.klass.theme.KlassFeaturePalette
 import com.mpi.klass.theme.RightArrowIcon
 import kotlinx.coroutines.launch
 
-internal fun profileSetupSteps(role: UserRole): List<ProfileSetupStep> = buildList {
+internal fun profileSetupSteps(role: UserRole, localOnly: Boolean = false): List<ProfileSetupStep> = buildList {
     val fields = buildList {
-        add(ProfileField.NAME)
-        add(ProfileField.DEPARTMENT)
-        if (role == UserRole.STUDENT) {
+        if (role == UserRole.ADMIN) {
+            // Admin setup collects only name + phone; the auth email comes from sign-in.
+            add(ProfileField.NAME)
+            add(ProfileField.PHONE)
+        } else if (localOnly && role == UserRole.STUDENT) {
+            // No-auth student setup: only the four routine selections. No name,
+            // roll, phone, or any other personal detail is asked.
+            add(ProfileField.DEPARTMENT)
             add(ProfileField.SEMESTER)
-        }
-        add(ProfileField.SHIFT)
-        if (role == UserRole.STUDENT) {
+            add(ProfileField.SHIFT)
             add(ProfileField.SECTION)
-            add(ProfileField.ROLL_NUMBER)
-            add(ProfileField.REGISTRATION_NUMBER)
+        } else {
+            add(ProfileField.NAME)
+            add(ProfileField.DEPARTMENT)
+            if (role == UserRole.STUDENT) {
+                add(ProfileField.SEMESTER)
+            }
+            add(ProfileField.SHIFT)
+            if (role == UserRole.STUDENT) {
+                add(ProfileField.SECTION)
+                add(ProfileField.ROLL_NUMBER)
+                add(ProfileField.REGISTRATION_NUMBER)
+            }
+            add(ProfileField.PHONE)
+            add(ProfileField.BLOOD_GROUP)
+            add(ProfileField.ADDRESS)
+            add(ProfileField.DOB)
+            add(ProfileField.RELIGION)
+            add(ProfileField.GENDER)
+            add(ProfileField.MARITAL_STATUS)
+            add(ProfileField.CONTACT_EMAIL)
+            add(ProfileField.PERMANENT_ADDRESS)
+            add(ProfileField.BIO)
         }
-        add(ProfileField.PHONE)
-        add(ProfileField.BLOOD_GROUP)
-        add(ProfileField.ADDRESS)
-        add(ProfileField.DOB)
-        add(ProfileField.RELIGION)
-        add(ProfileField.GENDER)
-        add(ProfileField.MARITAL_STATUS)
-        add(ProfileField.CONTACT_EMAIL)
-        add(ProfileField.PERMANENT_ADDRESS)
-        add(ProfileField.BIO)
     }
     fields.forEach { field ->
         val (title, hint, _) = profileFieldMeta(field, role, isDark = false)
@@ -95,10 +108,12 @@ fun ProfileSetupScreen(
     initialProfile: StudentProfile,
     hindSiliguri: FontFamily,
     isDark: Boolean = isSystemInDarkTheme(),
+    /** No-auth student setup: only the four routine selections, saved locally. */
+    localOnly: Boolean = false,
     onSave: suspend (StudentProfile) -> Result<Unit>,
     onComplete: (StudentProfile) -> Unit,
 ) {
-    val steps = remember(role) { profileSetupSteps(role) }
+    val steps = remember(role, localOnly) { profileSetupSteps(role, localOnly) }
     var profile by remember(initialProfile.email) { mutableStateOf(initialProfile) }
     var stepIndex by remember(initialProfile.email) { mutableStateOf(0) }
     var isSaving by remember { mutableStateOf(false) }
@@ -194,7 +209,7 @@ fun ProfileSetupScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "প্রোফাইল তৈরি".localized(),
+                    text = if (localOnly) "আপনার ক্লাস নির্বাচন করুন".localized() else "প্রোফাইল তৈরি".localized(),
                     color = cs.onSurface,
                     fontFamily = hindSiliguri,
                     fontSize = 21.sp,

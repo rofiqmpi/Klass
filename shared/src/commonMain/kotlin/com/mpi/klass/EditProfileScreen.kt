@@ -624,26 +624,29 @@ fun EditProfileContent(
                             showBottomHairline = true,
                             accentTint = profileAccent.primary,
                         ) {
-                            val bioTitle = "বায়ো".localized()
-                            val bioPlaceholder = "নিজের সম্পর্কে সংক্ষেপে লিখুন...".localized()
-                            val bioPrivacy = privacyForField("bio")
-                            FbEditDetailRow(
-                                icon = HandWaveIcon,
-                                accent = profileAccent.primary,
-                                isDark = isDark,
-                                title = bioTitle,
-                                value = bio.ifBlank { bioPlaceholder },
-                                isPlaceholder = bio.isBlank(),
-                                privacy = bioPrivacy,
-                                onPrivacyClick = {
-                                    activePrivacyPicker = PrivacyPickerRequest("bio", bioTitle, bioPrivacy)
-                                },
-                                hindSiliguri = hindSiliguri,
-                                testTag = "edit_bio_row",
-                                onClick = { activeFieldEditor = ProfileField.BIO },
-                            )
+                            // Admins keep only name + phone + auth email.
+                            if (role != UserRole.ADMIN) {
+                                val bioTitle = "বায়ো".localized()
+                                val bioPlaceholder = "নিজের সম্পর্কে সংক্ষেপে লিখুন...".localized()
+                                val bioPrivacy = privacyForField("bio")
+                                FbEditDetailRow(
+                                    icon = HandWaveIcon,
+                                    accent = profileAccent.primary,
+                                    isDark = isDark,
+                                    title = bioTitle,
+                                    value = bio.ifBlank { bioPlaceholder },
+                                    isPlaceholder = bio.isBlank(),
+                                    privacy = bioPrivacy,
+                                    onPrivacyClick = {
+                                        activePrivacyPicker = PrivacyPickerRequest("bio", bioTitle, bioPrivacy)
+                                    },
+                                    hindSiliguri = hindSiliguri,
+                                    testTag = "edit_bio_row",
+                                    onClick = { activeFieldEditor = ProfileField.BIO },
+                                )
 
-                            SocialInsetDivider(startIndent = 68.dp)
+                                SocialInsetDivider(startIndent = 68.dp)
+                            }
 
                             val nameTitle = "পূর্ণ নাম".localized()
                             FbEditDetailRow(
@@ -795,68 +798,71 @@ fun EditProfileContent(
                         ) {
                             val notAddedText = "তথ্য যোগ করা হয়নি".localized()
 
-                            // Current address
-                            val currAddrTitle = "বর্তমান ঠিকানা".localized()
-                            val addrPrivacy = privacyForField("address")
-                            FbEditDetailRow(
-                                icon = LocationDotIcon,
-                                accent = locationAccent.primary,
-                                isDark = isDark,
-                                title = currentAddress.ifBlank { currAddrTitle },
-                                value = if (currentAddress.isNotBlank()) currAddrTitle else notAddedText,
-                                isPlaceholder = currentAddress.isBlank(),
-                                privacy = addrPrivacy,
-                                onPrivacyClick = {
-                                    activePrivacyPicker = PrivacyPickerRequest("address", currAddrTitle, addrPrivacy)
-                                },
-                                hindSiliguri = hindSiliguri,
-                                testTag = "edit_current_address_input",
-                                onClick = { activeFieldEditor = ProfileField.ADDRESS },
-                            )
+                            // Admins keep only name + phone + auth email.
+                            if (role != UserRole.ADMIN) {
+                                // Current address
+                                val currAddrTitle = "বর্তমান ঠিকানা".localized()
+                                val addrPrivacy = privacyForField("address")
+                                FbEditDetailRow(
+                                    icon = LocationDotIcon,
+                                    accent = locationAccent.primary,
+                                    isDark = isDark,
+                                    title = currentAddress.ifBlank { currAddrTitle },
+                                    value = if (currentAddress.isNotBlank()) currAddrTitle else notAddedText,
+                                    isPlaceholder = currentAddress.isBlank(),
+                                    privacy = addrPrivacy,
+                                    onPrivacyClick = {
+                                        activePrivacyPicker = PrivacyPickerRequest("address", currAddrTitle, addrPrivacy)
+                                    },
+                                    hindSiliguri = hindSiliguri,
+                                    testTag = "edit_current_address_input",
+                                    onClick = { activeFieldEditor = ProfileField.ADDRESS },
+                                )
 
-                            SocialInsetDivider(startIndent = 68.dp)
+                                SocialInsetDivider(startIndent = 68.dp)
 
-                            // Permanent address
-                            val permAddrTitle = "স্থায়ী ঠিকানা".localized()
-                            val permPrivacy = privacyForField("permanent_address")
-                            FbEditDetailRow(
-                                icon = HomeIcon,
-                                accent = locationAccent.primary,
-                                isDark = isDark,
-                                title = permanentAddress.ifBlank { permAddrTitle },
-                                value = if (permanentAddress.isNotBlank()) permAddrTitle else notAddedText,
-                                isPlaceholder = permanentAddress.isBlank(),
-                                privacy = permPrivacy,
-                                onPrivacyClick = {
-                                    activePrivacyPicker = PrivacyPickerRequest("permanent_address", permAddrTitle, permPrivacy)
-                                },
-                                hindSiliguri = hindSiliguri,
-                                testTag = "edit_permanent_address_input",
-                                onClick = { activeFieldEditor = ProfileField.PERMANENT_ADDRESS },
-                            )
+                                // Permanent address
+                                val permAddrTitle = "স্থায়ী ঠিকানা".localized()
+                                val permPrivacy = privacyForField("permanent_address")
+                                FbEditDetailRow(
+                                    icon = HomeIcon,
+                                    accent = locationAccent.primary,
+                                    isDark = isDark,
+                                    title = permanentAddress.ifBlank { permAddrTitle },
+                                    value = if (permanentAddress.isNotBlank()) permAddrTitle else notAddedText,
+                                    isPlaceholder = permanentAddress.isBlank(),
+                                    privacy = permPrivacy,
+                                    onPrivacyClick = {
+                                        activePrivacyPicker = PrivacyPickerRequest("permanent_address", permAddrTitle, permPrivacy)
+                                    },
+                                    hindSiliguri = hindSiliguri,
+                                    testTag = "edit_permanent_address_input",
+                                    onClick = { activeFieldEditor = ProfileField.PERMANENT_ADDRESS },
+                                )
 
-                            SocialInsetDivider(startIndent = 68.dp)
+                                SocialInsetDivider(startIndent = 68.dp)
 
-                            // Blood group
-                            val bloodTitle = "রক্তের গ্রুপ".localized()
-                            val bloodPrivacy = privacyForField("blood_group")
-                            FbEditDetailRow(
-                                icon = DropletIcon,
-                                accent = bloodAccent.primary,
-                                isDark = isDark,
-                                title = bloodGroup.ifBlank { bloodTitle },
-                                value = if (bloodGroup.isNotBlank()) bloodTitle else notAddedText,
-                                isPlaceholder = bloodGroup.isBlank(),
-                                privacy = bloodPrivacy,
-                                onPrivacyClick = {
-                                    activePrivacyPicker = PrivacyPickerRequest("blood_group", bloodTitle, bloodPrivacy)
-                                },
-                                hindSiliguri = hindSiliguri,
-                                testTag = "edit_blood_group_select",
-                                onClick = { activeFieldEditor = ProfileField.BLOOD_GROUP },
-                            )
+                                // Blood group
+                                val bloodTitle = "রক্তের গ্রুপ".localized()
+                                val bloodPrivacy = privacyForField("blood_group")
+                                FbEditDetailRow(
+                                    icon = DropletIcon,
+                                    accent = bloodAccent.primary,
+                                    isDark = isDark,
+                                    title = bloodGroup.ifBlank { bloodTitle },
+                                    value = if (bloodGroup.isNotBlank()) bloodTitle else notAddedText,
+                                    isPlaceholder = bloodGroup.isBlank(),
+                                    privacy = bloodPrivacy,
+                                    onPrivacyClick = {
+                                        activePrivacyPicker = PrivacyPickerRequest("blood_group", bloodTitle, bloodPrivacy)
+                                    },
+                                    hindSiliguri = hindSiliguri,
+                                    testTag = "edit_blood_group_select",
+                                    onClick = { activeFieldEditor = ProfileField.BLOOD_GROUP },
+                                )
 
-                            SocialInsetDivider(startIndent = 68.dp)
+                                SocialInsetDivider(startIndent = 68.dp)
+                            }
 
                             // Mobile phone
                             val phoneTitle = "মোবাইল নম্বর".localized()
@@ -877,70 +883,73 @@ fun EditProfileContent(
                                 onClick = { activeFieldEditor = ProfileField.PHONE },
                             )
 
-                            SocialInsetDivider(startIndent = 68.dp)
+                            // Admins keep only name + phone + auth email.
+                            if (role != UserRole.ADMIN) {
+                                SocialInsetDivider(startIndent = 68.dp)
 
-                            // Contact email
-                            val emailTitle = "ইমেল ঠিকানা".localized()
-                            val emailPrivacy = privacyForField("contact_email")
-                            FbEditDetailRow(
-                                icon = EnvelopeSolidIcon,
-                                accent = contactAccent.primary,
-                                isDark = isDark,
-                                title = contactEmail.ifBlank { emailTitle },
-                                value = if (contactEmail.isNotBlank()) emailTitle else notAddedText,
-                                isPlaceholder = contactEmail.isBlank(),
-                                privacy = emailPrivacy,
-                                onPrivacyClick = {
-                                    activePrivacyPicker = PrivacyPickerRequest("contact_email", emailTitle, emailPrivacy)
-                                },
-                                hindSiliguri = hindSiliguri,
-                                testTag = "edit_email_input",
-                                onClick = { activeFieldEditor = ProfileField.CONTACT_EMAIL },
-                            )
+                                // Contact email
+                                val emailTitle = "ইমেল ঠিকানা".localized()
+                                val emailPrivacy = privacyForField("contact_email")
+                                FbEditDetailRow(
+                                    icon = EnvelopeSolidIcon,
+                                    accent = contactAccent.primary,
+                                    isDark = isDark,
+                                    title = contactEmail.ifBlank { emailTitle },
+                                    value = if (contactEmail.isNotBlank()) emailTitle else notAddedText,
+                                    isPlaceholder = contactEmail.isBlank(),
+                                    privacy = emailPrivacy,
+                                    onPrivacyClick = {
+                                        activePrivacyPicker = PrivacyPickerRequest("contact_email", emailTitle, emailPrivacy)
+                                    },
+                                    hindSiliguri = hindSiliguri,
+                                    testTag = "edit_email_input",
+                                    onClick = { activeFieldEditor = ProfileField.CONTACT_EMAIL },
+                                )
 
-                            SocialInsetDivider(startIndent = 68.dp)
+                                SocialInsetDivider(startIndent = 68.dp)
 
-                            // Date of birth (opens Facebook-style 3-column wheel sub-screen)
-                            val dobTitle = "জন্ম তারিখ".localized()
-                            val dobDisplay = if (dob.isNotBlank()) formatProfileDob(dob, isBengali) else ""
-                            val dobPrivacy = privacyForField("dob")
-                            FbEditDetailRow(
-                                icon = CalendarDaysIcon,
-                                accent = personalAccent.primary,
-                                isDark = isDark,
-                                title = dobDisplay.ifBlank { dobTitle },
-                                value = if (dobDisplay.isNotBlank()) dobTitle else notAddedText,
-                                isPlaceholder = dobDisplay.isBlank(),
-                                privacy = dobPrivacy,
-                                onPrivacyClick = {
-                                    activePrivacyPicker = PrivacyPickerRequest("dob", dobTitle, dobPrivacy)
-                                },
-                                hindSiliguri = hindSiliguri,
-                                testTag = "edit_dob_picker",
-                                onClick = { activeFieldEditor = ProfileField.DOB },
-                            )
+                                // Date of birth (opens Facebook-style 3-column wheel sub-screen)
+                                val dobTitle = "জন্ম তারিখ".localized()
+                                val dobDisplay = if (dob.isNotBlank()) formatProfileDob(dob, isBengali) else ""
+                                val dobPrivacy = privacyForField("dob")
+                                FbEditDetailRow(
+                                    icon = CalendarDaysIcon,
+                                    accent = personalAccent.primary,
+                                    isDark = isDark,
+                                    title = dobDisplay.ifBlank { dobTitle },
+                                    value = if (dobDisplay.isNotBlank()) dobTitle else notAddedText,
+                                    isPlaceholder = dobDisplay.isBlank(),
+                                    privacy = dobPrivacy,
+                                    onPrivacyClick = {
+                                        activePrivacyPicker = PrivacyPickerRequest("dob", dobTitle, dobPrivacy)
+                                    },
+                                    hindSiliguri = hindSiliguri,
+                                    testTag = "edit_dob_picker",
+                                    onClick = { activeFieldEditor = ProfileField.DOB },
+                                )
 
-                            SocialInsetDivider(startIndent = 68.dp)
+                                SocialInsetDivider(startIndent = 68.dp)
 
-                            // Gender
-                            val genTitle = "লিঙ্গ".localized()
-                            val genVal = if (gender.isNotBlank()) gender.localized() else ""
-                            val genderPrivacy = privacyForField("gender")
-                            FbEditDetailRow(
-                                icon = VenusMarsIcon,
-                                accent = personalAccent.primary,
-                                isDark = isDark,
-                                title = genVal.ifBlank { genTitle },
-                                value = if (genVal.isNotBlank()) genTitle else notAddedText,
-                                isPlaceholder = genVal.isBlank(),
-                                privacy = genderPrivacy,
-                                onPrivacyClick = {
-                                    activePrivacyPicker = PrivacyPickerRequest("gender", genTitle, genderPrivacy)
-                                },
-                                hindSiliguri = hindSiliguri,
-                                testTag = "edit_gender_select",
-                                onClick = { activeFieldEditor = ProfileField.GENDER },
-                            )
+                                // Gender
+                                val genTitle = "লিঙ্গ".localized()
+                                val genVal = if (gender.isNotBlank()) gender.localized() else ""
+                                val genderPrivacy = privacyForField("gender")
+                                FbEditDetailRow(
+                                    icon = VenusMarsIcon,
+                                    accent = personalAccent.primary,
+                                    isDark = isDark,
+                                    title = genVal.ifBlank { genTitle },
+                                    value = if (genVal.isNotBlank()) genTitle else notAddedText,
+                                    isPlaceholder = genVal.isBlank(),
+                                    privacy = genderPrivacy,
+                                    onPrivacyClick = {
+                                        activePrivacyPicker = PrivacyPickerRequest("gender", genTitle, genderPrivacy)
+                                    },
+                                    hindSiliguri = hindSiliguri,
+                                    testTag = "edit_gender_select",
+                                    onClick = { activeFieldEditor = ProfileField.GENDER },
+                                )
+                            }
 
                             if (role != UserRole.ADMIN) {
                                 SocialInsetDivider(startIndent = 68.dp)

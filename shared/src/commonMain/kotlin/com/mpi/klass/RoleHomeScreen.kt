@@ -110,6 +110,8 @@ fun RoleHomeScreen(
     onProfileUpdated: ((newName: String, newPhotoUrl: String?) -> Unit)? = null,
     initialTab: String = "home",
     promptPasswordSetup: Boolean = false,
+    /** Student only: re-open the four-selection class setup (My class). */
+    onEditStudentClass: ((StudentProfile?) -> Unit)? = null,
 ) {
     var currentUserName by remember(userName) { mutableStateOf(userName) }
     var currentPhotoUrl by remember(photoUrl) { mutableStateOf(photoUrl) }
@@ -119,7 +121,12 @@ fun RoleHomeScreen(
     }
 
     var studentProfile by remember(email) {
-        mutableStateOf(if (email.isNotBlank()) fetchLocalStudentProfile(email.trim().lowercase()) else null)
+        mutableStateOf(
+            if (email.isNotBlank()) fetchLocalStudentProfile(email.trim().lowercase())
+            // No-auth student: the four selections live on this device only.
+            else if (role == UserRole.STUDENT) loadStudentLocalSetup()?.toStudentProfile()
+            else null
+        )
     }
     var teacherPref by remember(email) { mutableStateOf<TeacherSchedulingPref?>(null) }
     var publishedPlan by remember { mutableStateOf<RoutinePlan?>(null) }
@@ -173,6 +180,16 @@ fun RoleHomeScreen(
     val coroutineScope = rememberCoroutineScope()
 
     fun navigateTo(tab: String) {
+        // Students have no profile: the avatar, menu and notification actions
+        // that used to open it are disabled for the student role.
+        if (tab == "profile" && currentRole == UserRole.STUDENT) {
+            showToast("শিক্ষার্থীদের প্রোফাইল থাকে না".localized())
+            return
+        }
+        if (tab == "student_class") {
+            onEditStudentClass?.invoke(studentProfile)
+            return
+        }
         when (tab) {
             "home" -> {
                 tabBackStack.clear()
@@ -241,6 +258,9 @@ fun RoleHomeScreen(
             CoroutineScope(IoDispatcher + NonCancellable).launch {
                 RoleConfig.seedBtebLibraryBooks(forceReseed = false)
             }
+        } else if (currentRole == UserRole.STUDENT) {
+            // No-auth student: the four selections live on this device only.
+            studentProfile = loadStudentLocalSetup()?.toStudentProfile()
         }
         isRoutineLoading = true
         try {
@@ -624,6 +644,7 @@ Column(
                                         currentThemeMode = currentThemeMode,
                                         onThemeModeChange = onThemeModeChange,
                                         onProfileClick = { navigateTo("profile") },
+                                        onStudentClassClick = { navigateTo("student_class") },
                                         onNoticeClick = { navigateTo("notification") },
                                         onClassroomClick = { navigateTo("classrooms") },
                                         onBooksClick = {
@@ -1179,6 +1200,7 @@ when (tab) {
                                     RoleConfig.deleteAccountFromFirebase(cleanUserEmail, currentRole)
                                 }
                                 clearUserSession()
+                                clearStudentLocalSetup()
                                 isDeletingAccount = false
                                 showDeleteAccountDialog = false
                                 onSignOut()

@@ -198,17 +198,19 @@ fun NotificationScreen(
             if (role == UserRole.STUDENT &&
                 (studentProfile == null || studentProfile.department.isBlank() || studentProfile.semester.isBlank())
             ) {
+                // Students have no profile: this opens the four-selection
+                // class setup instead.
                 add(
                     ActionNotificationItem(
                         id = "action_complete_profile",
-                        title = "Complete your profile".localized(currentLang),
+                        title = "Set your class".localized(currentLang),
                         body = "Add your department, shift and semester to see your class routine.".localized(currentLang),
-                        metaLabel = "Open Profile".localized(currentLang),
+                        metaLabel = "Set class".localized(currentLang),
                         icon = PersonIcon,
                         badgeIcon = CalendarDaysIcon,
                         accent = profileAccent.primary,
                         testTag = "notification_action_complete_profile",
-                        onClick = { onNavigateToRoute("profile") },
+                        onClick = { onNavigateToRoute("student_class") },
                     )
                 )
             }

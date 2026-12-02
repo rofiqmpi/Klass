@@ -352,6 +352,56 @@ class SharedLogicAndroidHostTest {
     }
 
     @Test
+    fun localStudentSetupAsksOnlyFourSelections() {
+        val steps = profileSetupSteps(UserRole.STUDENT, localOnly = true)
+        assertEquals(
+            listOf(
+                ProfileField.DEPARTMENT,
+                ProfileField.SEMESTER,
+                ProfileField.SHIFT,
+                ProfileField.SECTION,
+            ),
+            steps.map { it.field },
+        )
+        assertTrue(steps.all { it.required }, "Every local student step must be mandatory")
+    }
+
+    @Test
+    fun adminSetupAsksOnlyNameAndPhone() {
+        val steps = profileSetupSteps(UserRole.ADMIN)
+        assertEquals(
+            listOf(ProfileField.NAME, ProfileField.PHONE),
+            steps.map { it.field },
+        )
+    }
+
+    @Test
+    fun studentLocalSetupCompletionRequiresAllFourSelections() {
+        assertTrue(
+            !StudentLocalSetup(department = "CST").isComplete,
+            "A partial student setup must not count as complete",
+        )
+        assertTrue(
+            StudentLocalSetup(
+                department = "CST",
+                semester = "1st Semester",
+                shift = RoutineRules.SHIFT_1,
+                section = "Group A",
+            ).isComplete,
+            "All four selections must count as complete",
+        )
+        val asProfile = StudentLocalSetup(
+            department = "CST",
+            semester = "1st Semester",
+            shift = RoutineRules.SHIFT_1,
+            section = "Group A",
+        ).toStudentProfile()
+        assertEquals("CST", asProfile.department)
+        assertEquals("Group A", asProfile.section)
+        assertTrue(asProfile.profileSetupComplete)
+    }
+
+    @Test
     fun profileSetupStepsAreAllMandatoryWithoutParentFields() {
         val studentSteps = profileSetupSteps(UserRole.STUDENT)
         val teacherSteps = profileSetupSteps(UserRole.TEACHER)
