@@ -1,11 +1,5 @@
 package com.mpi.klass
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -51,8 +45,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -77,7 +69,6 @@ import com.mpi.klass.theme.KlassFeaturePalette
 import com.mpi.klass.theme.NotificationIcon
 import com.mpi.klass.theme.PersonIcon
 import com.mpi.klass.theme.SparkleIcon
-import com.mpi.klass.theme.dayPaletteAt
 import klass.shared.generated.resources.Res
 import klass.shared.generated.resources.notiscreen
 import kotlinx.coroutines.delay
@@ -110,11 +101,11 @@ fun NotificationScreen(
 ) {
     val cs = MaterialTheme.colorScheme
     val currentLang = LocalAppLanguage.current
-    val notiAccent = KlassFeaturePalette.notifications(isDark)
+    val notiAccent = KlassFeaturePalette.routine(isDark)
     val routineAccent = KlassFeaturePalette.routine(isDark)
-    val profileAccent = KlassFeaturePalette.profile(isDark)
-    val aiAccent = KlassFeaturePalette.ai(isDark)
-    val adminAccent = KlassFeaturePalette.admin(isDark)
+    val profileAccent = KlassFeaturePalette.routine(isDark)
+    val aiAccent = KlassFeaturePalette.routine(isDark)
+    val adminAccent = KlassFeaturePalette.routine(isDark)
     val errorAccent = KlassFeaturePalette.error(isDark)
 
     var activePlan by remember(publishedPlan) { mutableStateOf(publishedPlan) }
@@ -400,8 +391,7 @@ fun NotificationScreen(
                                     val countdown = remember(alert.nextTriggerMillis, nowMillis) {
                                         PushScheduleMath.formatCountdownUntil(alert.nextTriggerMillis, nowMillis)
                                     }
-                                    val dayIdx = RoutineRules.dayOrderIndex(alert.day).coerceAtLeast(0)
-                                    val rowAccent = if (alert.isPreClassReminder) notiAccent else dayPaletteAt(dayIdx, isDark)
+                                    val rowAccent = notiAccent
                                     val isUnread = alert.id !in seenIds
 
                                     FacebookNotificationRow(
@@ -438,8 +428,7 @@ fun NotificationScreen(
         // Level 1 Full-Screen Notification Detail View
         KlassSubScreenHost(visible = selectedAlert != null, zIndex = 80f) {
             selectedAlert?.let { alert ->
-                val dayIdx = RoutineRules.dayOrderIndex(alert.day).coerceAtLeast(0)
-                val alertAccent = dayPaletteAt(dayIdx, isDark)
+                val alertAccent = notiAccent
                 val countdown = PushScheduleMath.formatCountdownUntil(alert.nextTriggerMillis, nowMillis)
                 val isCurrentlySeen = alert.id in seenIds
 
@@ -530,7 +519,7 @@ fun NotificationScreen(
                                 label = "Classroom".localized(),
                                 value = "Room ${alert.roomNumber}",
                                 icon = DoorOpenIcon,
-                                accent = KlassFeaturePalette.classrooms(isDark).primary,
+                                accent = notiAccent.primary,
                                 isDark = isDark,
                                 hindSiliguri = hindSiliguri,
                             )
@@ -540,7 +529,7 @@ fun NotificationScreen(
                                     label = "Details".localized(),
                                     value = alert.metaSubtitle,
                                     icon = SparkleIcon,
-                                    accent = KlassFeaturePalette.ai(isDark).primary,
+                                    accent = notiAccent.primary,
                                     isDark = isDark,
                                     hindSiliguri = hindSiliguri,
                                 )
@@ -708,24 +697,9 @@ private fun FacebookNotificationSkeletonScreen(
     isDark: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val transition = rememberInfiniteTransition(label = "FbNotificationShimmer")
-    val shimmerTranslate by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1200f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1050, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "ShimmerOffset",
-    )
-
+    // Flat neutral skeleton placeholders (no gradient shimmer).
     val baseTone = if (isDark) Color(0xFF263349) else Color(0xFFE2E8F0)
     val highlightTone = if (isDark) Color(0xFF3A4B69) else Color(0xFFF8FAFC)
-    val shimmerBrush = Brush.linearGradient(
-        colors = listOf(baseTone, highlightTone, baseTone),
-        start = Offset(shimmerTranslate - 340f, 0f),
-        end = Offset(shimmerTranslate, 280f),
-    )
 
     val cardOverlay = if (isDark) {
         MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.45f)
@@ -768,7 +742,7 @@ private fun FacebookNotificationSkeletonScreen(
                                 .size(52.dp)
                                 .align(Alignment.Center)
                                 .clip(CircleShape)
-                                .background(shimmerBrush),
+                                .background(baseTone),
                         )
                         Box(
                             modifier = Modifier
@@ -790,21 +764,21 @@ private fun FacebookNotificationSkeletonScreen(
                                 .fillMaxWidth(w1)
                                 .height(14.dp)
                                 .clip(RoundedCornerShape(7.dp))
-                                .background(shimmerBrush),
+                                .background(baseTone),
                         )
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth(w2)
                                 .height(12.dp)
                                 .clip(RoundedCornerShape(6.dp))
-                                .background(shimmerBrush),
+                                .background(baseTone),
                         )
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth(w3)
                                 .height(10.dp)
                                 .clip(RoundedCornerShape(5.dp))
-                                .background(shimmerBrush),
+                                .background(baseTone),
                         )
                     }
 
@@ -814,7 +788,7 @@ private fun FacebookNotificationSkeletonScreen(
                         modifier = Modifier
                             .size(10.dp)
                             .clip(CircleShape)
-                            .background(shimmerBrush),
+                            .background(baseTone),
                     )
                 }
 

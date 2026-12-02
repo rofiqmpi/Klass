@@ -95,7 +95,6 @@ import com.mpi.klass.theme.MoreVertIcon
 import com.mpi.klass.theme.PlusIcon
 import com.mpi.klass.theme.RefreshIcon
 import com.mpi.klass.theme.TrashCanIcon
-import com.mpi.klass.theme.departmentAccent
 import kotlinx.coroutines.launch
 
 private data class LibraryDepartmentSpec(
@@ -165,7 +164,7 @@ fun BooksLibraryScreen(
     var bookToDelete by remember { mutableStateOf<LibraryBook?>(null) }
     var isDeletingBook by remember { mutableStateOf(false) }
 
-    val booksAccent = KlassFeaturePalette.books(isDark)
+    val booksAccent = KlassFeaturePalette.routine(isDark)
     val anyOverlay = showFormScreen || showFilterSheet || detailBook != null || bookToDelete != null
     LaunchedEffect(anyOverlay) {
         onFullScreenOverlayChange(anyOverlay)
@@ -560,7 +559,7 @@ fun BooksLibraryScreen(
                                 onClick = { selectedDept = null },
                             )
                             libraryDepartments.forEach { spec ->
-                                val deptAccent = departmentAccent(spec.shortCode, isDark)
+                                val deptAccent = booksAccent
                                 MinimalIconChip(
                                     label = spec.shortCode,
                                     selected = selectedDept == spec.shortCode,
@@ -685,7 +684,7 @@ private fun BookDetailFullSubScreen(
     onDeleteClick: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val booksAccent = KlassFeaturePalette.books(isDark)
+    val booksAccent = KlassFeaturePalette.routine(isDark)
     val cleanCode = AppStrings.convertBengaliDigitsToAscii(book.subjectCode)
     val creditClean = AppStrings.convertBengaliDigitsToAscii(book.credit.ifBlank { "0" })
         MinimalFullScreenSheet(
@@ -735,7 +734,7 @@ private fun BookDetailFullSubScreen(
                         label = "Theory Classes / Week".localized(),
                         value = "${book.theoryClassesPerWeek} periods",
                         icon = ClockIcon,
-                        accent = KlassFeaturePalette.teachers(isDark).primary,
+                        accent = booksAccent.primary,
                         isDark = isDark,
                         hindSiliguri = hindSiliguri,
                     )
@@ -744,7 +743,7 @@ private fun BookDetailFullSubScreen(
                         label = "Practical Lab / Week".localized(),
                         value = "${book.practicalClassesPerWeek} periods",
                         icon = LayerGroupIcon,
-                        accent = KlassFeaturePalette.classrooms(isDark).primary,
+                        accent = booksAccent.primary,
                         isDark = isDark,
                         hindSiliguri = hindSiliguri,
                     )
@@ -753,7 +752,7 @@ private fun BookDetailFullSubScreen(
                         label = "Subject Credit".localized(),
                         value = "$creditClean Credits",
                         icon = AwardIcon,
-                        accent = KlassFeaturePalette.ai(isDark).primary,
+                        accent = booksAccent.primary,
                         isDark = isDark,
                         hindSiliguri = hindSiliguri,
                     )
@@ -770,7 +769,7 @@ private fun BookDetailFullSubScreen(
                         val entries = book.departmentSemesters.entries.toList()
                         entries.forEachIndexed { idx, (dept, sems) ->
                             val deptShort = dept.substringBefore(" (").trim()
-                            val deptAcc = departmentAccent(deptShort, isDark)
+                            val deptAcc = booksAccent
                             val semSummary = sems.joinToString(", ") { semKey ->
                                 librarySemesters.firstOrNull { it.key == semKey }?.shortEn ?: semKey
                             }
@@ -828,10 +827,7 @@ private fun LibraryBookCard(
         }
     }
 
-    val firstDept = remember(book.departmentSemesters, selectedDept) {
-        selectedDept ?: book.departmentSemesters.keys.firstOrNull()?.substringBefore(" (")?.trim().orEmpty()
-    }
-    val cardAccent = if (firstDept.isNotBlank()) departmentAccent(firstDept, isDark) else KlassFeaturePalette.books(isDark)
+    val cardAccent = KlassFeaturePalette.routine(isDark)
 
     Surface(
         onClick = onClick,
@@ -1011,7 +1007,7 @@ private fun FullScreenBookFormScreen(
         }
     }
 
-    val booksAccent = KlassFeaturePalette.books(isDark)
+    val booksAccent = KlassFeaturePalette.routine(isDark)
     MinimalFullScreenSheet(
         title = if (initialBook == null) "Add Book" else "Edit Book",
         subtitle = "BTEB Curriculum Catalog".localized(),
@@ -1195,7 +1191,6 @@ private fun FullScreenBookFormScreen(
                     twoColMinWidth = 600.dp,
                     spacing = 10.dp,
                 ) { _, dept ->
-                    val deptAcc = departmentAccent(dept.shortCode, isDark)
                     val selectedSems = deptSelections[dept.shortCode].orEmpty()
                     val isSelected = selectedSems.isNotEmpty()
                     val isExpanded = expandedDepts[dept.shortCode] == true
@@ -1206,13 +1201,12 @@ private fun FullScreenBookFormScreen(
                     )
 
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = if (isSelected) deptAcc.softTint else cs.surfaceContainerLow,
-                        border = if (isSelected) {
-                            BorderStroke(1.25.dp, deptAcc.borderTint)
-                        } else {
-                            BorderStroke(0.5.dp, cs.outlineVariant.copy(alpha = 0.45f))
-                        },
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (isSelected) cs.primary.copy(alpha = 0.10f) else cs.surfaceContainerLow,
+                        border = BorderStroke(
+                            1.dp,
+                            if (isSelected) cs.primary else cs.outlineVariant,
+                        ),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {

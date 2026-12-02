@@ -49,7 +49,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -244,16 +243,16 @@ fun EditProfileContent(
     val currentAppLanguage = LocalAppLanguage.current
     val focusManager = LocalFocusManager.current
 
-    val profileAccent = KlassFeaturePalette.profile(isDark)
+    val profileAccent = KlassFeaturePalette.routine(isDark)
     val academicAccent = KlassFeaturePalette.routine(isDark)
     val bloodAccent = KlassFeaturePalette.blood(isDark)
-    val locationAccent = KlassFeaturePalette.classrooms(isDark)
-    val contactAccent = KlassFeaturePalette.teachers(isDark)
-    val personalAccent = KlassFeaturePalette.appearance(isDark)
-    val securityAccent = KlassFeaturePalette.notifications(isDark)
+    val locationAccent = KlassFeaturePalette.routine(isDark)
+    val contactAccent = KlassFeaturePalette.routine(isDark)
+    val personalAccent = KlassFeaturePalette.routine(isDark)
+    val securityAccent = KlassFeaturePalette.routine(isDark)
 
-    val heroGlassBg = if (isDark) cs.surfaceContainerLow.copy(alpha = 0.94f) else Color.White.copy(alpha = 0.96f)
-    val topBarFadeBg = if (isDark) cs.surfaceContainerLow.copy(alpha = 0.88f) else Color.White.copy(alpha = 0.90f)
+    val heroGlassBg = cs.surfaceContainerLow
+    val topBarFadeBg = cs.surfaceContainerLow
 
     var activeFieldEditor by remember { mutableStateOf<ProfileField?>(null) }
     var activePrivacyPicker by remember { mutableStateOf<PrivacyPickerRequest?>(null) }
@@ -374,15 +373,7 @@ fun EditProfileContent(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                topBarFadeBg,
-                                topBarFadeBg.copy(alpha = 0.45f),
-                                Color.Transparent,
-                            )
-                        )
-                    ),
+                    .background(topBarFadeBg),
             ) {
                 Box(
                     modifier = Modifier
@@ -465,9 +456,9 @@ fun EditProfileContent(
                     val shoulderOverlap = 24.dp
                     val avatarSize = 140.dp
                     val heroTotalHeight = 210.dp
-                    val camBtnBg = if (isDark) cs.surfaceContainerHigh else Color.White
-                    val camBtnBorder = if (isDark) profileAccent.borderTint else Color(0xFFD1D5DB)
-                    val camIconTint = if (isDark) profileAccent.primary else Color(0xFF111827)
+                    val camBtnBg = cs.surfaceContainerHigh
+                    val camBtnBorder = cs.outlineVariant
+                    val camIconTint = cs.onSurface
 
                     Box(
                         modifier = Modifier
@@ -496,14 +487,7 @@ fun EditProfileContent(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .background(
-                                            Brush.verticalGradient(
-                                                colors = listOf(
-                                                    profileAccent.softTint.copy(alpha = if (isDark) 0.36f else 0.55f),
-                                                    cs.surfaceContainerLow.copy(alpha = if (isDark) 0.50f else 0.68f),
-                                                )
-                                            )
-                                        )
+                                        .background(cs.surfaceContainerLow)
                                         .padding(bottom = shoulderOverlap + 24.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
@@ -553,7 +537,7 @@ fun EditProfileContent(
 
                         // Rounded Glass Shoulder overlapping cover bottom (sits cleanly above cover layer)
                         Surface(
-                            shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+                            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
                             color = heroGlassBg,
                             shadowElevation = 0.dp,
                             modifier = Modifier

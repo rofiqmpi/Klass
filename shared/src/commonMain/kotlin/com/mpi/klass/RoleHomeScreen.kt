@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import com.mpi.klass.theme.minimalScreenTransform
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -59,7 +60,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -352,7 +352,7 @@ fun RoleHomeScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .rainbowScreenBackground(isDark),
+            .flatScreenBackground(),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
                 HorizontalPager(
@@ -670,6 +670,7 @@ Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .zIndex(20f),
+                transitionSpec = { minimalScreenTransform(initialState, targetState) },
                 label = "RoleOverlayTabTransition",
             ) { tab ->
                 CompositionLocalProvider(LocalKlassMinimal provides true) {
@@ -744,15 +745,7 @@ when (tab) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .background(
-                                            Brush.verticalGradient(
-                                                colors = listOf(
-                                                    topBarFadeBg,
-                                                    topBarFadeBg.copy(alpha = 0.45f),
-                                                    Color.Transparent,
-                                                )
-                                            )
-                                        ),
+                                        .background(topBarFadeBg),
                                 ) {
                                     Row(
                                         modifier = Modifier

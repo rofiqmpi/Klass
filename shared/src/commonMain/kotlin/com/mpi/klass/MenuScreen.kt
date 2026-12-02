@@ -136,7 +136,7 @@ fun MenuScreen(
                         title = "Teaching Subjects".localized(currentLang),
                         subtitle = "Department, shift & subject choices".localized(currentLang),
                         icon = GraduationCapIcon,
-                        accent = KlassFeaturePalette.teaching(isDark),
+                        accent = KlassFeaturePalette.routine(isDark),
                         badgeText = "Setup",
                         onClick = onTeacherPreferencesClick,
                     )
@@ -148,7 +148,7 @@ fun MenuScreen(
                     title = "Books library".localized(currentLang),
                     subtitle = "Subject syllabus, codes & credits".localized(currentLang),
                     icon = BookIcon,
-                    accent = KlassFeaturePalette.books(isDark),
+                    accent = KlassFeaturePalette.routine(isDark),
                     onClick = onBooksClick,
                 )
             )
@@ -159,7 +159,7 @@ fun MenuScreen(
                         title = "Teachers".localized(currentLang),
                         subtitle = "Faculty members & teaching subjects".localized(currentLang),
                         icon = GraduationCapIcon,
-                        accent = KlassFeaturePalette.teachers(isDark),
+                        accent = KlassFeaturePalette.routine(isDark),
                         onClick = onTeachersClick,
                     )
                 )
@@ -170,7 +170,7 @@ fun MenuScreen(
                     title = "Classrooms".localized(currentLang),
                     subtitle = "Room schedule & live availability".localized(currentLang),
                     icon = DoorOpenIcon,
-                    accent = KlassFeaturePalette.classrooms(isDark),
+                    accent = KlassFeaturePalette.routine(isDark),
                     onClick = onClassroomClick,
                 )
             )
@@ -185,7 +185,7 @@ fun MenuScreen(
                     title = "Notifications".localized(currentLang),
                     subtitle = "Class reminders & campus updates".localized(currentLang),
                     icon = NotificationIcon,
-                    accent = KlassFeaturePalette.notifications(isDark),
+                    accent = KlassFeaturePalette.routine(isDark),
                     onClick = onNoticeClick,
                 )
             )
@@ -195,7 +195,7 @@ fun MenuScreen(
                     title = "Profile".localized(currentLang),
                     subtitle = "Academic info & profile overview".localized(currentLang),
                     icon = PersonIcon,
-                    accent = KlassFeaturePalette.profile(isDark),
+                    accent = KlassFeaturePalette.routine(isDark),
                     onClick = onProfileClick,
                 )
             )
@@ -212,7 +212,7 @@ fun MenuScreen(
                     title = "Sign-in Controls".localized(currentLang),
                     subtitle = "Role sign-in switches & access rules".localized(currentLang),
                     icon = ShieldIcon,
-                    accent = KlassFeaturePalette.admin(isDark),
+                    accent = KlassFeaturePalette.routine(isDark),
                     onClick = onSignInControlClick,
                 ),
                 MenuTileSpec(
@@ -220,7 +220,7 @@ fun MenuScreen(
                     title = "Admin Approvals".localized(currentLang),
                     subtitle = "Review pending admin requests".localized(currentLang),
                     icon = CrownIcon,
-                    accent = KlassFeaturePalette.books(isDark),
+                    accent = KlassFeaturePalette.routine(isDark),
                     onClick = onAdminApprovalsClick,
                 ),
             )
@@ -268,7 +268,7 @@ fun MenuScreen(
                 SocialSectionDividerBand(isDark = isDark, height = 6.dp)
                 GoogleSectionHeader(
                     title = "Campus & Tools".localized(),
-                    accent = KlassFeaturePalette.ai(isDark).primary,
+                    accent = KlassFeaturePalette.routine(isDark).primary,
                     hindSiliguri = hindSiliguri,
                 )
                 SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
@@ -284,7 +284,7 @@ fun MenuScreen(
                     SocialSectionDividerBand(isDark = isDark, height = 6.dp)
                     GoogleSectionHeader(
                         title = "Administration".localized(),
-                        accent = KlassFeaturePalette.admin(isDark).primary,
+                        accent = KlassFeaturePalette.routine(isDark).primary,
                         hindSiliguri = hindSiliguri,
                     )
                     SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
@@ -300,7 +300,7 @@ fun MenuScreen(
                 SocialSectionDividerBand(isDark = isDark, height = 6.dp)
                 GoogleSectionHeader(
                     title = "Preferences".localized(),
-                    accent = KlassFeaturePalette.appearance(isDark).primary,
+                    accent = KlassFeaturePalette.routine(isDark).primary,
                     hindSiliguri = hindSiliguri,
                 )
                 SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
@@ -310,7 +310,7 @@ fun MenuScreen(
                             title = "Appearance",
                             subtitle = "Theme mode & color preview",
                             icon = PaletteIcon,
-                            accent = KlassFeaturePalette.appearance(isDark),
+                            accent = KlassFeaturePalette.routine(isDark),
                             badgeText = themeLabel,
                             onClick = onAppearanceClick,
                         ),
@@ -323,9 +323,9 @@ fun MenuScreen(
                 GoogleSectionHeader(
                     title = "Account",
                     accent = if (role != null) {
-                        KlassFeaturePalette.notifications(isDark).primary
+                        KlassFeaturePalette.routine(isDark).primary
                     } else {
-                        KlassFeaturePalette.profile(isDark).primary
+                        KlassFeaturePalette.routine(isDark).primary
                     },
                     hindSiliguri = hindSiliguri,
                 )
@@ -335,7 +335,7 @@ fun MenuScreen(
                             title = "Sign Out",
                             subtitle = "Sign out of your current account",
                             icon = LogoutIcon,
-                            accent = KlassFeaturePalette.notifications(isDark).primary,
+                            accent = KlassFeaturePalette.routine(isDark).primary,
                             isDark = isDark,
                             hindSiliguri = hindSiliguri,
                             showChevron = false,
@@ -359,7 +359,7 @@ fun MenuScreen(
                             title = "Sign In",
                             subtitle = "Sign in to access your routine & campus connections",
                             icon = LoginIcon,
-                            accent = KlassFeaturePalette.profile(isDark).primary,
+                            accent = KlassFeaturePalette.routine(isDark).primary,
                             isDark = isDark,
                             hindSiliguri = hindSiliguri,
                             showChevron = true,
@@ -403,13 +403,13 @@ fun AppearanceSubScreen(
 ) {
     val cs = MaterialTheme.colorScheme
     val currentLang = LocalAppLanguage.current
-    val appearanceAccent = KlassFeaturePalette.appearance(isDark)
+    val appearanceAccent = KlassFeaturePalette.routine(isDark)
 
     val options = remember(isDark) {
         listOf(
-            Triple(ThemeMode.LIGHT, "Light Mode" to "Clean and bright color theme", LightModeIcon to KlassFeaturePalette.books(isDark)),
-            Triple(ThemeMode.DARK, "Dark Mode" to "Comfortable dark theme for low light", DarkModeIcon to KlassFeaturePalette.profile(isDark)),
-            Triple(ThemeMode.DEFAULT, "System Default" to "Follow your device theme setting", AutoModeIcon to KlassFeaturePalette.teaching(isDark)),
+            Triple(ThemeMode.LIGHT, "Light Mode" to "Clean and bright color theme", LightModeIcon to KlassFeaturePalette.routine(isDark)),
+            Triple(ThemeMode.DARK, "Dark Mode" to "Comfortable dark theme for low light", DarkModeIcon to KlassFeaturePalette.routine(isDark)),
+            Triple(ThemeMode.DEFAULT, "System Default" to "Follow your device theme setting", AutoModeIcon to KlassFeaturePalette.routine(isDark)),
         )
     }
     val activeThemeName = when (currentThemeMode) {
@@ -513,7 +513,7 @@ fun SignInControlSubScreen(
     hindSiliguri: FontFamily,
     onBack: () -> Unit,
 ) {
-    val adminAccent = KlassFeaturePalette.admin(isDark)
+    val adminAccent = KlassFeaturePalette.routine(isDark)
     val coroutineScope = rememberCoroutineScope()
     var signInControl by remember { mutableStateOf(SignInControlConfig()) }
     var isLoading by remember { mutableStateOf(true) }
@@ -585,7 +585,7 @@ fun SignInControlSubScreen(
                         title = "Teacher Sign-in".localized(),
                         subtitle = "Faculty routine & preference setup".localized(),
                         icon = GraduationCapIcon,
-                        accent = KlassFeaturePalette.teaching(isDark).primary,
+                        accent = KlassFeaturePalette.routine(isDark).primary,
                         isDark = isDark,
                         checked = signInControl.teacherSignInEnabled,
                         enabled = !isUpdating,
@@ -679,7 +679,7 @@ fun AdminApprovalsSubScreen(
     hindSiliguri: FontFamily,
     onBack: () -> Unit,
 ) {
-    val booksAccent = KlassFeaturePalette.books(isDark)
+    val booksAccent = KlassFeaturePalette.routine(isDark)
     val successAccent = KlassFeaturePalette.success(isDark)
     val errorAccent = KlassFeaturePalette.error(isDark)
     val coroutineScope = rememberCoroutineScope()
@@ -883,7 +883,7 @@ fun AppUpdateManagerSubScreen(
 ) {
     val cs = MaterialTheme.colorScheme
     val currentLang = LocalAppLanguage.current
-    val updateAccent = KlassFeaturePalette.success(isDark)
+    val updateAccent = KlassFeaturePalette.routine(isDark)
     val coroutineScope = rememberCoroutineScope()
 
     var isLoading by remember { mutableStateOf(true) }
@@ -1003,7 +1003,7 @@ fun AppUpdateManagerSubScreen(
                         title = "Mandatory update",
                         subtitle = "Users must install the update to continue using the app.",
                         icon = ShieldIcon,
-                        accent = KlassFeaturePalette.admin(isDark).primary,
+                        accent = KlassFeaturePalette.routine(isDark).primary,
                         isDark = isDark,
                         checked = true,
                         enabled = false,

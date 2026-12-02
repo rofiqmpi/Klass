@@ -57,7 +57,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
@@ -91,8 +90,6 @@ import com.mpi.klass.theme.SearchIcon
 import com.mpi.klass.theme.SparkleIcon
 import com.mpi.klass.theme.UsersGroupIcon
 import com.mpi.klass.theme.WarningIcon
-import com.mpi.klass.theme.dayPaletteAt
-import com.mpi.klass.theme.departmentAccent
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -161,9 +158,9 @@ internal fun ZedEngineWizardHost(
 ) {
     val cs = MaterialTheme.colorScheme
     val genAccent = KlassFeaturePalette.routine(isDark)
-    val bookAccent = KlassFeaturePalette.books(isDark)
-    val teacherAccent = KlassFeaturePalette.teaching(isDark)
-    val roomAccent = KlassFeaturePalette.classrooms(isDark)
+    val bookAccent = KlassFeaturePalette.routine(isDark)
+    val teacherAccent = KlassFeaturePalette.routine(isDark)
+    val roomAccent = KlassFeaturePalette.routine(isDark)
     val publishAccent = KlassFeaturePalette.success(isDark)
 
     AppBackHandler(enabled = wizardStep > 0) {
@@ -401,7 +398,7 @@ private fun WizardBooksStep(
     hindSiliguri: FontFamily,
 ) {
     val cs = MaterialTheme.colorScheme
-    val bookAccent = KlassFeaturePalette.books(isDark)
+    val bookAccent = KlassFeaturePalette.routine(isDark)
     val successAccent = KlassFeaturePalette.success(isDark)
     val errorAccent = KlassFeaturePalette.error(isDark)
 
@@ -447,7 +444,7 @@ private fun WizardBooksStep(
                         fontSize = 14.sp,
                     )
                 },
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(12.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = bookAccent.primary,
                     unfocusedBorderColor = cs.outlineVariant,
@@ -460,7 +457,7 @@ private fun WizardBooksStep(
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val depts = listOf("ALL") + RoutineRules.TECH_DEPARTMENTS
                 itemsIndexed(depts) { _, dept ->
-                    val chipAccent = if (dept == "ALL") bookAccent.primary else departmentAccent(dept, isDark).primary
+                    val chipAccent = if (dept == "ALL") bookAccent.primary else KlassFeaturePalette.routine(isDark).primary
                     MinimalIconChip(
                         label = if (dept == "ALL") "All Depts" else dept,
                         selected = deptFilter == dept,
@@ -533,7 +530,7 @@ private fun WizardBooksStep(
                             val isActive = book.id in activeBookIds
                             val firstDept = book.departmentSemesters.keys.firstOrNull()
                                 ?.let { RoutineRules.normalizeDepartmentShort(it) } ?: "CST"
-                            val accent = departmentAccent(firstDept, isDark)
+                            val accent = KlassFeaturePalette.routine(isDark)
                             val deptsSummary = book.departmentSemesters.keys
                                 .map { RoutineRules.normalizeDepartmentShort(it) }
                                 .distinct()
@@ -620,7 +617,7 @@ private fun WizardTeachersStep(
     hindSiliguri: FontFamily,
 ) {
     val cs = MaterialTheme.colorScheme
-    val teacherAccent = KlassFeaturePalette.teaching(isDark)
+    val teacherAccent = KlassFeaturePalette.routine(isDark)
     val successAccent = KlassFeaturePalette.success(isDark)
     val errorAccent = KlassFeaturePalette.error(isDark)
     var searchQuery by remember { mutableStateOf("") }
@@ -657,7 +654,7 @@ private fun WizardTeachersStep(
                 placeholder = {
                     Text("Search teachers or department".localized(), fontFamily = hindSiliguri, fontSize = 14.sp)
                 },
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(12.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = teacherAccent.primary,
                     unfocusedBorderColor = cs.outlineVariant,
@@ -727,7 +724,7 @@ private fun WizardTeachersStep(
                             val cleanEmail = teacher.email.trim().lowercase()
                             val isActive = cleanEmail in activeTeacherEmails
                             val dept = RoutineRules.normalizeDepartmentShort(teacher.department.ifBlank { "CST" })
-                            val deptColor = departmentAccent(dept, isDark)
+                            val deptColor = KlassFeaturePalette.routine(isDark)
                             val subjectCount = teacher.semesterSubjects.values.sumOf { it.size }
                             val displayName = teacher.name.ifBlank { cleanEmail.substringBefore("@") }
 
@@ -814,8 +811,8 @@ private fun WizardClassroomsStep(
     hindSiliguri: FontFamily,
 ) {
     val cs = MaterialTheme.colorScheme
-    val roomAccent = KlassFeaturePalette.classrooms(isDark)
-    val labAccent = KlassFeaturePalette.teaching(isDark)
+    val roomAccent = KlassFeaturePalette.routine(isDark)
+    val labAccent = KlassFeaturePalette.routine(isDark)
     val successAccent = KlassFeaturePalette.success(isDark)
     val errorAccent = KlassFeaturePalette.error(isDark)
 
@@ -973,8 +970,8 @@ private fun WizardScheduleSettingsStep(
 ) {
     val cs = MaterialTheme.colorScheme
     val genAccent = KlassFeaturePalette.routine(isDark)
-    val bookAccent = KlassFeaturePalette.books(isDark)
-    val teacherAccent = KlassFeaturePalette.teaching(isDark)
+    val bookAccent = KlassFeaturePalette.routine(isDark)
+    val teacherAccent = KlassFeaturePalette.routine(isDark)
 
     Column(
         modifier = Modifier
@@ -1004,7 +1001,7 @@ private fun WizardScheduleSettingsStep(
                         singleLine = true,
                         label = { Text("1st Shift (24h)".localized(), fontFamily = hindSiliguri) },
                         textStyle = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, fontFamily = hindSiliguri),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.weight(1f),
                     )
                     OutlinedTextField(
@@ -1013,7 +1010,7 @@ private fun WizardScheduleSettingsStep(
                         singleLine = true,
                         label = { Text("2nd Shift (24h)".localized(), fontFamily = hindSiliguri) },
                         textStyle = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, fontFamily = hindSiliguri),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -1104,7 +1101,7 @@ private fun WizardStepperCard(
 ) {
     val cs = MaterialTheme.colorScheme
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         color = accent.copy(alpha = if (isDark) 0.14f else 0.08f),
         border = BorderStroke(0.75.dp, accent.copy(alpha = 0.28f)),
         modifier = modifier,
@@ -1198,7 +1195,7 @@ private fun WizardSemestersStep(
             SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
                 RoutineRules.ALL_SEMESTER_KEYS.forEachIndexed { idx, sem ->
                     val checked = sem in activeSemesters
-                    val accent = dayPaletteAt(idx, isDark)
+                    val accent = KlassFeaturePalette.routine(isDark)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1303,7 +1300,7 @@ private fun ZedHoldGenerateDisplay(
                     id = "sem_$sem",
                     label = RoutineRules.semesterShortLabel(sem),
                     category = "SEM",
-                    accent = dayPaletteAt(idx, isDark).primary,
+                    accent = KlassFeaturePalette.routine(isDark).primary,
                     fromLeftCorner = sideToggle,
                 )
             )
@@ -1321,7 +1318,7 @@ private fun ZedHoldGenerateDisplay(
         }
 
         activeDepts.forEach { dept ->
-            val dColor = departmentAccent(dept, isDark).primary
+            val dColor = KlassFeaturePalette.routine(isDark).primary
             list.add(
                 ZedBubbleSpec(
                     id = "dept_$dept",
@@ -1350,9 +1347,9 @@ private fun ZedHoldGenerateDisplay(
 
         classrooms.filter { it.id in activeClassroomIds }.forEach { room ->
             val rColor = if (room.roomType == ClassroomType.LAB) {
-                KlassFeaturePalette.teaching(isDark).primary
+                KlassFeaturePalette.routine(isDark).primary
             } else {
-                KlassFeaturePalette.classrooms(isDark).primary
+                KlassFeaturePalette.routine(isDark).primary
             }
             list.add(
                 ZedBubbleSpec(
@@ -1367,7 +1364,7 @@ private fun ZedHoldGenerateDisplay(
         }
 
         // Representative active book bubbles strictly from activeBookIds & activeSemesters
-        val bookAccentColor = KlassFeaturePalette.books(isDark).primary
+        val bookAccentColor = KlassFeaturePalette.routine(isDark).primary
         books.asSequence()
             .filter { b ->
                 b.id in activeBookIds &&
@@ -1533,8 +1530,8 @@ private fun ZedHoldGenerateDisplay(
                 if (plan != null) {
                     val isLive = plan.status.equals("PUBLISHED", ignoreCase = true)
                     Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = if (isDark) cs.surfaceContainerLow.copy(alpha = 0.88f) else Color.White.copy(alpha = 0.90f),
+                        shape = RoundedCornerShape(12.dp),
+                        color = cs.surfaceContainerLow,
                         border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
                     ) {
                         Column(
@@ -1706,13 +1703,7 @@ private fun ZedHoldGenerateDisplay(
                         measure.getSegment(0f, segLen, activePath, true)
                         drawPath(
                             path = activePath,
-                            brush = Brush.horizontalGradient(
-                                listOf(
-                                    Color(0xFF38BDF8),
-                                    genAccent.primary,
-                                    Color(0xFF10B981),
-                                )
-                            ),
+                            color = genAccent.primary,
                             style = Stroke(width = 5.5.dp.toPx(), cap = StrokeCap.Round),
                         )
                     }

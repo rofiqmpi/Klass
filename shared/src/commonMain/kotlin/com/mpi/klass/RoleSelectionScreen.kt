@@ -16,13 +16,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.mpi.klass.theme.KlassFeaturePalette
 import klass.shared.generated.resources.Res
 import klass.shared.generated.resources.admin
 import klass.shared.generated.resources.student
@@ -39,9 +37,8 @@ fun RoleSelectionScreen(
     onAdminClick: () -> Unit,
 ) {
     val isImeVisible = WindowInsets.ime.asPaddingValues().calculateBottomPadding() > 0.dp
-    val studentAccent = KlassFeaturePalette.routine(isDark).primary
-    val teacherAccent = KlassFeaturePalette.teaching(isDark).primary
-    val adminAccent = KlassFeaturePalette.admin(isDark).primary
+    // Minimal: one primary accent for every role button (was one accent per role).
+    val roleAccent = MaterialTheme.colorScheme.primary
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -60,7 +57,7 @@ fun RoleSelectionScreen(
                 painter = Res.drawable.student,
                 isDark = isDark,
                 fontFamily = hindSiliguri,
-                accentColor = studentAccent,
+                accentColor = roleAccent,
                 testTag = "role_student_button",
                 onClick = onStudentClick,
             )
@@ -71,7 +68,7 @@ fun RoleSelectionScreen(
                 painter = Res.drawable.teacher,
                 isDark = isDark,
                 fontFamily = hindSiliguri,
-                accentColor = teacherAccent,
+                accentColor = roleAccent,
                 testTag = "role_teacher_button",
                 onClick = onTeacherClick,
             )
@@ -82,7 +79,7 @@ fun RoleSelectionScreen(
                 painter = Res.drawable.admin,
                 isDark = isDark,
                 fontFamily = hindSiliguri,
-                accentColor = adminAccent,
+                accentColor = roleAccent,
                 testTag = "role_admin_button",
                 onClick = onAdminClick,
             )
@@ -93,7 +90,7 @@ fun RoleSelectionScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(0.5.dp)
-                        .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.2f)),
+                        .background(MaterialTheme.colorScheme.outlineVariant),
                 )
 
 
@@ -103,7 +100,7 @@ fun RoleSelectionScreen(
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.Medium,
                     fontFamily = hindSiliguri,
-                    color = if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
             }

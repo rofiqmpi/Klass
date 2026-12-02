@@ -77,8 +77,6 @@ import com.mpi.klass.theme.PlusIcon
 import com.mpi.klass.theme.RefreshIcon
 import com.mpi.klass.theme.SparkleIcon
 import com.mpi.klass.theme.TrashCanIcon
-import com.mpi.klass.theme.dayPaletteAt
-import com.mpi.klass.theme.departmentAccent
 import kotlinx.coroutines.launch
 
 @Composable
@@ -91,8 +89,8 @@ fun ClassroomManagementScreen(
 ) {
     val scope = rememberCoroutineScope()
     val cs = MaterialTheme.colorScheme
-    val classroomAccent = KlassFeaturePalette.classrooms(isDark)
-    val theoryAccent = KlassFeaturePalette.teachers(isDark)
+    val classroomAccent = KlassFeaturePalette.routine(isDark)
+    val theoryAccent = KlassFeaturePalette.routine(isDark)
     val errorAccent = KlassFeaturePalette.error(isDark)
 
     var rooms by remember { mutableStateOf<List<ClassroomItem>>(emptyList()) }
@@ -229,11 +227,7 @@ fun ClassroomManagementScreen(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         itemsIndexed(chips) { _, (typeVal, label) ->
-                            val chipAccent = when (typeVal) {
-                                ClassroomType.THEORY -> theoryAccent.primary
-                                ClassroomType.LAB -> classroomAccent.primary
-                                null -> KlassFeaturePalette.routine(isDark).primary
-                            }
+                            val chipAccent = cs.primary
                             MinimalIconChip(
                                 label = label,
                                 selected = typeFilter == typeVal,
@@ -331,10 +325,10 @@ fun ClassroomManagementScreen(
 
                                 LazyColumn(
                                     modifier = Modifier.fillMaxSize(),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
                                     contentPadding = PaddingValues(
-                                        start = 12.dp,
-                                        end = 12.dp,
+                                        start = 16.dp,
+                                        end = 16.dp,
                                         top = 4.dp,
                                         bottom = if (canEdit) 88.dp else 24.dp,
                                     ),
@@ -360,11 +354,6 @@ fun ClassroomManagementScreen(
                                                 val isLab = room.roomType == ClassroomType.LAB
                                                 val roomAccent = if (isLab) classroomAccent else theoryAccent
                                                 val nearDepts = room.effectiveNearestDepartments()
-                                                val deptAccent = if (nearDepts.isEmpty()) {
-                                                    roomAccent
-                                                } else {
-                                                    departmentAccent(nearDepts.first(), isDark)
-                                                }
 
                                                 Box(modifier = Modifier.weight(1f)) {
                                                     AnimatedStaggeredItem(index = rowIdx) {
@@ -372,8 +361,8 @@ fun ClassroomManagementScreen(
 
                                                         MinimalCardSurface(
                                                             isDark = isDark,
-                                                            shape = RoundedCornerShape(16.dp),
-                                                            borderColor = roomAccent.borderTint,
+                                                            shape = RoundedCornerShape(12.dp),
+                                                            borderColor = cs.outlineVariant,
                                                             onClick = { inspectScheduleRoom = room },
                                                             testTag = "room_card_${room.roomNumber}",
                                                         ) {
@@ -446,7 +435,7 @@ fun ClassroomManagementScreen(
                                                                         text = subtitle,
                                                                         fontSize = 13.5.sp,
                                                                         fontFamily = hindSiliguri,
-                                                                        color = deptAccent.primary,
+                                                                        color = cs.onSurfaceVariant,
                                                                         fontWeight = FontWeight.Medium,
                                                                         maxLines = 1,
                                                                         overflow = TextOverflow.Ellipsis,
@@ -539,7 +528,7 @@ fun ClassroomManagementScreen(
                     isAddEditorOpen = true
                 },
                 containerColor = classroomAccent.primary,
-                contentColor = if (isDark) Color(0xFF064E3B) else Color.White,
+                contentColor = cs.onPrimary,
                 elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 3.dp),
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -676,8 +665,8 @@ private fun RoomEditorFullScreen(
     onSave: (ClassroomItem) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val classroomAccent = KlassFeaturePalette.classrooms(isDark)
-    val theoryAccent = KlassFeaturePalette.teachers(isDark)
+    val classroomAccent = KlassFeaturePalette.routine(isDark)
+    val theoryAccent = KlassFeaturePalette.routine(isDark)
 
     var roomNumber by remember(initialRoom) { mutableStateOf(initialRoom?.roomNumber ?: "") }
     var buildingOrFloor by remember(initialRoom) { mutableStateOf(initialRoom?.buildingOrFloor ?: "") }
@@ -730,7 +719,7 @@ private fun RoomEditorFullScreen(
 
     val activeTypeAccent = if (roomType == ClassroomType.LAB) classroomAccent else theoryAccent
     val sortedSelectedNear = RoutineRules.TECH_DEPARTMENTS.filter { it in selectedNearDepts }
-    val deptAccent = if (sortedSelectedNear.isEmpty()) classroomAccent else departmentAccent(sortedSelectedNear.first(), isDark)
+    val deptAccent = classroomAccent
 
     Box(modifier = Modifier.fillMaxSize()) {
         MinimalFullScreenSheet(
@@ -837,7 +826,7 @@ private fun RoomEditorFullScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 ClassroomType.entries.forEach { t ->
-                                    val tAccent = if (t == ClassroomType.LAB) classroomAccent.primary else theoryAccent.primary
+                                    val tAccent = cs.primary
                                     MinimalIconChip(
                                         label = t.label,
                                         selected = roomType == t,
@@ -960,7 +949,7 @@ private fun RoomEditorFullScreen(
                                 onClick = { selectedNearDepts = emptySet() },
                             )
                             RoutineRules.TECH_DEPARTMENTS.forEach { dept ->
-                                val dAccent = departmentAccent(dept, isDark).primary
+                                val dAccent = cs.primary
                                 val isSelected = dept in selectedNearDepts
                                 MinimalIconChip(
                                     label = dept,
@@ -1023,7 +1012,7 @@ private fun RoomScheduleViewerFullScreen(
 ) {
     val cs = MaterialTheme.colorScheme
     val isLab = room.roomType == ClassroomType.LAB
-    val roomAccent = if (isLab) KlassFeaturePalette.classrooms(isDark) else KlassFeaturePalette.teachers(isDark)
+    val roomAccent = KlassFeaturePalette.routine(isDark)
     val freeAccent = KlassFeaturePalette.success(isDark)
 
     var selectedShift by remember {
@@ -1106,13 +1095,12 @@ private fun RoomScheduleViewerFullScreen(
                             ) {
                                 rowDays.forEach { day ->
                                     val dayIdx = RoutineRules.WORKING_DAYS.indexOf(day).coerceAtLeast(0)
-                                    val dayAccent = dayPaletteAt(dayIdx, isDark)
+                                    val dayAccent = roomAccent
                                     Box(modifier = Modifier.weight(1f)) {
                                         SocialSurfaceBlock(
                                             isDark = isDark,
                                             showTopHairline = true,
                                             showBottomHairline = true,
-                                            accentTint = dayAccent.primary,
                                         ) {
                                             GoogleSectionHeader(
                                                 title = day,
@@ -1213,9 +1201,9 @@ private fun RoomScheduleViewerFullScreen(
 
         // Level 2 Sub-Sub-Screen: Occupied Room Slot Details
         KlassSubScreenHost(visible = inspectingSlot != null, zIndex = 90f) {
-            inspectingSlot?.let { (slot, dayIdx) ->
-                val dayAccent = dayPaletteAt(dayIdx, isDark)
-                val deptAccent = departmentAccent(slot.department, isDark)
+            inspectingSlot?.let { (slot, _) ->
+                val dayAccent = roomAccent
+                val deptAccent = roomAccent
                 MinimalFullScreenSheet(
                     title = slot.subjectTitle,
                     subtitle = "${slot.day} • Period ${slot.periodIndex + 1}",
@@ -1247,7 +1235,7 @@ private fun RoomScheduleViewerFullScreen(
                                 label = "Instructor".localized(),
                                 value = slot.teacherName.ifBlank { slot.teacherEmail },
                                 icon = PersonIcon,
-                                accent = KlassFeaturePalette.teachers(isDark).primary,
+                                accent = cs.primary,
                                 isDark = isDark,
                                 hindSiliguri = hindSiliguri,
                             )
@@ -1265,7 +1253,7 @@ private fun RoomScheduleViewerFullScreen(
                                 label = "Session Type".localized(),
                                 value = if (slot.isPractical) "Practical / Lab Class" else "Theory Lecture",
                                 icon = SparkleIcon,
-                                accent = KlassFeaturePalette.ai(isDark).primary,
+                                accent = cs.primary,
                                 isDark = isDark,
                                 hindSiliguri = hindSiliguri,
                             )

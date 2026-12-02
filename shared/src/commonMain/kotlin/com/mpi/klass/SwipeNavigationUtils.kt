@@ -169,15 +169,7 @@ fun HomeRoutineHeader(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        fadeTopColor,
-                        fadeTopColor.copy(alpha = 0.35f),
-                        Color.Transparent,
-                    )
-                )
-            ),
+            .background(fadeTopColor),
     ) {
     Row(
         modifier = Modifier

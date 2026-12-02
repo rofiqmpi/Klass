@@ -78,8 +78,6 @@ import com.mpi.klass.theme.PhoneSolidIcon
 import com.mpi.klass.theme.RefreshIcon
 import com.mpi.klass.theme.TrashCanIcon
 import com.mpi.klass.theme.VenusMarsIcon
-import com.mpi.klass.theme.dayPaletteAt
-import com.mpi.klass.theme.departmentAccent
 import kotlinx.coroutines.launch
 
 @Composable
@@ -93,7 +91,7 @@ fun TeachersDirectoryScreen(
     val scope = rememberCoroutineScope()
     val cs = MaterialTheme.colorScheme
 
-    val teachersAccent = KlassFeaturePalette.teachers(isDark)
+    val teachersAccent = KlassFeaturePalette.routine(isDark)
     var teachers by remember { mutableStateOf<List<TeacherDirectoryItem>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
     var searchQuery by remember { mutableStateOf("") }
@@ -199,7 +197,7 @@ fun TeachersDirectoryScreen(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         items(deptChoices) { dept ->
-                            val chipAcc = if (dept == "All") teachersAccent else departmentAccent(dept, isDark)
+                            val chipAcc = teachersAccent
                             MinimalIconChip(
                                 label = dept,
                                 selected = selectedDeptFilter == dept,
@@ -378,8 +376,7 @@ private fun MessengerTeacherChatCard(
     val deptShort = remember(teacher.department) {
         teacher.department.substringBefore(" (").trim()
     }
-    val deptAcc = if (deptShort.isNotBlank()) departmentAccent(deptShort, isDark) else KlassFeaturePalette.teachers(isDark)
-    val bloodAcc = KlassFeaturePalette.blood(isDark)
+    val deptAcc = KlassFeaturePalette.routine(isDark)
     val metaLine = remember(deptShort, teacher.shift) {
         listOfNotNull(
             deptShort.takeIf { it.isNotBlank() },
@@ -451,12 +448,12 @@ private fun MessengerTeacherChatCard(
                     if (teacher.bloodGroup.isNotBlank()) {
                         Surface(
                             shape = CircleShape,
-                            color = bloodAcc.softTint,
-                            border = BorderStroke(0.75.dp, bloodAcc.borderTint),
+                            color = deptAcc.softTint,
+                            border = BorderStroke(0.75.dp, deptAcc.borderTint),
                         ) {
                             Text(
                                 text = teacher.bloodGroup,
-                                color = bloodAcc.primary,
+                                color = deptAcc.primary,
                                 fontSize = 12.5.sp,
                                 fontFamily = hindSiliguri,
                                 fontWeight = FontWeight.Bold,
@@ -469,7 +466,7 @@ private fun MessengerTeacherChatCard(
                 if (metaLine.isNotBlank()) {
                     Text(
                         text = metaLine,
-                        color = deptAcc.primary,
+                        color = cs.onSurfaceVariant,
                         fontSize = 14.sp,
                         fontFamily = hindSiliguri,
                         fontWeight = FontWeight.Medium,
@@ -518,9 +515,9 @@ private fun FullScreenTeacherDetailScreen(
     val currentLang = LocalAppLanguage.current
     val clipboard = LocalClipboardManager.current
     val uriHandler = LocalUriHandler.current
-    val teachersAccent = KlassFeaturePalette.teachers(isDark)
+    val teachersAccent = KlassFeaturePalette.routine(isDark)
     val deptShort = teacher.department.substringBefore(" (").trim()
-    val deptAcc = if (deptShort.isNotBlank()) departmentAccent(deptShort, isDark) else teachersAccent
+    val deptAcc = teachersAccent
     val emptyText = "Not provided"
 
     var showSubjectsSheet by remember { mutableStateOf(false) }
@@ -546,7 +543,7 @@ private fun FullScreenTeacherDetailScreen(
                 label = "Phone Number".localized(currentLang),
                 value = teacher.phone.ifBlank { emptyText },
                 icon = PhoneSolidIcon,
-                accent = KlassFeaturePalette.classrooms(isDark).primary,
+                accent = cs.primary,
             ),
             TeacherDetailField(
                 label = "Email Address".localized(currentLang),
@@ -558,25 +555,25 @@ private fun FullScreenTeacherDetailScreen(
                 label = "Blood Group".localized(currentLang),
                 value = teacher.bloodGroup.ifBlank { emptyText },
                 icon = DropletIcon,
-                accent = KlassFeaturePalette.blood(isDark).primary,
+                accent = cs.primary,
             ),
             TeacherDetailField(
                 label = "Gender".localized(currentLang),
                 value = teacher.gender.ifBlank { emptyText },
                 icon = VenusMarsIcon,
-                accent = KlassFeaturePalette.appearance(isDark).primary,
+                accent = cs.primary,
             ),
             TeacherDetailField(
                 label = "Present Address".localized(currentLang),
                 value = teacher.address.ifBlank { emptyText },
                 icon = LocationDotIcon,
-                accent = KlassFeaturePalette.books(isDark).primary,
+                accent = cs.primary,
             ),
             TeacherDetailField(
                 label = "Permanent Address".localized(currentLang),
                 value = teacher.permanentAddress.ifBlank { emptyText },
                 icon = LocationDotIcon,
-                accent = KlassFeaturePalette.books(isDark).primary,
+                accent = cs.primary,
             ),
         )
     }
@@ -695,7 +692,7 @@ private fun FullScreenTeacherDetailScreen(
                             KlassTonalButton(
                                 text = "Call".localized(),
                                 icon = PhoneSolidIcon,
-                                accent = KlassFeaturePalette.classrooms(isDark).primary,
+                                accent = cs.primary,
                                 isDark = isDark,
                                 hindSiliguri = hindSiliguri,
                                 onClick = { openPhoneDialer(teacher.phone) },
@@ -714,7 +711,7 @@ private fun FullScreenTeacherDetailScreen(
                         KlassTonalButton(
                             text = "Subjects".localized(),
                             icon = BookIcon,
-                            accent = KlassFeaturePalette.teaching(isDark).primary,
+                            accent = cs.primary,
                             isDark = isDark,
                             hindSiliguri = hindSiliguri,
                             onClick = { showSubjectsSheet = true },
@@ -807,7 +804,7 @@ private fun FullScreenTeacherDetailScreen(
                 subtitle = teacher.name.ifBlank { teacher.email.substringBefore("@") },
                 levelLabel = "Teachers Directory • Subjects",
                 icon = BookIcon,
-                accent = KlassFeaturePalette.teaching(isDark).primary,
+                accent = cs.primary,
                 isDark = isDark,
                 hindSiliguri = hindSiliguri,
                 onDismiss = { showSubjectsSheet = false },
@@ -827,7 +824,7 @@ private fun FullScreenTeacherDetailScreen(
                                 icon = BookIcon,
                                 title = "No Subjects Configured".localized(),
                                 subtitle = "This teacher has not saved preferred semester subjects yet.".localized(),
-                                accent = KlassFeaturePalette.teaching(isDark).primary,
+                                accent = cs.primary,
                                 isDark = isDark,
                                 hindSiliguri = hindSiliguri,
                             )
@@ -845,17 +842,16 @@ private fun FullScreenTeacherDetailScreen(
                         ) {
                             GoogleSectionHeader(
                                 title = "${pref.department.ifBlank { deptShort }} • ${pref.shift} • ${pref.timePreference.label}",
-                                accent = KlassFeaturePalette.teaching(isDark).primary,
+                                accent = cs.primary,
                                 hindSiliguri = hindSiliguri,
                             )
                             SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
                                 semEntries.forEachIndexed { idx, (semKey, codes) ->
-                                    val semAcc = dayPaletteAt(idx, isDark)
                                     KlassDetailFieldRow(
                                         label = RoutineRules.semesterDisplayLabel(semKey),
                                         value = codes.joinToString(", "),
                                         icon = BookIcon,
-                                        accent = semAcc.primary,
+                                        accent = cs.primary,
                                         isDark = isDark,
                                         hindSiliguri = hindSiliguri,
                                     )

@@ -1,6 +1,7 @@
 package com.mpi.klass
 
 import androidx.compose.animation.AnimatedContent
+import com.mpi.klass.theme.minimalScreenTransform
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -211,7 +212,7 @@ fun GuestHomeScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .rainbowScreenBackground(isDark),
+            .flatScreenBackground(),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
                 HorizontalPager(
@@ -410,6 +411,7 @@ Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .zIndex(20f),
+                transitionSpec = { minimalScreenTransform(initialState, targetState) },
                 label = "GuestOverlayTabTransition",
             ) { tab ->
                 CompositionLocalProvider(LocalKlassMinimal provides true) {

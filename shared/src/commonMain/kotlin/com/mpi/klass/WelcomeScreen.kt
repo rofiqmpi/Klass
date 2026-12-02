@@ -298,7 +298,7 @@ fun WelcomeScreen(
                         .offset(y = 2.5.dp)
                         .size(72.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFF1D4ED8)),
+                        .background(MaterialTheme.colorScheme.primary),
                 )
 
                 // Foreground Circular Image
@@ -917,27 +917,27 @@ fun WelcomeScreen(
 
         // Full-Screen Help & Support Modal
         if (showSupportDialog) {
-            val supportAccent = KlassFeaturePalette.ai(isDark).primary
-            val cardSurface = if (isDark) Color(0xFF1E293B).copy(alpha = 0.84f) else Color.White.copy(alpha = 0.88f)
-            val headerSurface = if (isDark) Color(0xFF151F32).copy(alpha = 0.88f) else Color.White.copy(alpha = 0.90f)
-            val borderSubtle = if (isDark) Color(0xFF334155).copy(alpha = 0.7f) else Color(0xFFE2E8F0)
+            val supportAccent = KlassFeaturePalette.routine(isDark).primary
+            val cardSurface = MaterialTheme.colorScheme.surfaceContainerLow
+            val headerSurface = MaterialTheme.colorScheme.surfaceContainerLow
+            val borderSubtle = MaterialTheme.colorScheme.outlineVariant
             val uriHandler = LocalUriHandler.current
 
             val supportGuides = remember {
                 listOf(
                     Triple(
                         LoginIcon,
-                        Color(0xFF0284C7),
+                        supportAccent,
                         "ইমেইল ও পাসওয়ার্ড লগইন" to "উপরের 'লগইন' বাটনে ট্যাপ করে নিবন্ধিত ইমেইল ও পাসওয়ার্ড দিয়ে সরাসরি প্রবেশ করুন।",
                     ),
                     Triple(
                         LockIcon,
-                        Color(0xFF8B5CF6),
+                        supportAccent,
                         "পাসওয়ার্ড সেট ও পরিবর্তন" to "প্রথমবার 'শুরু করুন' দিয়ে Google Sign-In করলে পাসওয়ার্ড সেট করার অপশন পাবেন। পরে যেকোনো রোলের প্রোফাইল থেকেও পাসওয়ার্ড পরিবর্তন করা যায়।",
                     ),
                     Triple(
                         CrownIcon,
-                        Color(0xFF10B981),
+                        supportAccent,
                         "ক্যাম্পাস পোর্টাল (mpi.politech.gov.bd)" to "ইনস্টিটিউটের অফিসিয়াল নোটিশ, ফলাফল ও একাডেমিক আপডেটের জন্য ক্লিক করে ওয়েবসাইট ভিজিট করুন।",
                     ),
                 )
@@ -945,15 +945,15 @@ fun WelcomeScreen(
 
             val features = remember {
                 listOf(
-                    Triple(CrownIcon, Color(0xFF0284C7), "রোল-ভিত্তিক নিরাপদ সাইন-ইন" to "শিক্ষার্থী, শিক্ষক ও এডমিনদের জন্য Google Sign-In এবং অতিথিদের জন্য সহজ গেস্ট মোড সুবিধা।"),
-                    Triple(BookIcon, Color(0xFF10B981), "স্মার্ট ক্লাস রুটিন" to "সেমিস্টার, শিফট, ডিপার্টমেন্ট ও সেকশন অনুযায়ী সম্পূর্ণ ক্লাস রুটিন টেবিল এক নজরে দেখার সুবিধা।"),
-                    Triple(SparkleIcon, Color(0xFF8B5CF6), "এআই স্টাডি অ্যাসিস্ট্যান্ট" to "পড়াশোনা, কোডিং, অ্যাসাইনমেন্ট ও যেকোনো একাডেমিক প্রশ্নোত্তরের জন্য তাৎক্ষণিক স্মার্ট এআই সহায়তা।"),
-                    Triple(NotificationIcon, Color(0xFFEF4444), "নোটিশ বোর্ড ও নোটিফিকেশন" to "ইনস্টিটিউট ও ডিপার্টমেন্টের জরুরি নোটিশ, পরীক্ষার সময়সূচি ও আপডেট রিয়েল-টাইমে জানা।"),
-                    Triple(GraduationCapIcon, Color(0xFFF59E0B), "বুকস লাইব্রেরি ও ক্লাসরুম" to "সেমিস্টার ভিত্তিক পাঠ্যবই, লেকচার নোট ও অনলাইন ক্লাসরুম সংক্রান্ত প্রয়োজনীয় তথ্য।"),
-                    Triple(PersonIcon, Color(0xFFEC4899), "শিক্ষকবৃন্দের ডিরেক্টরি" to "ডিপার্টমেন্টের সম্মানিত শিক্ষকগণের তালিকা এবং প্রয়োজনীয় যোগাযোগের তথ্য।"),
-                    Triple(ShieldIcon, Color(0xFF6366F1), "ক্লাউড প্রোফাইল ও অটো জিপিএস সিঙ্ক" to "গ্যালারি থেকে প্রোফাইল ছবি আপলোড, নাম ও রোল সংরক্ষণ, ব্লাড গ্রুপ (ডোনার তথ্য) এবং অবস্থান পরিবর্তন বা অনলাইনে আসলে অটো জিপিএস ঠিকানা সিঙ্ক।"),
-                    Triple(AwardIcon, Color(0xFFD97706), "এডমিন কন্ট্রোল প্যানেল" to "নতুন এডমিন রিকোয়েস্ট অনুমোদন (Approve/Decline) এবং রোল-ভিত্তিক সাইন-ইন নিয়ন্ত্রণ ব্যবস্থা।"),
-                    Triple(PaletteIcon, Color(0xFF0EA5E9), "স্মার্ট থিম সুবিধা" to "লাইট, ডার্ক ও সিস্টেম ডিফল্ট থিম ব্যবহারের সুবিধা।"),
+                    Triple(CrownIcon, supportAccent, "রোল-ভিত্তিক নিরাপদ সাইন-ইন" to "শিক্ষার্থী, শিক্ষক ও এডমিনদের জন্য Google Sign-In এবং অতিথিদের জন্য সহজ গেস্ট মোড সুবিধা।"),
+                    Triple(BookIcon, supportAccent, "স্মার্ট ক্লাস রুটিন" to "সেমিস্টার, শিফট, ডিপার্টমেন্ট ও সেকশন অনুযায়ী সম্পূর্ণ ক্লাস রুটিন টেবিল এক নজরে দেখার সুবিধা।"),
+                    Triple(SparkleIcon, supportAccent, "এআই স্টাডি অ্যাসিস্ট্যান্ট" to "পড়াশোনা, কোডিং, অ্যাসাইনমেন্ট ও যেকোনো একাডেমিক প্রশ্নোত্তরের জন্য তাৎক্ষণিক স্মার্ট এআই সহায়তা।"),
+                    Triple(NotificationIcon, supportAccent, "নোটিশ বোর্ড ও নোটিফিকেশন" to "ইনস্টিটিউট ও ডিপার্টমেন্টের জরুরি নোটিশ, পরীক্ষার সময়সূচি ও আপডেট রিয়েল-টাইমে জানা।"),
+                    Triple(GraduationCapIcon, supportAccent, "বুকস লাইব্রেরি ও ক্লাসরুম" to "সেমিস্টার ভিত্তিক পাঠ্যবই, লেকচার নোট ও অনলাইন ক্লাসরুম সংক্রান্ত প্রয়োজনীয় তথ্য।"),
+                    Triple(PersonIcon, supportAccent, "শিক্ষকবৃন্দের ডিরেক্টরি" to "ডিপার্টমেন্টের সম্মানিত শিক্ষকগণের তালিকা এবং প্রয়োজনীয় যোগাযোগের তথ্য।"),
+                    Triple(ShieldIcon, supportAccent, "ক্লাউড প্রোফাইল ও অটো জিপিএস সিঙ্ক" to "গ্যালারি থেকে প্রোফাইল ছবি আপলোড, নাম ও রোল সংরক্ষণ, ব্লাড গ্রুপ (ডোনার তথ্য) এবং অবস্থান পরিবর্তন বা অনলাইনে আসলে অটো জিপিএস ঠিকানা সিঙ্ক।"),
+                    Triple(AwardIcon, supportAccent, "এডমিন কন্ট্রোল প্যানেল" to "নতুন এডমিন রিকোয়েস্ট অনুমোদন (Approve/Decline) এবং রোল-ভিত্তিক সাইন-ইন নিয়ন্ত্রণ ব্যবস্থা।"),
+                    Triple(PaletteIcon, supportAccent, "স্মার্ট থিম সুবিধা" to "লাইট, ডার্ক ও সিস্টেম ডিফল্ট থিম ব্যবহারের সুবিধা।"),
                 )
             }
 
@@ -961,7 +961,7 @@ fun WelcomeScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .zIndex(100f)
-                    .rainbowScreenBackground(isDark, supportAccent),
+                    .flatScreenBackground(),
             ) {
                 Column(
                     modifier = Modifier
@@ -1053,9 +1053,9 @@ fun WelcomeScreen(
                     ) {
                         // Hero Institute Summary Card
                         Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.45f else 0.7f),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Column(
@@ -1104,7 +1104,7 @@ fun WelcomeScreen(
                                     }
                                 },
                                 enabled = isPortal,
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(12.dp),
                                 color = cardSurface,
                                 border = BorderStroke(1.dp, borderSubtle),
                                 shadowElevation = 0.dp,
@@ -1170,7 +1170,7 @@ fun WelcomeScreen(
                             val localizedTitle = featureTitle.localized()
                             val localizedDesc = featureDesc.localized()
                             Surface(
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(12.dp),
                                 color = cardSurface,
                                 border = BorderStroke(1.dp, borderSubtle),
                                 shadowElevation = 0.dp,
@@ -1243,8 +1243,8 @@ fun WelcomeScreen(
         // Terms & Conditions Full-Screen Sub-Screen (No Popup)
         if (showTermsDialog) {
             val termsAccent = MaterialTheme.colorScheme.primary
-            val cardSurface = if (isDark) Color(0xFF1E293B).copy(alpha = 0.86f) else Color.White.copy(alpha = 0.90f)
-            val borderSubtle = if (isDark) Color(0xFF334155).copy(alpha = 0.7f) else Color(0xFFE2E8F0)
+            val cardSurface = MaterialTheme.colorScheme.surfaceContainerLow
+            val borderSubtle = MaterialTheme.colorScheme.outlineVariant
             val points = remember {
                 listOf(
                     "গোপনীয়তা ও সুরক্ষা" to "শিক্ষার্থী ও শিক্ষকগণের অ্যাকাউন্টের গোপনীয়তা এবং ব্যক্তিগত তথ্য সম্পূর্ণ সুরক্ষিত রাখা হয়।",
@@ -1286,7 +1286,7 @@ fun WelcomeScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Surface(
-                            shape = RoundedCornerShape(18.dp),
+                            shape = RoundedCornerShape(12.dp),
                             color = cardSurface,
                             border = BorderStroke(1.dp, termsAccent.copy(alpha = 0.28f)),
                             shadowElevation = 0.dp,
@@ -1306,7 +1306,7 @@ fun WelcomeScreen(
 
                         points.forEachIndexed { index, (title, desc) ->
                             Surface(
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(12.dp),
                                 color = cardSurface,
                                 border = BorderStroke(1.dp, borderSubtle),
                                 shadowElevation = 0.dp,
@@ -1377,8 +1377,8 @@ internal fun RoleButton(
 ) {
     val resolvedAccent = accentColor ?: MaterialTheme.colorScheme.primary
     val borderColor = if (isDark) resolvedAccent.copy(alpha = 0.42f) else resolvedAccent.copy(alpha = 0.34f)
-    val bgColor = if (isDark) Color(0xFF151F32).copy(alpha = 0.90f) else Color.White.copy(alpha = 0.92f)
-    val textColor = if (isDark) Color(0xFFF8FAFC) else Color(0xFF0F172A)
+    val bgColor = MaterialTheme.colorScheme.surfaceContainerLow
+    val textColor = MaterialTheme.colorScheme.onSurface
     val interactionSource = remember { MutableInteractionSource() }
 
     Surface(
@@ -1388,10 +1388,10 @@ internal fun RoleButton(
             .fillMaxWidth()
             .height(50.dp)
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         border = BorderStroke(1.dp, borderColor),
         color = bgColor,
-        shadowElevation = 2.dp,
+        shadowElevation = 0.dp,
     ) {
         Row(
             modifier = Modifier
@@ -1452,11 +1452,11 @@ private fun EmailLoginPanel(
     onLoginSubmit: () -> Unit,
 ) {
     val emailAccent = KlassFeaturePalette.routine(isDark).primary
-    val passwordAccent = KlassFeaturePalette.teaching(isDark).primary
-    val loginAccent = KlassFeaturePalette.admin(isDark).primary
+    val passwordAccent = KlassFeaturePalette.routine(isDark).primary
+    val loginAccent = KlassFeaturePalette.routine(isDark).primary
 
-    val bgColor = if (isDark) Color(0xFF151F32).copy(alpha = 0.90f) else Color.White.copy(alpha = 0.92f)
-    val textColor = if (isDark) Color(0xFFF8FAFC) else Color(0xFF0F172A)
+    val bgColor = MaterialTheme.colorScheme.surfaceContainerLow
+    val textColor = MaterialTheme.colorScheme.onSurface
     val placeholderColor = if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B)
 
     var passwordVisible by remember { mutableStateOf(false) }
@@ -1504,7 +1504,7 @@ private fun EmailLoginPanel(
                 .fillMaxWidth()
                 .height(50.dp)
                 .testTag("login_email_input"),
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(12.dp),
             border = BorderStroke(emailBorderWidth, emailBorder),
             color = bgColor,
             shadowElevation = if (emailFocused) 4.dp else 2.dp,
@@ -1589,7 +1589,7 @@ private fun EmailLoginPanel(
                 .fillMaxWidth()
                 .height(50.dp)
                 .testTag("login_password_input"),
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(12.dp),
             border = BorderStroke(passwordBorderWidth, passwordBorder),
             color = bgColor,
             shadowElevation = if (passwordFocused) 4.dp else 2.dp,
@@ -1687,10 +1687,10 @@ private fun EmailLoginPanel(
                 .fillMaxWidth()
                 .height(50.dp)
                 .testTag("login_submit_button"),
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(12.dp),
             border = BorderStroke(1.dp, loginBorder),
             color = bgColor,
-            shadowElevation = 2.dp,
+            shadowElevation = 0.dp,
         ) {
             Row(
                 modifier = Modifier
