@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -71,6 +72,7 @@ import com.mpi.klass.theme.CloseIcon
 import com.mpi.klass.theme.DoorOpenIcon
 import com.mpi.klass.theme.EditIcon
 import com.mpi.klass.theme.FilterIcon
+import com.mpi.klass.theme.GraduationCapIcon
 import com.mpi.klass.theme.InfoCircleIcon
 import com.mpi.klass.theme.KlassFeaturePalette
 import com.mpi.klass.theme.LayerGroupIcon
@@ -79,6 +81,8 @@ import com.mpi.klass.theme.PlusIcon
 import com.mpi.klass.theme.RefreshIcon
 import com.mpi.klass.theme.SparkleIcon
 import com.mpi.klass.theme.SwapIcon
+import com.mpi.klass.theme.VisualFieldTile
+import com.mpi.klass.theme.VisualIconChip
 import com.mpi.klass.theme.WarningIcon
 import kotlinx.coroutines.launch
 
@@ -582,30 +586,71 @@ fun RoutineGeneratorScreen(
                 } else {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(vertical = 10.dp),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        item {
-                            SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
-                                editRequests.forEachIndexed { idx, req ->
-                                    val reqAccent = when (req.status) {
-                                        EditRequestStatus.PENDING -> bookAccent
-                                        EditRequestStatus.APPROVED -> publishAccent
-                                        EditRequestStatus.DECLINED -> conflictAccent
+                        itemsIndexed(editRequests, key = { _, req -> req.id }) { _, req ->
+                            val reqAccent = when (req.status) {
+                                EditRequestStatus.PENDING -> bookAccent
+                                EditRequestStatus.APPROVED -> publishAccent
+                                EditRequestStatus.DECLINED -> conflictAccent
+                            }
+                            Surface(
+                                onClick = { reviewingRequest = req },
+                                shape = RoundedCornerShape(20.dp),
+                                color = reqAccent.softTint,
+                                border = BorderStroke(1.dp, reqAccent.borderTint),
+                                shadowElevation = 0.dp,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.65f),
+                                        border = BorderStroke(0.75.dp, reqAccent.borderTint),
+                                        modifier = Modifier.size(52.dp),
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                            Icon(
+                                                imageVector = SwapIcon,
+                                                contentDescription = null,
+                                                tint = reqAccent.primary,
+                                                modifier = Modifier.size(24.dp),
+                                            )
+                                        }
                                     }
-                                    KlassNavigationRow(
-                                        title = "${req.requestedByName.ifBlank { req.requestedByEmail }} • ${req.subjectTitle}",
-                                        subtitle = "${req.originalDay} P${req.originalPeriod + 1} → ${req.requestedDay} P${req.requestedPeriod + 1} • ${req.department}",
-                                        icon = SwapIcon,
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "${req.requestedByName.ifBlank { req.requestedByEmail }} • ${req.subjectTitle}",
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontFamily = hindSiliguri,
+                                            color = cs.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = "${req.originalDay} P${req.originalPeriod + 1} → ${req.requestedDay} P${req.requestedPeriod + 1} • ${req.department}",
+                                            fontSize = 12.5.sp,
+                                            fontFamily = hindSiliguri,
+                                            color = cs.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    VisualIconChip(
+                                        icon = if (req.status == EditRequestStatus.PENDING) ClockIcon else CheckIcon,
+                                        label = req.status.label,
                                         accent = reqAccent.primary,
                                         isDark = isDark,
                                         hindSiliguri = hindSiliguri,
-                                        badgeText = req.status.label,
-                                        badgeColor = reqAccent.primary,
-                                        onClick = { reviewingRequest = req },
                                     )
-                                    if (idx < editRequests.lastIndex) {
-                                        SocialInsetDivider(startIndent = 72.dp)
-                                    }
                                 }
                             }
                         }
@@ -885,6 +930,7 @@ private fun ExplorerFilterSubScreen(
     onRoomChange: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val cs = MaterialTheme.colorScheme
     val teacherAccent = KlassFeaturePalette.routine(isDark)
     val roomAccent = KlassFeaturePalette.routine(isDark)
     val deptAccent = KlassFeaturePalette.routine(isDark)
@@ -1045,32 +1091,130 @@ private fun ExplorerFilterSubScreen(
                     }
                     1 -> {
                         val currentTeacher = teachers.firstOrNull { it.email.equals(filterTeacherEmail, true) }
-                        SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
-                            KlassNavigationRow(
-                                title = "Select Teacher".localized(),
-                                subtitle = currentTeacher?.name?.ifBlank { currentTeacher.email } ?: "Tap to choose faculty",
-                                icon = PersonIcon,
-                                accent = teacherAccent.primary,
-                                isDark = isDark,
-                                hindSiliguri = hindSiliguri,
-                                badgeText = currentTeacher?.department?.ifBlank { null },
-                                onClick = { showTeacherPicker = true },
-                            )
+                        Surface(
+                            onClick = { showTeacherPicker = true },
+                            shape = RoundedCornerShape(20.dp),
+                            color = teacherAccent.softTint,
+                            border = BorderStroke(1.dp, teacherAccent.borderTint),
+                            shadowElevation = 0.dp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.65f),
+                                    border = BorderStroke(0.75.dp, teacherAccent.borderTint),
+                                    modifier = Modifier.size(52.dp),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                        Icon(
+                                            imageVector = PersonIcon,
+                                            contentDescription = null,
+                                            tint = teacherAccent.primary,
+                                            modifier = Modifier.size(24.dp),
+                                        )
+                                    }
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Select Teacher".localized(),
+                                        fontSize = 15.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontFamily = hindSiliguri,
+                                        color = cs.onSurface,
+                                    )
+                                    Text(
+                                        text = currentTeacher?.name?.ifBlank { currentTeacher.email } ?: "Tap to choose faculty",
+                                        fontSize = 12.5.sp,
+                                        fontFamily = hindSiliguri,
+                                        color = cs.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                val deptBadge = currentTeacher?.department?.ifBlank { null }
+                                if (deptBadge != null) {
+                                    VisualIconChip(
+                                        icon = GraduationCapIcon,
+                                        label = deptBadge,
+                                        accent = teacherAccent.primary,
+                                        isDark = isDark,
+                                        hindSiliguri = hindSiliguri,
+                                    )
+                                }
+                            }
                         }
                     }
                     else -> {
                         val currentRoom = classrooms.firstOrNull { it.roomNumber.equals(filterRoomNumber, true) }
-                        SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
-                            KlassNavigationRow(
-                                title = "Select Classroom / Lab".localized(),
-                                subtitle = if (filterRoomNumber.isBlank()) "Tap to pick room" else "Room $filterRoomNumber",
-                                icon = DoorOpenIcon,
-                                accent = roomAccent.primary,
-                                isDark = isDark,
-                                hindSiliguri = hindSiliguri,
-                                badgeText = currentRoom?.roomType?.label,
-                                onClick = { showRoomPicker = true },
-                            )
+                        Surface(
+                            onClick = { showRoomPicker = true },
+                            shape = RoundedCornerShape(20.dp),
+                            color = roomAccent.softTint,
+                            border = BorderStroke(1.dp, roomAccent.borderTint),
+                            shadowElevation = 0.dp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.65f),
+                                    border = BorderStroke(0.75.dp, roomAccent.borderTint),
+                                    modifier = Modifier.size(52.dp),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                        Icon(
+                                            imageVector = DoorOpenIcon,
+                                            contentDescription = null,
+                                            tint = roomAccent.primary,
+                                            modifier = Modifier.size(24.dp),
+                                        )
+                                    }
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Select Classroom / Lab".localized(),
+                                        fontSize = 15.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontFamily = hindSiliguri,
+                                        color = cs.onSurface,
+                                    )
+                                    Text(
+                                        text = if (filterRoomNumber.isBlank()) "Tap to pick room" else "Room $filterRoomNumber",
+                                        fontSize = 12.5.sp,
+                                        fontFamily = hindSiliguri,
+                                        color = cs.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                val typeBadge = currentRoom?.roomType?.label
+                                if (typeBadge != null) {
+                                    VisualIconChip(
+                                        icon = DoorOpenIcon,
+                                        label = typeBadge,
+                                        accent = roomAccent.primary,
+                                        isDark = isDark,
+                                        hindSiliguri = hindSiliguri,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -1131,7 +1275,6 @@ private fun RequestReviewSubScreen(
     val approveAccent = KlassFeaturePalette.success(isDark)
     val declineAccent = KlassFeaturePalette.error(isDark)
     val adminAccent = KlassFeaturePalette.routine(isDark)
-    val deptAccent = KlassFeaturePalette.routine(isDark)
     val cs = MaterialTheme.colorScheme
 
     MinimalFullScreenSheet(
@@ -1180,34 +1323,54 @@ private fun RequestReviewSubScreen(
                 hindSiliguri = hindSiliguri,
             )
 
-            SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
-                KlassDetailFieldRow(
-                    label = "Current Slot".localized(),
-                    value = "${req.originalDay} • Period ${req.originalPeriod + 1} • Room ${req.originalRoomNumber}",
-                    icon = ClockIcon,
-                    accent = KlassFeaturePalette.routine(isDark).primary,
-                    isDark = isDark,
-                    hindSiliguri = hindSiliguri,
-                )
-                SocialInsetDivider(startIndent = 68.dp)
-                KlassDetailFieldRow(
-                    label = "Requested New Slot".localized(),
-                    value = "${req.requestedDay} • Period ${req.requestedPeriod + 1} • Room ${req.requestedRoomNumber}",
-                    icon = CalendarDaysIcon,
-                    accent = deptAccent.primary,
-                    isDark = isDark,
-                    hindSiliguri = hindSiliguri,
-                )
-                if (req.reason.isNotBlank()) {
-                    SocialInsetDivider(startIndent = 68.dp)
-                    KlassDetailFieldRow(
-                        label = "Teacher's Reason".localized(),
-                        value = req.reason,
-                        icon = InfoCircleIcon,
-                        accent = adminAccent.primary,
-                        isDark = isDark,
-                        hindSiliguri = hindSiliguri,
-                    )
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val tileCols = if (maxWidth >= 560.dp) 2 else 1
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    val reviewFields = buildList {
+                        add(
+                            Triple(
+                                "Current Slot".localized(),
+                                "${req.originalDay} • Period ${req.originalPeriod + 1} • Room ${req.originalRoomNumber}",
+                                ClockIcon,
+                            )
+                        )
+                        add(
+                            Triple(
+                                "Requested New Slot".localized(),
+                                "${req.requestedDay} • Period ${req.requestedPeriod + 1} • Room ${req.requestedRoomNumber}",
+                                CalendarDaysIcon,
+                            )
+                        )
+                        if (req.reason.isNotBlank()) {
+                            add(Triple("Teacher's Reason".localized(), req.reason, InfoCircleIcon))
+                        }
+                    }
+                    reviewFields.chunked(tileCols).forEach { pair ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            pair.forEach { (label, value, icon) ->
+                                VisualFieldTile(
+                                    icon = icon,
+                                    label = label,
+                                    value = value,
+                                    accent = adminAccent.primary,
+                                    isDark = isDark,
+                                    hindSiliguri = hindSiliguri,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            if (pair.size == 1) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
                 }
             }
 
@@ -1466,33 +1629,135 @@ private fun ManualSlotEditorOverlay(
                 val currentRoom = classrooms.firstOrNull { it.roomNumber.equals(selectedRoomNumber, true) }
                 val currentTeacher = teachers.firstOrNull { it.email.equals(selectedTeacherEmail, true) }
 
-                SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
-                    ProSectionLabel(
-                        title = "Room & Instructor Assignment".localized(),
-                        hindSiliguri = hindSiliguri,
-                        accent = teacherAccent.primary,
-                    )
-                    KlassNavigationRow(
-                        title = "Classroom / Lab".localized(),
-                        subtitle = if (selectedRoomNumber.isBlank()) "Tap to pick a room" else "Room $selectedRoomNumber",
-                        icon = DoorOpenIcon,
-                        accent = roomAccent.primary,
-                        isDark = isDark,
-                        hindSiliguri = hindSiliguri,
-                        badgeText = currentRoom?.roomType?.label,
+                ProSectionLabel(
+                    title = "Room & Instructor Assignment".localized(),
+                    hindSiliguri = hindSiliguri,
+                    accent = teacherAccent.primary,
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Surface(
                         onClick = { showRoomPicker = true },
-                    )
-                    SocialInsetDivider(startIndent = 72.dp)
-                    KlassNavigationRow(
-                        title = "Assigned Teacher".localized(),
-                        subtitle = currentTeacher?.name?.ifBlank { currentTeacher.email } ?: selectedTeacherEmail.ifBlank { "Tap to pick faculty" },
-                        icon = PersonIcon,
-                        accent = teacherAccent.primary,
-                        isDark = isDark,
-                        hindSiliguri = hindSiliguri,
-                        badgeText = currentTeacher?.department?.ifBlank { null },
+                        shape = RoundedCornerShape(20.dp),
+                        color = roomAccent.softTint,
+                        border = BorderStroke(1.dp, roomAccent.borderTint),
+                        shadowElevation = 0.dp,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.65f),
+                                border = BorderStroke(0.75.dp, roomAccent.borderTint),
+                                modifier = Modifier.size(52.dp),
+                            ) {
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                    Icon(
+                                        imageVector = DoorOpenIcon,
+                                        contentDescription = null,
+                                        tint = roomAccent.primary,
+                                        modifier = Modifier.size(24.dp),
+                                    )
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Classroom / Lab".localized(),
+                                    fontSize = 15.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFamily = hindSiliguri,
+                                    color = cs.onSurface,
+                                )
+                                Text(
+                                    text = if (selectedRoomNumber.isBlank()) "Tap to pick a room" else "Room $selectedRoomNumber",
+                                    fontSize = 12.5.sp,
+                                    fontFamily = hindSiliguri,
+                                    color = cs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            val roomTypeBadge = currentRoom?.roomType?.label
+                            if (roomTypeBadge != null) {
+                                VisualIconChip(
+                                    icon = DoorOpenIcon,
+                                    label = roomTypeBadge,
+                                    accent = roomAccent.primary,
+                                    isDark = isDark,
+                                    hindSiliguri = hindSiliguri,
+                                )
+                            }
+                        }
+                    }
+                    Surface(
                         onClick = { showTeacherPicker = true },
-                    )
+                        shape = RoundedCornerShape(20.dp),
+                        color = teacherAccent.softTint,
+                        border = BorderStroke(1.dp, teacherAccent.borderTint),
+                        shadowElevation = 0.dp,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.65f),
+                                border = BorderStroke(0.75.dp, teacherAccent.borderTint),
+                                modifier = Modifier.size(52.dp),
+                            ) {
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                    Icon(
+                                        imageVector = PersonIcon,
+                                        contentDescription = null,
+                                        tint = teacherAccent.primary,
+                                        modifier = Modifier.size(24.dp),
+                                    )
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Assigned Teacher".localized(),
+                                    fontSize = 15.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFamily = hindSiliguri,
+                                    color = cs.onSurface,
+                                )
+                                Text(
+                                    text = currentTeacher?.name?.ifBlank { currentTeacher.email } ?: selectedTeacherEmail.ifBlank { "Tap to pick faculty" },
+                                    fontSize = 12.5.sp,
+                                    fontFamily = hindSiliguri,
+                                    color = cs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            val teacherDeptBadge = currentTeacher?.department?.ifBlank { null }
+                            if (teacherDeptBadge != null) {
+                                VisualIconChip(
+                                    icon = GraduationCapIcon,
+                                    label = teacherDeptBadge,
+                                    accent = teacherAccent.primary,
+                                    isDark = isDark,
+                                    hindSiliguri = hindSiliguri,
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1697,6 +1962,7 @@ private fun ScheduleSettingsSubScreen(
     onToggleSemester: (String) -> Unit,
     onBack: () -> Unit,
 ) {
+    val cs = MaterialTheme.colorScheme
     val genAccent = KlassFeaturePalette.routine(isDark)
     val bookAccent = KlassFeaturePalette.routine(isDark)
     var showTimingPreview by remember { mutableStateOf(false) }
@@ -1787,17 +2053,64 @@ private fun ScheduleSettingsSubScreen(
                         }
                     }
 
-                    SocialInsetDivider(startIndent = 16.dp)
-                    KlassNavigationRow(
-                        title = "Preview Period Timings".localized(),
-                        subtitle = "View calculated start and end times for all $periodsPerDay periods",
-                        icon = LayerGroupIcon,
-                        accent = genAccent.primary,
-                        isDark = isDark,
-                        hindSiliguri = hindSiliguri,
-                        badgeText = "P1–P$periodsPerDay",
+                    Surface(
                         onClick = { showTimingPreview = true },
-                    )
+                        shape = RoundedCornerShape(20.dp),
+                        color = genAccent.softTint,
+                        border = BorderStroke(1.dp, genAccent.borderTint),
+                        shadowElevation = 0.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.65f),
+                                border = BorderStroke(0.75.dp, genAccent.borderTint),
+                                modifier = Modifier.size(52.dp),
+                            ) {
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                    Icon(
+                                        imageVector = LayerGroupIcon,
+                                        contentDescription = null,
+                                        tint = genAccent.primary,
+                                        modifier = Modifier.size(24.dp),
+                                    )
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Preview Period Timings".localized(),
+                                    fontSize = 15.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFamily = hindSiliguri,
+                                    color = cs.onSurface,
+                                )
+                                Text(
+                                    text = "View calculated start and end times for all $periodsPerDay periods",
+                                    fontSize = 12.5.sp,
+                                    fontFamily = hindSiliguri,
+                                    color = cs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            VisualIconChip(
+                                icon = ClockIcon,
+                                label = "P1–P$periodsPerDay",
+                                accent = genAccent.primary,
+                                isDark = isDark,
+                                hindSiliguri = hindSiliguri,
+                            )
+                        }
+                    }
                 }
 
                 SocialSectionDividerBand(isDark = isDark)
@@ -1862,18 +2175,36 @@ private fun ScheduleSettingsSubScreen(
                     ).forEach { (sh, accent) ->
                         SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
                             ProSectionLabel(title = sh, hindSiliguri = hindSiliguri, accent = accent)
-                            for (p in 0 until periodsPerDay.coerceIn(4, 10)) {
-                                val (st, et) = RoutineRules.periodTimeRange(sh, p, previewConfig)
-                                KlassDetailFieldRow(
-                                    label = "Period ${p + 1}",
-                                    value = "$st – $et",
-                                    icon = ClockIcon,
-                                    accent = accent,
-                                    isDark = isDark,
-                                    hindSiliguri = hindSiliguri,
-                                )
-                                if (p < periodsPerDay - 1) {
-                                    SocialInsetDivider(startIndent = 68.dp)
+                            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                                val tileCols = if (maxWidth >= 560.dp) 2 else 1
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    (0 until periodsPerDay.coerceIn(4, 10)).toList().chunked(tileCols).forEach { pair ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        ) {
+                                            pair.forEach { p ->
+                                                val (st, et) = RoutineRules.periodTimeRange(sh, p, previewConfig)
+                                                VisualFieldTile(
+                                                    icon = ClockIcon,
+                                                    label = "Period ${p + 1}",
+                                                    value = "$st – $et",
+                                                    accent = accent,
+                                                    isDark = isDark,
+                                                    hindSiliguri = hindSiliguri,
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                            }
+                                            if (pair.size == 1) {
+                                                Spacer(modifier = Modifier.weight(1f))
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1926,72 +2257,74 @@ private fun ConflictsSubScreen(
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(vertical = 12.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                item {
-                    SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
-                        conflicts.forEachIndexed { idx, conf ->
-                            val deptAccent = KlassFeaturePalette.routine(isDark)
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onResolveClick(conf) }
-                                    .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                items(conflicts, key = { it.id }) { conf ->
+                    val deptAccent = KlassFeaturePalette.routine(isDark)
+                    Surface(
+                        onClick = { onResolveClick(conf) },
+                        shape = RoundedCornerShape(20.dp),
+                        color = conflictAccent.softTint,
+                        border = BorderStroke(1.dp, conflictAccent.borderTint),
+                        shadowElevation = 0.dp,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.65f),
+                                border = BorderStroke(0.75.dp, conflictAccent.borderTint),
+                                modifier = Modifier.size(52.dp),
                             ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = conflictAccent.softTint,
-                                    border = BorderStroke(0.75.dp, conflictAccent.borderTint),
-                                    modifier = Modifier.size(42.dp),
-                                ) {
-                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                        Icon(
-                                            imageVector = WarningIcon,
-                                            contentDescription = null,
-                                            tint = conflictAccent.primary,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    }
-                                }
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "${conf.department} • ${RoutineRules.semesterShortLabel(conf.semester)} • ${conf.group}",
-                                        fontSize = 13.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        fontFamily = hindSiliguri,
-                                        color = deptAccent.primary,
-                                    )
-                                    Text(
-                                        text = "${conf.subjectTitle} (${conf.subjectCode})",
-                                        fontSize = 16.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        fontFamily = hindSiliguri,
-                                        color = cs.onSurface,
-                                    )
-                                    Text(
-                                        text = conf.reason,
-                                        fontSize = 13.5.sp,
-                                        fontFamily = hindSiliguri,
-                                        color = cs.onSurfaceVariant,
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                    Icon(
+                                        imageVector = WarningIcon,
+                                        contentDescription = null,
+                                        tint = conflictAccent.primary,
+                                        modifier = Modifier.size(24.dp),
                                     )
                                 }
-                                KlassHeaderIconButton(
-                                    icon = PlusIcon,
-                                    contentDescription = "Assign slot manually".localized(),
-                                    isDark = isDark,
-                                    containerColor = conflictAccent.softTint,
-                                    iconTint = conflictAccent.primary,
-                                    borderColor = conflictAccent.borderTint,
-                                    visualSize = 38.dp,
-                                    iconSize = 17.dp,
-                                    onClick = { onResolveClick(conf) },
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "${conf.department} • ${RoutineRules.semesterShortLabel(conf.semester)} • ${conf.group}",
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = hindSiliguri,
+                                    color = deptAccent.primary,
+                                )
+                                Text(
+                                    text = "${conf.subjectTitle} (${conf.subjectCode})",
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = hindSiliguri,
+                                    color = cs.onSurface,
+                                )
+                                Text(
+                                    text = conf.reason,
+                                    fontSize = 13.5.sp,
+                                    fontFamily = hindSiliguri,
+                                    color = cs.onSurfaceVariant,
                                 )
                             }
-                            if (idx < conflicts.lastIndex) {
-                                SocialInsetDivider(startIndent = 68.dp)
-                            }
+                            KlassHeaderIconButton(
+                                icon = PlusIcon,
+                                contentDescription = "Assign slot manually".localized(),
+                                isDark = isDark,
+                                containerColor = conflictAccent.softTint,
+                                iconTint = conflictAccent.primary,
+                                borderColor = conflictAccent.borderTint,
+                                visualSize = 38.dp,
+                                iconSize = 17.dp,
+                                onClick = { onResolveClick(conf) },
+                            )
                         }
                     }
                 }

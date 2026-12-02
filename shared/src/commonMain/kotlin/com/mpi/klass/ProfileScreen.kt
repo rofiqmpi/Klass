@@ -14,6 +14,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -108,6 +109,7 @@ import com.mpi.klass.theme.ThemeMode
 import com.mpi.klass.theme.UsersGroupIcon
 import com.mpi.klass.theme.UsersRectangleIcon
 import com.mpi.klass.theme.VenusMarsIcon
+import com.mpi.klass.theme.VisualFieldTile
 import com.mpi.klass.theme.WarningIcon
 import kotlinx.coroutines.launch
 
@@ -876,6 +878,48 @@ private fun ProfileAllDetailsSections(
         }
     }
 
+    @Composable
+    fun visualFieldGrid(
+        fields: List<GoogleContactField>,
+        accentFor: (GoogleContactField) -> Color,
+    ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val cols = if (maxWidth >= 560.dp) 2 else 1
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                fields.chunked(cols).forEach { pair ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        pair.forEach { field ->
+                            VisualFieldTile(
+                                icon = field.icon,
+                                label = field.label,
+                                value = field.value,
+                                accent = accentFor(field),
+                                isDark = isDark,
+                                hindSiliguri = hindSiliguri,
+                                trailingContent = if (isOwnProfile) {
+                                    { ProfileFieldPrivacyTinyIcon(field.privacy, cs.onSurfaceVariant) }
+                                } else null,
+                                modifier = Modifier.weight(1f),
+                                onClick = { handleFieldTap(field) },
+                            )
+                        }
+                        if (pair.size == 1) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     if (academicFields.isNotEmpty()) {
         SocialSectionDividerBand(isDark = isDark, height = 8.dp)
         ProSectionLabel(
@@ -883,30 +927,7 @@ private fun ProfileAllDetailsSections(
             accent = KlassFeaturePalette.routine(isDark).primary,
             hindSiliguri = hindSiliguri,
         )
-        SocialSurfaceBlock(
-            isDark = isDark,
-            showTopHairline = true,
-            showBottomHairline = true,
-            accentTint = KlassFeaturePalette.routine(isDark).primary,
-        ) {
-            academicFields.forEachIndexed { idx, field ->
-                KlassDetailFieldRow(
-                    label = field.label,
-                    value = field.value,
-                    icon = field.icon,
-                    accent = KlassFeaturePalette.routine(isDark).primary,
-                    isDark = isDark,
-                    hindSiliguri = hindSiliguri,
-                    trailingContent = if (isOwnProfile) {
-                        { ProfileFieldPrivacyTinyIcon(field.privacy, cs.onSurfaceVariant) }
-                    } else null,
-                    onClick = { handleFieldTap(field) },
-                )
-                if (idx < academicFields.lastIndex) {
-                    SocialInsetDivider(startIndent = 72.dp)
-                }
-            }
-        }
+        visualFieldGrid(academicFields) { KlassFeaturePalette.routine(isDark).primary }
     }
 
     if (contactFields.isNotEmpty()) {
@@ -916,30 +937,7 @@ private fun ProfileAllDetailsSections(
             accent = KlassFeaturePalette.routine(isDark).primary,
             hindSiliguri = hindSiliguri,
         )
-        SocialSurfaceBlock(
-            isDark = isDark,
-            showTopHairline = true,
-            showBottomHairline = true,
-            accentTint = KlassFeaturePalette.routine(isDark).primary,
-        ) {
-            contactFields.forEachIndexed { idx, field ->
-                KlassDetailFieldRow(
-                    label = field.label,
-                    value = field.value,
-                    icon = field.icon,
-                    accent = KlassFeaturePalette.routine(isDark).primary,
-                    isDark = isDark,
-                    hindSiliguri = hindSiliguri,
-                    trailingContent = if (isOwnProfile) {
-                        { ProfileFieldPrivacyTinyIcon(field.privacy, cs.onSurfaceVariant) }
-                    } else null,
-                    onClick = { handleFieldTap(field) },
-                )
-                if (idx < contactFields.lastIndex) {
-                    SocialInsetDivider(startIndent = 72.dp)
-                }
-            }
-        }
+        visualFieldGrid(contactFields) { KlassFeaturePalette.routine(isDark).primary }
     }
 
     if (personalFields.isNotEmpty()) {
@@ -949,30 +947,8 @@ private fun ProfileAllDetailsSections(
             accent = KlassFeaturePalette.routine(isDark).primary,
             hindSiliguri = hindSiliguri,
         )
-        SocialSurfaceBlock(
-            isDark = isDark,
-            showTopHairline = true,
-            showBottomHairline = true,
-            accentTint = KlassFeaturePalette.routine(isDark).primary,
-        ) {
-            personalFields.forEachIndexed { idx, field ->
-                val rowAccent = if (field.isHighlight) bloodAccent.primary else KlassFeaturePalette.routine(isDark).primary
-                KlassDetailFieldRow(
-                    label = field.label,
-                    value = field.value,
-                    icon = field.icon,
-                    accent = rowAccent,
-                    isDark = isDark,
-                    hindSiliguri = hindSiliguri,
-                    trailingContent = if (isOwnProfile) {
-                        { ProfileFieldPrivacyTinyIcon(field.privacy, cs.onSurfaceVariant) }
-                    } else null,
-                    onClick = { handleFieldTap(field) },
-                )
-                if (idx < personalFields.lastIndex) {
-                    SocialInsetDivider(startIndent = 72.dp)
-                }
-            }
+        visualFieldGrid(personalFields) { field ->
+            if (field.isHighlight) bloodAccent.primary else KlassFeaturePalette.routine(isDark).primary
         }
     }
 }
@@ -1024,33 +1000,49 @@ private fun ProfileDetailsSubScreen(
                 .padding(bottom = 28.dp),
         ) {
             Spacer(modifier = Modifier.height(10.dp))
-            SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
-                fields.forEachIndexed { idx, field ->
-                    val rowAccent = if (field.isHighlight) KlassFeaturePalette.blood(isDark).primary else accent
-                    KlassDetailFieldRow(
-                        label = field.label,
-                        value = field.value,
-                        icon = field.icon,
-                        accent = rowAccent,
-                        isDark = isDark,
-                        hindSiliguri = hindSiliguri,
-                        onClick = {
-                            when (field.actionType) {
-                                ProfileFieldActionType.PHONE -> openPhoneDialer(field.value)
-                                ProfileFieldActionType.EMAIL -> runCatching { uriHandler.openUri("mailto:${field.value}") }
-                                    .onFailure {
-                                        clipboard.setText(AnnotatedString(field.value))
-                                        showToast("কপি করা হয়েছে!".localized())
-                                    }
-                                ProfileFieldActionType.NONE -> {
-                                    clipboard.setText(AnnotatedString(field.value))
-                                    showToast("কপি করা হয়েছে!".localized())
-                                }
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val cols = if (maxWidth >= 560.dp) 2 else 1
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    fields.chunked(cols).forEach { pair ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            pair.forEach { field ->
+                                val rowAccent = if (field.isHighlight) KlassFeaturePalette.blood(isDark).primary else accent
+                                VisualFieldTile(
+                                    icon = field.icon,
+                                    label = field.label,
+                                    value = field.value,
+                                    accent = rowAccent,
+                                    isDark = isDark,
+                                    hindSiliguri = hindSiliguri,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        when (field.actionType) {
+                                            ProfileFieldActionType.PHONE -> openPhoneDialer(field.value)
+                                            ProfileFieldActionType.EMAIL -> runCatching { uriHandler.openUri("mailto:${field.value}") }
+                                                .onFailure {
+                                                    clipboard.setText(AnnotatedString(field.value))
+                                                    showToast("কপি করা হয়েছে!".localized())
+                                                }
+                                            ProfileFieldActionType.NONE -> {
+                                                clipboard.setText(AnnotatedString(field.value))
+                                                showToast("কপি করা হয়েছে!".localized())
+                                            }
+                                        }
+                                    },
+                                )
                             }
-                        },
-                    )
-                    if (idx < fields.lastIndex) {
-                        SocialInsetDivider(startIndent = 72.dp)
+                            if (pair.size == 1) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
                     }
                 }
             }

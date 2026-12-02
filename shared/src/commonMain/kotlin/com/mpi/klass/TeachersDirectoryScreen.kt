@@ -33,6 +33,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -68,6 +69,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import coil3.compose.AsyncImage
 import com.mpi.klass.theme.BookIcon
+import com.mpi.klass.theme.CheckIcon
 import com.mpi.klass.theme.ProSectionLabel
 import com.mpi.klass.theme.ClockIcon
 import com.mpi.klass.theme.DropletIcon
@@ -79,6 +81,8 @@ import com.mpi.klass.theme.PhoneSolidIcon
 import com.mpi.klass.theme.RefreshIcon
 import com.mpi.klass.theme.TrashCanIcon
 import com.mpi.klass.theme.VenusMarsIcon
+import com.mpi.klass.theme.VisualFieldTile
+import com.mpi.klass.theme.VisualIconChip
 import kotlinx.coroutines.launch
 
 @Composable
@@ -255,7 +259,8 @@ fun TeachersDirectoryScreen(
 
                                 LazyColumn(
                                     modifier = Modifier.fillMaxSize(),
-                                    contentPadding = PaddingValues(top = 4.dp, bottom = 28.dp),
+                                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
                                     itemsIndexed(
                                         items = indexedRows,
@@ -266,6 +271,7 @@ fun TeachersDirectoryScreen(
                                         Column(modifier = Modifier.fillMaxWidth()) {
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp),
                                                 verticalAlignment = Alignment.Top,
                                             ) {
                                                 rowItems.forEach { indexed ->
@@ -289,9 +295,6 @@ fun TeachersDirectoryScreen(
                                                 if (cols == 2 && rowItems.size == 1) {
                                                     Spacer(modifier = Modifier.weight(1f))
                                                 }
-                                            }
-                                            if (rowIdx < indexedRows.lastIndex) {
-                                                SocialInsetDivider(startIndent = if (cols == 1) 82.dp else 16.dp)
                                             }
                                         }
                                     }
@@ -378,16 +381,13 @@ private fun MessengerTeacherChatCard(
         teacher.department.substringBefore(" (").trim()
     }
     val deptAcc = KlassFeaturePalette.routine(isDark)
-    val metaLine = remember(deptShort, teacher.shift) {
-        listOfNotNull(
-            deptShort.takeIf { it.isNotBlank() },
-            teacher.shift.takeIf { it.isNotBlank() }?.let { RoutineRules.normalizeShift(it) },
-        ).joinToString(" • ")
-    }
 
     Surface(
         onClick = onClick,
-        color = Color.Transparent,
+        shape = RoundedCornerShape(20.dp),
+        color = deptAcc.softTint,
+        border = BorderStroke(1.dp, deptAcc.borderTint),
+        shadowElevation = 0.dp,
         modifier = Modifier
             .fillMaxWidth()
             .testTag(testTag),
@@ -395,12 +395,12 @@ private fun MessengerTeacherChatCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = if (canEdit) 6.dp else 16.dp, top = 12.dp, bottom = 12.dp),
+                .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
-                    .size(52.dp)
+                    .size(64.dp)
                     .border(2.dp, deptAcc.primary.copy(alpha = 0.65f), CircleShape)
                     .padding(2.dp)
                     .clip(CircleShape)
@@ -464,16 +464,28 @@ private fun MessengerTeacherChatCard(
                     }
                 }
 
-                if (metaLine.isNotBlank()) {
-                    Text(
-                        text = metaLine,
-                        color = cs.onSurfaceVariant,
-                        fontSize = 14.sp,
-                        fontFamily = hindSiliguri,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (deptShort.isNotBlank()) {
+                        VisualIconChip(
+                            icon = GraduationCapIcon,
+                            label = deptShort,
+                            accent = deptAcc.primary,
+                            isDark = isDark,
+                            hindSiliguri = hindSiliguri,
+                        )
+                    }
+                    val shiftLabel = teacher.shift.takeIf { it.isNotBlank() }?.let { RoutineRules.normalizeShift(it) }
+                    if (shiftLabel != null) {
+                        VisualIconChip(
+                            icon = ClockIcon,
+                            label = shiftLabel,
+                            accent = deptAcc.primary,
+                            isDark = isDark,
+                            hindSiliguri = hindSiliguri,
+                        )
+                    }
                 }
             }
 
@@ -722,59 +734,34 @@ private fun FullScreenTeacherDetailScreen(
 
                 SocialSectionDividerBand(isDark = isDark)
 
-                SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
-                    ProSectionLabel(
-                        title = "Contact & Academic Info".localized(),
-                        hindSiliguri = hindSiliguri,
-                        accent = deptAcc.primary,
-                    )
-                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                        val useTwoCols = maxWidth >= 560.dp
-                        if (useTwoCols) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(bottom = 8.dp),
+                ProSectionLabel(
+                    title = "Contact & Academic Info".localized(),
+                    hindSiliguri = hindSiliguri,
+                    accent = deptAcc.primary,
+                )
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val useTwoCols = maxWidth >= 560.dp
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        val tileCols = if (useTwoCols) 2 else 1
+                        fields.chunked(tileCols).forEach { pair ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                fields.chunked(2).forEachIndexed { idx, pair ->
-                                    Row(modifier = Modifier.fillMaxWidth()) {
-                                        pair.forEach { field ->
-                                            Box(modifier = Modifier.weight(1f)) {
-                                                KlassDetailFieldRow(
-                                                    label = field.label,
-                                                    value = field.value,
-                                                    icon = field.icon,
-                                                    accent = field.accent,
-                                                    isDark = isDark,
-                                                    hindSiliguri = hindSiliguri,
-                                                    onClick = if (field.value != emptyText) {
-                                                        {
-                                                            clipboard.setText(AnnotatedString(field.value))
-                                                            showToast("Copied ${field.label}")
-                                                        }
-                                                    } else null,
-                                                )
-                                            }
-                                        }
-                                        if (pair.size == 1) {
-                                            Spacer(modifier = Modifier.weight(1f))
-                                        }
-                                    }
-                                    if (idx < (fields.size + 1) / 2 - 1) {
-                                        SocialInsetDivider(startIndent = 16.dp, endIndent = 16.dp)
-                                    }
-                                }
-                            }
-                        } else {
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                fields.forEachIndexed { idx, field ->
-                                    KlassDetailFieldRow(
+                                pair.forEach { field ->
+                                    VisualFieldTile(
+                                        icon = field.icon,
                                         label = field.label,
                                         value = field.value,
-                                        icon = field.icon,
                                         accent = field.accent,
                                         isDark = isDark,
                                         hindSiliguri = hindSiliguri,
+                                        modifier = Modifier.weight(1f),
                                         onClick = if (field.value != emptyText) {
                                             {
                                                 clipboard.setText(AnnotatedString(field.value))
@@ -782,9 +769,9 @@ private fun FullScreenTeacherDetailScreen(
                                             }
                                         } else null,
                                     )
-                                    if (idx < fields.lastIndex) {
-                                        SocialInsetDivider(startIndent = 72.dp)
-                                    }
+                                }
+                                if (pair.size == 1) {
+                                    Spacer(modifier = Modifier.weight(1f))
                                 }
                             }
                         }
@@ -846,18 +833,73 @@ private fun FullScreenTeacherDetailScreen(
                                 accent = cs.primary,
                                 hindSiliguri = hindSiliguri,
                             )
-                            SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
-                                semEntries.forEachIndexed { idx, (semKey, codes) ->
-                                    KlassDetailFieldRow(
-                                        label = RoutineRules.semesterDisplayLabel(semKey),
-                                        value = codes.joinToString(", "),
-                                        icon = BookIcon,
-                                        accent = cs.primary,
-                                        isDark = isDark,
-                                        hindSiliguri = hindSiliguri,
-                                    )
-                                    if (idx < semEntries.lastIndex) {
-                                        SocialInsetDivider(startIndent = 72.dp)
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                semEntries.forEach { (semKey, codes) ->
+                                    Surface(
+                                        shape = RoundedCornerShape(20.dp),
+                                        color = cs.surfaceContainerLow,
+                                        border = BorderStroke(1.dp, cs.outlineVariant),
+                                        shadowElevation = 0.dp,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(14.dp),
+                                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            ) {
+                                                Surface(
+                                                    shape = CircleShape,
+                                                    color = cs.primary.copy(alpha = if (isDark) 0.20f else 0.12f),
+                                                    border = BorderStroke(0.75.dp, cs.primary.copy(alpha = 0.35f)),
+                                                    modifier = Modifier.size(40.dp),
+                                                ) {
+                                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                                        Icon(
+                                                            imageVector = BookIcon,
+                                                            contentDescription = null,
+                                                            tint = cs.primary,
+                                                            modifier = Modifier.size(20.dp),
+                                                        )
+                                                    }
+                                                }
+                                                Text(
+                                                    text = RoutineRules.semesterDisplayLabel(semKey),
+                                                    fontSize = 16.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontFamily = hindSiliguri,
+                                                    color = cs.onSurface,
+                                                )
+                                                Spacer(modifier = Modifier.weight(1f))
+                                                VisualIconChip(
+                                                    icon = CheckIcon,
+                                                    label = "${codes.size} subjects",
+                                                    accent = cs.primary,
+                                                    isDark = isDark,
+                                                    hindSiliguri = hindSiliguri,
+                                                )
+                                            }
+                                            LazyRow(
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            ) {
+                                                items(codes.sorted()) { code ->
+                                                    VisualIconChip(
+                                                        icon = BookIcon,
+                                                        label = code,
+                                                        accent = cs.primary,
+                                                        isDark = isDark,
+                                                        hindSiliguri = hindSiliguri,
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }

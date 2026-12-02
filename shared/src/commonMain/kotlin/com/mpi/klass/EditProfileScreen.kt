@@ -613,6 +613,7 @@ fun EditProfileContent(
                     // ── SECTION 1: INTRO ──
                     FbAccordionSection(
                         title = "পরিচিতি".localized(),
+                        icon = SolidUserIcon,
                         accent = profileAccent.primary,
                         expanded = introExpanded,
                         onToggle = { introExpanded = !introExpanded },
@@ -669,6 +670,7 @@ fun EditProfileContent(
                         SocialSectionDividerBand(isDark = isDark, height = 8.dp)
                         FbAccordionSection(
                             title = "ক্যাটাগরি".localized(),
+                            icon = GraduationCapIcon,
                             accent = academicAccent.primary,
                             expanded = categoryExpanded,
                             onToggle = { categoryExpanded = !categoryExpanded },
@@ -785,6 +787,7 @@ fun EditProfileContent(
                     SocialSectionDividerBand(isDark = isDark, height = 8.dp)
                     FbAccordionSection(
                         title = "ব্যক্তিগত বিবরণ".localized(),
+                        icon = IdCardIcon,
                         accent = personalAccent.primary,
                         expanded = personalExpanded,
                         onToggle = { personalExpanded = !personalExpanded },
@@ -1039,6 +1042,7 @@ fun EditProfileContent(
                     SocialSectionDividerBand(isDark = isDark, height = 8.dp)
                     FbAccordionSection(
                         title = "নিরাপত্তা ও পাসওয়ার্ড".localized(),
+                        icon = ShieldIcon,
                         accent = securityAccent.primary,
                         expanded = securityExpanded,
                         onToggle = { securityExpanded = !securityExpanded },
@@ -1197,6 +1201,7 @@ fun EditProfileContent(
 @Composable
 private fun FbAccordionSection(
     title: String,
+    icon: ImageVector,
     accent: Color,
     expanded: Boolean,
     onToggle: () -> Unit,
@@ -1219,12 +1224,21 @@ private fun FbAccordionSection(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(width = 4.dp, height = 18.dp)
-                    .clip(CircleShape)
-                    .background(accent),
-            )
+            Surface(
+                shape = CircleShape,
+                color = accent.copy(alpha = 0.14f),
+                border = BorderStroke(0.75.dp, accent.copy(alpha = 0.26f)),
+                modifier = Modifier.size(44.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = title,
+                        tint = accent,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
             Text(
                 text = title,
                 color = cs.onSurface,
@@ -1300,14 +1314,14 @@ private fun FbEditDetailRow(
             shadowElevation = 0.dp,
             modifier = Modifier
                 .padding(top = 2.dp)
-                .size(38.dp),
+                .size(48.dp),
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = icon,
                     contentDescription = title,
                     tint = accent,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(22.dp),
                 )
             }
         }

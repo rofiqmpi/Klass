@@ -72,12 +72,14 @@ import com.mpi.klass.theme.EditIcon
 import com.mpi.klass.theme.GraduationCapIcon
 import com.mpi.klass.theme.KlassFeaturePalette
 import com.mpi.klass.theme.LayerGroupIcon
+import com.mpi.klass.theme.LocationDotIcon
 import com.mpi.klass.theme.MoreVertIcon
 import com.mpi.klass.theme.PersonIcon
 import com.mpi.klass.theme.PlusIcon
 import com.mpi.klass.theme.RefreshIcon
 import com.mpi.klass.theme.SparkleIcon
 import com.mpi.klass.theme.TrashCanIcon
+import com.mpi.klass.theme.VisualIconChip
 import kotlinx.coroutines.launch
 
 @Composable
@@ -319,7 +321,8 @@ fun ClassroomManagementScreen(
                         else -> {
                             val allEntries = routinePlan?.entries ?: emptyList()
                             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                                val cols = if (maxWidth >= 620.dp) 2 else 1
+                                // Visual room tiles: always two columns.
+                                val cols = 2
                                 val indexedRows = remember(filteredRooms, cols) {
                                     filteredRooms.withIndex().chunked(cols)
                                 }
@@ -332,6 +335,7 @@ fun ClassroomManagementScreen(
                                         top = 4.dp,
                                         bottom = if (canEdit) 88.dp else 24.dp,
                                     ),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
                                     itemsIndexed(
                                         items = indexedRows,
@@ -341,7 +345,7 @@ fun ClassroomManagementScreen(
                                     ) { rowIdx, rowItems ->
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                                             verticalAlignment = Alignment.Top,
                                         ) {
                                             rowItems.forEach { indexed ->
@@ -359,151 +363,156 @@ fun ClassroomManagementScreen(
                                                     AnimatedStaggeredItem(index = rowIdx) {
                                                         var menuExpanded by remember { mutableStateOf(false) }
 
-                                                        // Divider row, not a bordered card per row:
-                                                        // coloured icon + bold title + grey subtitle.
+                                                        // Visual room tile: big door icon, big
+                                                        // room number, type + slots as chips.
                                                         Surface(
                                                             onClick = { inspectScheduleRoom = room },
-                                                            color = Color.Transparent,
+                                                            shape = RoundedCornerShape(20.dp),
+                                                            color = roomAccent.softTint,
+                                                            border = BorderStroke(1.dp, roomAccent.borderTint),
+                                                            shadowElevation = 0.dp,
                                                             modifier = Modifier
                                                                 .fillMaxWidth()
                                                                 .testTag("room_card_${room.roomNumber}"),
                                                         ) {
-                                                            Row(
+                                                            Column(
                                                                 modifier = Modifier
                                                                     .fillMaxWidth()
-                                                                    .padding(vertical = 12.dp),
-                                                                verticalAlignment = Alignment.CenterVertically,
+                                                                    .padding(14.dp),
+                                                                verticalArrangement = Arrangement.spacedBy(8.dp),
                                                             ) {
-                                                                Surface(
-                                                                    shape = CircleShape,
-                                                                    color = roomAccent.softTint,
-                                                                    border = BorderStroke(0.75.dp, roomAccent.borderTint),
-                                                                    modifier = Modifier.size(44.dp),
+                                                                Row(
+                                                                    modifier = Modifier.fillMaxWidth(),
+                                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                                    verticalAlignment = Alignment.Top,
                                                                 ) {
-                                                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                                                        Icon(
-                                                                            imageVector = DoorOpenIcon,
+                                                                    Surface(
+                                                                        shape = CircleShape,
+                                                                        color = if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.65f),
+                                                                        border = BorderStroke(0.75.dp, roomAccent.borderTint),
+                                                                        modifier = Modifier.size(48.dp),
+                                                                    ) {
+                                                                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                                                            Icon(
+                                                                                imageVector = DoorOpenIcon,
+                                                                                contentDescription = null,
+                                                                                tint = roomAccent.primary,
+                                                                                modifier = Modifier.size(24.dp),
+                                                                            )
+                                                                        }
+                                                                    }
+                                                                    if (canEdit) {
+                                                                        Box {
+                                                                            IconButton(
+                                                                                onClick = { menuExpanded = true },
+                                                                                modifier = Modifier.size(48.dp),
+                                                                            ) {
+                                                                                com.mpi.klass.theme.TelegramAnimatedIcon(
+                                                                                    icon = MoreVertIcon,
+                                                                                    contentDescription = "Room actions".localized(),
+                                                                                    tint = cs.onSurfaceVariant,
+                                                                                    size = 18.dp,
+                                                                                )
+                                                                            }
+
+                                                                            DropdownMenu(
+                                                                                expanded = menuExpanded,
+                                                                                onDismissRequest = { menuExpanded = false },
+                                                                                containerColor = cs.surfaceContainerLow,
+                                                                            ) {
+                                                                                DropdownMenuItem(
+                                                                                    text = { Text("Edit".localized(), fontFamily = hindSiliguri) },
+                                                                                    leadingIcon = {
+                                                                                        com.mpi.klass.theme.TelegramAnimatedIcon(
+                                                                                            icon = EditIcon,
+                                                                                            contentDescription = null,
+                                                                                            tint = classroomAccent.primary,
+                                                                                            size = 18.dp,
+                                                                                        )
+                                                                                    },
+                                                                                    onClick = {
+                                                                                        menuExpanded = false
+                                                                                        editingRoom = room
+                                                                                        isAddEditorOpen = true
+                                                                                    },
+                                                                                )
+                                                                                DropdownMenuItem(
+                                                                                    text = { Text("Delete".localized(), color = errorAccent.primary, fontFamily = hindSiliguri) },
+                                                                                    leadingIcon = {
+                                                                                        com.mpi.klass.theme.TelegramAnimatedIcon(
+                                                                                            icon = TrashCanIcon,
+                                                                                            contentDescription = null,
+                                                                                            tint = errorAccent.primary,
+                                                                                            size = 18.dp,
+                                                                                        )
+                                                                                    },
+                                                                                    onClick = {
+                                                                                        menuExpanded = false
+                                                                                        confirmDeleteRoom = room
+                                                                                    },
+                                                                                )
+                                                                            }
+                                                                        }
+                                                                    } else {
+                                                                        com.mpi.klass.theme.TelegramAnimatedIcon(
+                                                                            icon = ChevronRightIcon,
                                                                             contentDescription = null,
-                                                                            tint = roomAccent.primary,
-                                                                            modifier = Modifier.size(20.dp),
+                                                                            tint = cs.onSurfaceVariant.copy(alpha = 0.7f),
+                                                                            size = 18.dp,
+                                                                            modifier = Modifier.padding(top = 14.dp),
                                                                         )
                                                                     }
                                                                 }
-
-                                                                Spacer(modifier = Modifier.width(12.dp))
-
-                                                                Column(
-                                                                    modifier = Modifier.weight(1f),
-                                                                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                                                                Text(
+                                                                    text = "Room ${room.roomNumber}",
+                                                                    fontSize = 18.sp,
+                                                                    fontWeight = FontWeight.Bold,
+                                                                    fontFamily = hindSiliguri,
+                                                                    color = cs.onSurface,
+                                                                    maxLines = 1,
+                                                                    overflow = TextOverflow.Ellipsis,
+                                                                )
+                                                                Row(
+                                                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                                                                 ) {
+                                                                    VisualIconChip(
+                                                                        icon = DoorOpenIcon,
+                                                                        label = if (isLab) room.effectiveLabSpecialty().label else "Theory",
+                                                                        accent = roomAccent.primary,
+                                                                        isDark = isDark,
+                                                                        hindSiliguri = hindSiliguri,
+                                                                    )
+                                                                    VisualIconChip(
+                                                                        icon = ClockIcon,
+                                                                        label = "$occupiedCount slots",
+                                                                        accent = roomAccent.primary,
+                                                                        isDark = isDark,
+                                                                        hindSiliguri = hindSiliguri,
+                                                                    )
+                                                                }
+                                                                if (room.buildingOrFloor.isNotBlank() || nearDepts.isNotEmpty()) {
                                                                     Row(
                                                                         verticalAlignment = Alignment.CenterVertically,
-                                                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
                                                                     ) {
+                                                                        Icon(
+                                                                            imageVector = LocationDotIcon,
+                                                                            contentDescription = null,
+                                                                            tint = cs.onSurfaceVariant,
+                                                                            modifier = Modifier.size(13.dp),
+                                                                        )
                                                                         Text(
-                                                                            text = "Room ${room.roomNumber}",
-                                                                            fontSize = 16.sp,
-                                                                            fontWeight = FontWeight.Bold,
+                                                                            text = listOfNotNull(
+                                                                                nearDepts.takeIf { it.isNotEmpty() }?.let { "Near ${it.joinToString(", ")}" } ?: "All Depts",
+                                                                                room.buildingOrFloor.takeIf { it.isNotBlank() },
+                                                                            ).joinToString(" • "),
+                                                                            fontSize = 12.5.sp,
                                                                             fontFamily = hindSiliguri,
-                                                                            color = cs.onSurface,
+                                                                            color = cs.onSurfaceVariant,
                                                                             maxLines = 1,
                                                                             overflow = TextOverflow.Ellipsis,
                                                                         )
-                                                                        Surface(
-                                                                            shape = CircleShape,
-                                                                            color = roomAccent.softTint,
-                                                                            border = BorderStroke(0.75.dp, roomAccent.borderTint),
-                                                                        ) {
-                                                                            Text(
-                                                                                text = if (isLab) room.effectiveLabSpecialty().label else "Theory",
-                                                                                fontSize = 12.sp,
-                                                                                fontWeight = FontWeight.Bold,
-                                                                                fontFamily = hindSiliguri,
-                                                                                color = roomAccent.primary,
-                                                                                maxLines = 1,
-                                                                                overflow = TextOverflow.Ellipsis,
-                                                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                                                            )
-                                                                        }
                                                                     }
-
-                                                                    val subtitle = listOfNotNull(
-                                                                        nearDepts.takeIf { it.isNotEmpty() }?.let { "Near ${it.joinToString(", ")}" } ?: "All Depts",
-                                                                        "$occupiedCount slots",
-                                                                        room.buildingOrFloor.takeIf { it.isNotBlank() },
-                                                                    ).joinToString(" • ")
-
-                                                                    Text(
-                                                                        text = subtitle,
-                                                                        fontSize = 13.5.sp,
-                                                                        fontFamily = hindSiliguri,
-                                                                        color = cs.onSurfaceVariant,
-                                                                        fontWeight = FontWeight.Medium,
-                                                                        maxLines = 1,
-                                                                        overflow = TextOverflow.Ellipsis,
-                                                                    )
-                                                                }
-
-                                                                if (canEdit) {
-                                                                    Box {
-                                                                        IconButton(
-                                                                            onClick = { menuExpanded = true },
-                                                                            modifier = Modifier.size(48.dp),
-                                                                        ) {
-                                                                            com.mpi.klass.theme.TelegramAnimatedIcon(
-                                                                                icon = MoreVertIcon,
-                                                                                contentDescription = "Room actions".localized(),
-                                                                                tint = cs.onSurfaceVariant,
-                                                                                size = 18.dp,
-                                                                            )
-                                                                        }
-
-                                                                        DropdownMenu(
-                                                                            expanded = menuExpanded,
-                                                                            onDismissRequest = { menuExpanded = false },
-                                                                            containerColor = cs.surfaceContainerLow,
-                                                                        ) {
-                                                                            DropdownMenuItem(
-                                                                                text = { Text("Edit".localized(), fontFamily = hindSiliguri) },
-                                                                                leadingIcon = {
-                                                                                    com.mpi.klass.theme.TelegramAnimatedIcon(
-                                                                                        icon = EditIcon,
-                                                                                        contentDescription = null,
-                                                                                        tint = classroomAccent.primary,
-                                                                                        size = 18.dp,
-                                                                                    )
-                                                                                },
-                                                                                onClick = {
-                                                                                    menuExpanded = false
-                                                                                    editingRoom = room
-                                                                                    isAddEditorOpen = true
-                                                                                },
-                                                                            )
-                                                                            DropdownMenuItem(
-                                                                                text = { Text("Delete".localized(), color = errorAccent.primary, fontFamily = hindSiliguri) },
-                                                                                leadingIcon = {
-                                                                                    com.mpi.klass.theme.TelegramAnimatedIcon(
-                                                                                        icon = TrashCanIcon,
-                                                                                        contentDescription = null,
-                                                                                        tint = errorAccent.primary,
-                                                                                        size = 18.dp,
-                                                                                    )
-                                                                                },
-                                                                                onClick = {
-                                                                                    menuExpanded = false
-                                                                                    confirmDeleteRoom = room
-                                                                                },
-                                                                            )
-                                                                        }
-                                                                    }
-                                                                } else {
-                                                                    com.mpi.klass.theme.TelegramAnimatedIcon(
-                                                                        icon = ChevronRightIcon,
-                                                                        contentDescription = null,
-                                                                        tint = cs.onSurfaceVariant.copy(alpha = 0.7f),
-                                                                        size = 18.dp,
-                                                                        modifier = Modifier.padding(end = 10.dp),
-                                                                    )
                                                                 }
                                                             }
                                                         }
@@ -513,9 +522,6 @@ fun ClassroomManagementScreen(
                                             if (cols == 2 && rowItems.size == 1) {
                                                 Spacer(modifier = Modifier.weight(1f))
                                             }
-                                        }
-                                        if (rowIdx < indexedRows.lastIndex) {
-                                            SocialInsetDivider(startIndent = if (cols == 1) 72.dp else 16.dp)
                                         }
                                     }
                                 }

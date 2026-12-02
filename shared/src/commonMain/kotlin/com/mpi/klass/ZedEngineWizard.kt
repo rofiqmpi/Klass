@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -90,6 +91,7 @@ import com.mpi.klass.theme.RightArrowIcon
 import com.mpi.klass.theme.SearchIcon
 import com.mpi.klass.theme.SparkleIcon
 import com.mpi.klass.theme.UsersGroupIcon
+import com.mpi.klass.theme.VisualStatTile
 import com.mpi.klass.theme.WarningIcon
 import kotlin.math.PI
 import kotlin.math.cos
@@ -227,26 +229,58 @@ internal fun ZedEngineWizardHost(
                         )
                     }
 
-                    // 5-Step Progress Dots Row
+                    // 5-Step Visual Progress: icon circles joined by a track
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        repeat(5) { idx ->
+                        val stepIcons = listOf(BookIcon, PersonIcon, DoorOpenIcon, ClockIcon, CalendarDaysIcon)
+                        stepIcons.forEachIndexed { idx, icon ->
                             val reached = idx <= wizardStep
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(4.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (reached) stepMeta.third
-                                        else cs.outlineVariant.copy(alpha = 0.45f)
+                            val isCurrent = idx == wizardStep
+                            Surface(
+                                onClick = { onWizardStepChange(idx) },
+                                shape = CircleShape,
+                                color = if (reached && isCurrent) {
+                                    stepMeta.third
+                                } else if (reached) {
+                                    stepMeta.third.copy(alpha = if (isDark) 0.26f else 0.16f)
+                                } else {
+                                    cs.surfaceContainerHighest
+                                },
+                                border = BorderStroke(
+                                    0.75.dp,
+                                    if (reached) stepMeta.third.copy(alpha = 0.5f) else cs.outlineVariant.copy(alpha = 0.45f),
+                                ),
+                                modifier = Modifier.size(40.dp),
+                            ) {
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                    Icon(
+                                        imageVector = icon,
+                                        contentDescription = null,
+                                        tint = if (reached && isCurrent) {
+                                            Color.White
+                                        } else if (reached) {
+                                            stepMeta.third
+                                        } else {
+                                            cs.onSurfaceVariant
+                                        },
+                                        modifier = Modifier.size(20.dp),
                                     )
-                                    .clickable { onWizardStepChange(idx) },
-                            )
+                                }
+                            }
+                            if (idx < stepIcons.lastIndex) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(2.dp)
+                                        .background(
+                                            if (idx < wizardStep) stepMeta.third else cs.outlineVariant.copy(alpha = 0.45f)
+                                        ),
+                                )
+                            }
                         }
                     }
                 }
@@ -532,82 +566,95 @@ private fun WizardBooksStep(
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 18.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                item {
-                    SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
-                        filteredBooks.forEachIndexed { idx, book ->
-                            val isActive = book.id in activeBookIds
-                            val firstDept = book.departmentSemesters.keys.firstOrNull()
-                                ?.let { RoutineRules.normalizeDepartmentShort(it) } ?: "CST"
-                            val accent = KlassFeaturePalette.routine(isDark)
-                            val deptsSummary = book.departmentSemesters.keys
-                                .map { RoutineRules.normalizeDepartmentShort(it) }
-                                .distinct()
-                                .joinToString(", ")
+                items(filteredBooks, key = { it.id }) { book ->
+                    val isActive = book.id in activeBookIds
+                    val accent = KlassFeaturePalette.routine(isDark)
+                    val deptsSummary = book.departmentSemesters.keys
+                        .map { RoutineRules.normalizeDepartmentShort(it) }
+                        .distinct()
+                        .joinToString(", ")
 
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        onActiveBookIdsChange(
-                                            if (isActive) activeBookIds - book.id else activeBookIds + book.id
-                                        )
-                                    }
-                                    .padding(horizontal = 16.dp, vertical = 11.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    Surface(
+                        onClick = {
+                            onActiveBookIdsChange(
+                                if (isActive) activeBookIds - book.id else activeBookIds + book.id
+                            )
+                        },
+                        shape = RoundedCornerShape(20.dp),
+                        color = accent.softTint,
+                        border = BorderStroke(1.dp, accent.borderTint),
+                        shadowElevation = 0.dp,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.65f),
+                                border = BorderStroke(0.75.dp, accent.borderTint),
+                                modifier = Modifier.size(52.dp),
                             ) {
-                                Surface(
-                                    shape = RoundedCornerShape(20.dp),
-                                    color = accent.softTint,
-                                    border = BorderStroke(0.75.dp, accent.borderTint),
+                                Column(
+                                    modifier = Modifier.fillMaxSize(),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
                                 ) {
+                                    Icon(
+                                        imageVector = BookIcon,
+                                        contentDescription = null,
+                                        tint = accent.primary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
                                     Text(
                                         text = book.subjectCode,
-                                        fontSize = 12.sp,
+                                        fontSize = 9.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         fontFamily = hindSiliguri,
                                         color = accent.primary,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                        maxLines = 1,
                                     )
                                 }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = book.title,
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontFamily = hindSiliguri,
-                                        color = cs.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = "$deptsSummary • ${book.theoryClassesPerWeek}T + ${book.practicalClassesPerWeek}P",
-                                        fontSize = 12.5.sp,
-                                        fontFamily = hindSiliguri,
-                                        color = cs.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                Switch(
-                                    checked = isActive,
-                                    onCheckedChange = { checked ->
-                                        onActiveBookIdsChange(
-                                            if (checked) activeBookIds + book.id else activeBookIds - book.id
-                                        )
-                                    },
-                                    colors = SwitchDefaults.colors(
-                                        checkedThumbColor = Color.White,
-                                        checkedTrackColor = bookAccent.primary,
-                                    ),
-                                    modifier = Modifier.testTag("wizard_book_switch_${book.subjectCode}"),
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = book.title,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFamily = hindSiliguri,
+                                    color = cs.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = "$deptsSummary • ${book.theoryClassesPerWeek}T + ${book.practicalClassesPerWeek}P",
+                                    fontSize = 12.5.sp,
+                                    fontFamily = hindSiliguri,
+                                    color = cs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            if (idx < filteredBooks.lastIndex) {
-                                SocialInsetDivider(startIndent = 16.dp)
-                            }
+                            Switch(
+                                checked = isActive,
+                                onCheckedChange = { checked ->
+                                    onActiveBookIdsChange(
+                                        if (checked) activeBookIds + book.id else activeBookIds - book.id
+                                    )
+                                },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = bookAccent.primary,
+                                ),
+                                modifier = Modifier.testTag("wizard_book_switch_${book.subjectCode}"),
+                            )
                         }
                     }
                 }
@@ -726,82 +773,84 @@ private fun WizardTeachersStep(
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 18.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                item {
-                    SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
-                        filteredTeachers.forEachIndexed { idx, teacher ->
-                            val cleanEmail = teacher.email.trim().lowercase()
-                            val isActive = cleanEmail in activeTeacherEmails
-                            val dept = RoutineRules.normalizeDepartmentShort(teacher.department.ifBlank { "CST" })
-                            val deptColor = KlassFeaturePalette.routine(isDark)
-                            val subjectCount = teacher.semesterSubjects.values.sumOf { it.size }
-                            val displayName = teacher.name.ifBlank { cleanEmail.substringBefore("@") }
+                itemsIndexed(filteredTeachers, key = { _, teacher -> teacher.email.trim().lowercase() }) { idx, teacher ->
+                    val cleanEmail = teacher.email.trim().lowercase()
+                    val isActive = cleanEmail in activeTeacherEmails
+                    val dept = RoutineRules.normalizeDepartmentShort(teacher.department.ifBlank { "CST" })
+                    val deptColor = KlassFeaturePalette.routine(isDark)
+                    val subjectCount = teacher.semesterSubjects.values.sumOf { it.size }
+                    val displayName = teacher.name.ifBlank { cleanEmail.substringBefore("@") }
 
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        onActiveTeacherEmailsChange(
-                                            if (isActive) activeTeacherEmails - cleanEmail
-                                            else activeTeacherEmails + cleanEmail
-                                        )
-                                    }
-                                    .padding(horizontal = 16.dp, vertical = 11.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    Surface(
+                        onClick = {
+                            onActiveTeacherEmailsChange(
+                                if (isActive) activeTeacherEmails - cleanEmail
+                                else activeTeacherEmails + cleanEmail
+                            )
+                        },
+                        shape = RoundedCornerShape(20.dp),
+                        color = deptColor.softTint,
+                        border = BorderStroke(1.dp, deptColor.borderTint),
+                        shadowElevation = 0.dp,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.65f),
+                                border = BorderStroke(0.75.dp, deptColor.borderTint),
+                                modifier = Modifier.size(56.dp),
                             ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = deptColor.softTint,
-                                    border = BorderStroke(0.75.dp, deptColor.borderTint),
-                                    modifier = Modifier.size(40.dp),
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = PersonIcon,
-                                            contentDescription = null,
-                                            tint = deptColor.primary,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    }
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = displayName,
-                                        fontSize = 15.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontFamily = hindSiliguri,
-                                        color = cs.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = "$dept • ${teacher.shift.ifBlank { "All Shifts" }} • $subjectCount subjects",
-                                        fontSize = 12.5.sp,
-                                        fontFamily = hindSiliguri,
-                                        color = cs.onSurfaceVariant,
-                                        maxLines = 1,
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                    Icon(
+                                        imageVector = PersonIcon,
+                                        contentDescription = null,
+                                        tint = deptColor.primary,
+                                        modifier = Modifier.size(26.dp),
                                     )
                                 }
-                                Switch(
-                                    checked = isActive,
-                                    onCheckedChange = { checked ->
-                                        onActiveTeacherEmailsChange(
-                                            if (checked) activeTeacherEmails + cleanEmail
-                                            else activeTeacherEmails - cleanEmail
-                                        )
-                                    },
-                                    colors = SwitchDefaults.colors(
-                                        checkedThumbColor = Color.White,
-                                        checkedTrackColor = teacherAccent.primary,
-                                    ),
-                                    modifier = Modifier.testTag("wizard_teacher_switch_$idx"),
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = displayName,
+                                    fontSize = 15.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFamily = hindSiliguri,
+                                    color = cs.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = "$dept • ${teacher.shift.ifBlank { "All Shifts" }} • $subjectCount subjects",
+                                    fontSize = 12.5.sp,
+                                    fontFamily = hindSiliguri,
+                                    color = cs.onSurfaceVariant,
+                                    maxLines = 1,
                                 )
                             }
-                            if (idx < filteredTeachers.lastIndex) {
-                                SocialInsetDivider(startIndent = 68.dp)
-                            }
+                            Switch(
+                                checked = isActive,
+                                onCheckedChange = { checked ->
+                                    onActiveTeacherEmailsChange(
+                                        if (checked) activeTeacherEmails + cleanEmail
+                                        else activeTeacherEmails - cleanEmail
+                                    )
+                                },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = teacherAccent.primary,
+                                ),
+                                modifier = Modifier.testTag("wizard_teacher_switch_$idx"),
+                            )
                         }
                     }
                 }
@@ -879,81 +928,83 @@ private fun WizardClassroomsStep(
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 18.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                item {
-                    SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
-                        classrooms.forEachIndexed { idx, room ->
-                            val isActive = room.id in activeClassroomIds
-                            val isLab = room.roomType == ClassroomType.LAB
-                            val rAccent = if (isLab) labAccent else roomAccent
-                            val nearList = room.effectiveNearestDepartments()
-                            val nearTag = if (nearList.isNotEmpty()) "Near ${nearList.joinToString(", ")}" else "All Depts"
-                            val typeTag = if (isLab) room.effectiveLabSpecialty().label else room.roomType.label
+                items(classrooms, key = { it.id }) { room ->
+                    val isActive = room.id in activeClassroomIds
+                    val isLab = room.roomType == ClassroomType.LAB
+                    val rAccent = if (isLab) labAccent else roomAccent
+                    val nearList = room.effectiveNearestDepartments()
+                    val nearTag = if (nearList.isNotEmpty()) "Near ${nearList.joinToString(", ")}" else "All Depts"
+                    val typeTag = if (isLab) room.effectiveLabSpecialty().label else room.roomType.label
 
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        onActiveClassroomIdsChange(
-                                            if (isActive) activeClassroomIds - room.id
-                                            else activeClassroomIds + room.id
-                                        )
-                                    }
-                                    .padding(horizontal = 16.dp, vertical = 11.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    Surface(
+                        onClick = {
+                            onActiveClassroomIdsChange(
+                                if (isActive) activeClassroomIds - room.id
+                                else activeClassroomIds + room.id
+                            )
+                        },
+                        shape = RoundedCornerShape(20.dp),
+                        color = rAccent.softTint,
+                        border = BorderStroke(1.dp, rAccent.borderTint),
+                        shadowElevation = 0.dp,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.65f),
+                                border = BorderStroke(0.75.dp, rAccent.borderTint),
+                                modifier = Modifier.size(56.dp),
                             ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = rAccent.softTint,
-                                    border = BorderStroke(0.75.dp, rAccent.borderTint),
-                                    modifier = Modifier.size(40.dp),
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = DoorOpenIcon,
-                                            contentDescription = null,
-                                            tint = rAccent.primary,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    }
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Room ${room.roomNumber}",
-                                        fontSize = 15.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontFamily = hindSiliguri,
-                                        color = cs.onSurface,
-                                    )
-                                    Text(
-                                        text = "$typeTag • $nearTag",
-                                        fontSize = 12.5.sp,
-                                        fontFamily = hindSiliguri,
-                                        color = cs.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                    Icon(
+                                        imageVector = DoorOpenIcon,
+                                        contentDescription = null,
+                                        tint = rAccent.primary,
+                                        modifier = Modifier.size(26.dp),
                                     )
                                 }
-                                Switch(
-                                    checked = isActive,
-                                    onCheckedChange = { checked ->
-                                        onActiveClassroomIdsChange(
-                                            if (checked) activeClassroomIds + room.id
-                                            else activeClassroomIds - room.id
-                                        )
-                                    },
-                                    colors = SwitchDefaults.colors(
-                                        checkedThumbColor = Color.White,
-                                        checkedTrackColor = rAccent.primary,
-                                    ),
-                                    modifier = Modifier.testTag("wizard_room_switch_${room.roomNumber}"),
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Room ${room.roomNumber}",
+                                    fontSize = 15.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFamily = hindSiliguri,
+                                    color = cs.onSurface,
+                                )
+                                Text(
+                                    text = "$typeTag • $nearTag",
+                                    fontSize = 12.5.sp,
+                                    fontFamily = hindSiliguri,
+                                    color = cs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            if (idx < classrooms.lastIndex) {
-                                SocialInsetDivider(startIndent = 68.dp)
-                            }
+                            Switch(
+                                checked = isActive,
+                                onCheckedChange = { checked ->
+                                    onActiveClassroomIdsChange(
+                                        if (checked) activeClassroomIds + room.id
+                                        else activeClassroomIds - room.id
+                                    )
+                                },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = rAccent.primary,
+                                ),
+                                modifier = Modifier.testTag("wizard_room_switch_${room.roomNumber}"),
+                            )
                         }
                     }
                 }
@@ -1175,13 +1226,14 @@ private fun WizardSemestersStep(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(vertical = 10.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                    .padding(vertical = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -1201,63 +1253,65 @@ private fun WizardSemestersStep(
                     onClick = onActivateAllSemesters,
                 )
             }
-            Spacer(modifier = Modifier.height(6.dp))
-            SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
-                RoutineRules.ALL_SEMESTER_KEYS.forEachIndexed { idx, sem ->
-                    val checked = sem in activeSemesters
-                    val accent = KlassFeaturePalette.routine(isDark)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onToggleSemester(sem) }
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        }
+        itemsIndexed(RoutineRules.ALL_SEMESTER_KEYS) { idx, sem ->
+            val checked = sem in activeSemesters
+            val accent = KlassFeaturePalette.routine(isDark)
+            Surface(
+                onClick = { onToggleSemester(sem) },
+                shape = RoundedCornerShape(20.dp),
+                color = accent.softTint,
+                border = BorderStroke(1.dp, accent.borderTint),
+                shadowElevation = 0.dp,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.65f),
+                        border = BorderStroke(0.75.dp, accent.borderTint),
+                        modifier = Modifier.size(48.dp),
                     ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = accent.softTint,
-                            border = BorderStroke(0.75.dp, accent.borderTint),
-                            modifier = Modifier.size(38.dp),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = "${idx + 1}",
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = hindSiliguri,
-                                    color = accent.primary,
-                                )
-                            }
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                             Text(
-                                text = RoutineRules.semesterDisplayLabel(sem),
-                                fontSize = 15.5.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                text = "${idx + 1}",
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
                                 fontFamily = hindSiliguri,
-                                color = cs.onSurface,
-                            )
-                            Text(
-                                text = if (checked) "Included in Zed engine run" else "Excluded",
-                                fontSize = 12.5.sp,
-                                fontFamily = hindSiliguri,
-                                color = cs.onSurfaceVariant,
+                                color = accent.primary,
                             )
                         }
-                        Switch(
-                            checked = checked,
-                            onCheckedChange = { onToggleSemester(sem) },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
-                                checkedTrackColor = accent.primary,
-                            ),
-                            modifier = Modifier.testTag("wizard_sem_switch_${idx + 1}"),
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = RoutineRules.semesterDisplayLabel(sem),
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = hindSiliguri,
+                            color = cs.onSurface,
+                        )
+                        Text(
+                            text = if (checked) "Included in Zed engine run" else "Excluded",
+                            fontSize = 12.5.sp,
+                            fontFamily = hindSiliguri,
+                            color = cs.onSurfaceVariant,
                         )
                     }
-                    if (idx < RoutineRules.ALL_SEMESTER_KEYS.lastIndex) {
-                        SocialInsetDivider(startIndent = 66.dp)
-                    }
+                    Switch(
+                        checked = checked,
+                        onCheckedChange = { onToggleSemester(sem) },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = accent.primary,
+                        ),
+                        modifier = Modifier.testTag("wizard_sem_switch_${idx + 1}"),
+                    )
                 }
             }
         }
@@ -1528,8 +1582,49 @@ private fun ZedHoldGenerateDisplay(
                     fontFamily = hindSiliguri,
                     color = cs.onSurface,
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    VisualStatTile(
+                        icon = BookIcon,
+                        value = activeBookIds.size.toString(),
+                        label = "Books".localized(),
+                        accent = genAccent.primary,
+                        isDark = isDark,
+                        hindSiliguri = hindSiliguri,
+                        modifier = Modifier.weight(1f),
+                    )
+                    VisualStatTile(
+                        icon = PersonIcon,
+                        value = activeTeacherEmails.size.toString(),
+                        label = "Teachers".localized(),
+                        accent = genAccent.primary,
+                        isDark = isDark,
+                        hindSiliguri = hindSiliguri,
+                        modifier = Modifier.weight(1f),
+                    )
+                    VisualStatTile(
+                        icon = DoorOpenIcon,
+                        value = activeClassroomIds.size.toString(),
+                        label = "Rooms".localized(),
+                        accent = genAccent.primary,
+                        isDark = isDark,
+                        hindSiliguri = hindSiliguri,
+                        modifier = Modifier.weight(1f),
+                    )
+                    VisualStatTile(
+                        icon = CalendarDaysIcon,
+                        value = activeSemesters.size.toString(),
+                        label = "Semesters".localized(),
+                        accent = genAccent.primary,
+                        isDark = isDark,
+                        hindSiliguri = hindSiliguri,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
                 Text(
-                    text = "${activeBookIds.size} books • ${activeTeacherEmails.size} teachers • ${activeClassroomIds.size} rooms • ${activeSemesters.size} semesters • $periodsPerDay periods/day",
+                    text = "$periodsPerDay periods/day".localized(),
                     fontSize = 13.5.sp,
                     fontFamily = hindSiliguri,
                     color = cs.onSurfaceVariant,

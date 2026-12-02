@@ -54,6 +54,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mpi.klass.theme.AutoModeIcon
 import com.mpi.klass.theme.ProSectionLabel
+import com.mpi.klass.theme.VisualTileGrid
+import com.mpi.klass.theme.VisualTileSpec
 import com.mpi.klass.theme.BookIcon
 import com.mpi.klass.theme.CalendarDaysIcon
 import com.mpi.klass.theme.CheckIcon
@@ -272,14 +274,20 @@ fun MenuScreen(
                     accent = KlassFeaturePalette.routine(isDark).primary,
                     hindSiliguri = hindSiliguri,
                 )
-                SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
-                    academicTiles.forEachIndexed { index, tile ->
-                        SocialMenuRow(tile = tile, isDark = isDark, hindSiliguri = hindSiliguri)
-                        if (index < academicTiles.lastIndex) {
-                            SocialInsetDivider(startIndent = 72.dp)
-                        }
-                    }
-                }
+                VisualTileGrid(
+                    tiles = academicTiles.map { tile ->
+                        VisualTileSpec(
+                            icon = tile.icon,
+                            label = tile.title,
+                            accent = tile.accent.primary,
+                            badgeText = tile.badgeText,
+                            testTag = "menu_tile_${tile.id}",
+                            onClick = tile.onClick,
+                        )
+                    },
+                    isDark = isDark,
+                    hindSiliguri = hindSiliguri,
+                )
 
                 SocialSectionDividerBand(isDark = isDark, height = 6.dp)
                 ProSectionLabel(
@@ -287,14 +295,20 @@ fun MenuScreen(
                     accent = KlassFeaturePalette.routine(isDark).primary,
                     hindSiliguri = hindSiliguri,
                 )
-                SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
-                    campusServicesTiles.forEachIndexed { index, tile ->
-                        SocialMenuRow(tile = tile, isDark = isDark, hindSiliguri = hindSiliguri)
-                        if (index < campusServicesTiles.lastIndex) {
-                            SocialInsetDivider(startIndent = 72.dp)
-                        }
-                    }
-                }
+                VisualTileGrid(
+                    tiles = campusServicesTiles.map { tile ->
+                        VisualTileSpec(
+                            icon = tile.icon,
+                            label = tile.title,
+                            accent = tile.accent.primary,
+                            badgeText = tile.badgeText,
+                            testTag = "menu_tile_${tile.id}",
+                            onClick = tile.onClick,
+                        )
+                    },
+                    isDark = isDark,
+                    hindSiliguri = hindSiliguri,
+                )
 
                 if (adminTiles.isNotEmpty()) {
                     SocialSectionDividerBand(isDark = isDark, height = 6.dp)
@@ -303,14 +317,20 @@ fun MenuScreen(
                         accent = KlassFeaturePalette.routine(isDark).primary,
                         hindSiliguri = hindSiliguri,
                     )
-                    SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
-                        adminTiles.forEachIndexed { index, tile ->
-                            SocialMenuRow(tile = tile, isDark = isDark, hindSiliguri = hindSiliguri)
-                            if (index < adminTiles.lastIndex) {
-                                SocialInsetDivider(startIndent = 72.dp)
-                            }
-                        }
-                    }
+                    VisualTileGrid(
+                        tiles = adminTiles.map { tile ->
+                            VisualTileSpec(
+                                icon = tile.icon,
+                                label = tile.title,
+                                accent = tile.accent.primary,
+                                badgeText = tile.badgeText,
+                                testTag = "menu_tile_${tile.id}",
+                                onClick = tile.onClick,
+                            )
+                        },
+                        isDark = isDark,
+                        hindSiliguri = hindSiliguri,
+                    )
                 }
 
                 SocialSectionDividerBand(isDark = isDark, height = 6.dp)
@@ -319,21 +339,20 @@ fun MenuScreen(
                     accent = KlassFeaturePalette.routine(isDark).primary,
                     hindSiliguri = hindSiliguri,
                 )
-                SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
-                    SocialMenuRow(
-                        tile = MenuTileSpec(
-                            id = "appearance",
-                            title = "Appearance",
-                            subtitle = "Theme mode & color preview",
+                VisualTileGrid(
+                    tiles = listOf(
+                        VisualTileSpec(
                             icon = PaletteIcon,
-                            accent = KlassFeaturePalette.routine(isDark),
+                            label = "Appearance",
+                            accent = KlassFeaturePalette.routine(isDark).primary,
                             badgeText = themeLabel,
+                            testTag = "menu_tile_appearance",
                             onClick = onAppearanceClick,
                         ),
-                        isDark = isDark,
-                        hindSiliguri = hindSiliguri,
-                    )
-                }
+                    ),
+                    isDark = isDark,
+                    hindSiliguri = hindSiliguri,
+                )
 
                 SocialSectionDividerBand(isDark = isDark, height = 6.dp)
                 ProSectionLabel(
@@ -345,68 +364,41 @@ fun MenuScreen(
                     },
                     hindSiliguri = hindSiliguri,
                 )
-                SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
-                    if (role != null) {
-                        KlassNavigationRow(
-                            title = "Sign Out",
-                            subtitle = "Sign out of your current account",
-                            icon = LogoutIcon,
-                            accent = KlassFeaturePalette.routine(isDark).primary,
-                            isDark = isDark,
-                            hindSiliguri = hindSiliguri,
-                            showChevron = false,
-                            testTag = "menu_logout_button",
-                            onClick = onSignOutClick,
-                        )
-                        SocialInsetDivider(startIndent = 72.dp)
-                        KlassNavigationRow(
-                            title = "Delete Account",
-                            subtitle = "Permanently remove all account data",
-                            icon = TrashCanIcon,
-                            accent = KlassFeaturePalette.error(isDark).primary,
-                            isDark = isDark,
-                            hindSiliguri = hindSiliguri,
-                            showChevron = false,
-                            testTag = "menu_delete_account_button",
-                            onClick = onDeleteAccountClick,
+                VisualTileGrid(
+                    tiles = if (role != null) {
+                        listOf(
+                            VisualTileSpec(
+                                icon = LogoutIcon,
+                                label = "Sign Out",
+                                accent = KlassFeaturePalette.routine(isDark).primary,
+                                testTag = "menu_logout_button",
+                                onClick = onSignOutClick,
+                            ),
+                            VisualTileSpec(
+                                icon = TrashCanIcon,
+                                label = "Delete Account",
+                                accent = KlassFeaturePalette.error(isDark).primary,
+                                testTag = "menu_delete_account_button",
+                                onClick = onDeleteAccountClick,
+                            ),
                         )
                     } else {
-                        KlassNavigationRow(
-                            title = "Sign In",
-                            subtitle = "Sign in to access your routine & campus connections",
-                            icon = LoginIcon,
-                            accent = KlassFeaturePalette.routine(isDark).primary,
-                            isDark = isDark,
-                            hindSiliguri = hindSiliguri,
-                            showChevron = true,
-                            testTag = "menu_sign_in_button",
-                            onClick = onSignInClick,
+                        listOf(
+                            VisualTileSpec(
+                                icon = LoginIcon,
+                                label = "Sign In",
+                                accent = KlassFeaturePalette.routine(isDark).primary,
+                                testTag = "menu_sign_in_button",
+                                onClick = onSignInClick,
+                            ),
                         )
-                    }
-                }
+                    },
+                    isDark = isDark,
+                    hindSiliguri = hindSiliguri,
+                )
             }
         }
     }
-}
-
-@Composable
-private fun SocialMenuRow(
-    tile: MenuTileSpec,
-    isDark: Boolean,
-    hindSiliguri: FontFamily,
-) {
-    KlassNavigationRow(
-        title = tile.title,
-        subtitle = tile.subtitle,
-        icon = tile.icon,
-        accent = tile.accent.primary,
-        isDark = isDark,
-        hindSiliguri = hindSiliguri,
-        badgeText = tile.badgeText,
-        badgeColor = tile.accent.primary,
-        testTag = "menu_tile_${tile.id}",
-        onClick = tile.onClick,
-    )
 }
 
 @Composable
