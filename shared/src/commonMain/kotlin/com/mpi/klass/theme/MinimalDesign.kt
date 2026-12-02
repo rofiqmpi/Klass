@@ -12,6 +12,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -172,8 +174,8 @@ fun MinimalIconBadge(
 }
 
 /**
- * Minimal card: flat surfaceContainerLow, 12dp corners, 1dp outline,
- * elevation 0. Prefer over ad-hoc Surfaces with shadows/gradients.
+ * Minimal section: plain transparent content with a hairline divider below.
+ * No card, no border, no tile — lists use plain rows, never card surfaces.
  */
 @Composable
 fun MinimalCard(
@@ -182,16 +184,18 @@ fun MinimalCard(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
-        onClick = onClick ?: {},
-        enabled = onClick != null,
-        shape = RoundedCornerShape(MinimalTokens.cardRadius),
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant),
-        shadowElevation = 0.dp,
-        modifier = modifier.fillMaxWidth(),
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(
+                if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
+            ),
     ) {
         Box(modifier = Modifier.padding(MinimalTokens.cardPadding)) { content() }
+        HorizontalDivider(
+            thickness = 0.5.dp,
+            color = cs.outlineVariant.copy(alpha = 0.5f),
+        )
     }
 }
 

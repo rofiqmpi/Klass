@@ -888,8 +888,7 @@ private fun ProfileAllDetailsSections(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .padding(vertical = 8.dp),
             ) {
                 fields.chunked(cols).forEach { pair ->
                     Row(
@@ -1005,8 +1004,7 @@ private fun ProfileDetailsSubScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                        .padding(vertical = 8.dp),
                 ) {
                     fields.chunked(cols).forEach { pair ->
                         Row(
@@ -1363,20 +1361,14 @@ internal fun LoginPasswordSetupDialog(
                         .testTag("password_setup_new_input"),
                 )
 
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = panelSurface,
-                    border = BorderStroke(1.dp, borderSubtle),
+                // Password strength: plain rows, no card.
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("password_strength_card"),
+                        .testTag("password_strength_card")
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -1493,7 +1485,6 @@ internal fun LoginPasswordSetupDialog(
                             }
                         }
                     }
-                }
 
                 OutlinedTextField(
                     value = confirmPassword,
@@ -1572,31 +1563,26 @@ internal fun LoginPasswordSetupDialog(
                 )
 
                 errorMsg?.let { err ->
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = errorAccent.softTint,
-                        border = BorderStroke(1.dp, errorAccent.borderTint),
-                        modifier = Modifier.fillMaxWidth(),
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Icon(
-                                imageVector = WarningIcon,
-                                contentDescription = null,
-                                tint = errorAccent.primary,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Text(
-                                text = err.localized(),
-                                fontFamily = hindSiliguri,
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = errorAccent.primary,
-                            )
-                        }
+                        Icon(
+                            imageVector = WarningIcon,
+                            contentDescription = null,
+                            tint = errorAccent.primary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = err.localized(),
+                            fontFamily = hindSiliguri,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = errorAccent.primary,
+                        )
                     }
                 }
 

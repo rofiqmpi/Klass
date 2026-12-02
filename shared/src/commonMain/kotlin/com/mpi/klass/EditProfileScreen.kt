@@ -415,7 +415,6 @@ fun EditProfileContent(
                         Surface(
                             shape = CircleShape,
                             color = profileAccent.softTint,
-                            border = BorderStroke(0.75.dp, profileAccent.borderTint),
                             shadowElevation = 0.dp,
                             modifier = Modifier
                                 .align(Alignment.CenterEnd)
@@ -516,7 +515,6 @@ fun EditProfileContent(
                                 onClick = onCoverPhotoClick,
                                 shape = CircleShape,
                                 color = camBtnBg,
-                                border = BorderStroke(0.75.dp, camBtnBorder),
                                 shadowElevation = 0.dp,
                                 modifier = Modifier
                                     .align(Alignment.BottomEnd)
@@ -591,7 +589,6 @@ fun EditProfileContent(
                                 onClick = onAvatarClick,
                                 shape = CircleShape,
                                 color = camBtnBg,
-                                border = BorderStroke(0.75.dp, camBtnBorder),
                                 shadowElevation = 0.dp,
                                 modifier = Modifier
                                     .align(Alignment.BottomEnd)
@@ -1227,7 +1224,6 @@ private fun FbAccordionSection(
             Surface(
                 shape = CircleShape,
                 color = accent.copy(alpha = 0.14f),
-                border = BorderStroke(0.75.dp, accent.copy(alpha = 0.26f)),
                 modifier = Modifier.size(44.dp),
             ) {
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
@@ -1310,7 +1306,6 @@ private fun FbEditDetailRow(
         Surface(
             shape = CircleShape,
             color = badgeBg,
-            border = BorderStroke(0.75.dp, badgeBorder),
             shadowElevation = 0.dp,
             modifier = Modifier
                 .padding(top = 2.dp)
@@ -1363,7 +1358,6 @@ private fun FbEditDetailRow(
                     enabled = onPrivacyClick != null,
                     shape = CircleShape,
                     color = accent.copy(alpha = if (isDark) 0.16f else 0.09f),
-                    border = BorderStroke(0.5.dp, accent.copy(alpha = 0.28f)),
                     shadowElevation = 0.dp,
                     modifier = Modifier.padding(top = 2.dp),
                 ) {

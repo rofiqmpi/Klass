@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mpi.klass.theme.BookIcon
+import com.mpi.klass.theme.ProHairlineDivider
 import com.mpi.klass.theme.ProHeroCard
 import com.mpi.klass.theme.ProHeroLabel
 import com.mpi.klass.theme.CalendarDaysIcon
@@ -355,8 +356,7 @@ fun NotificationScreen(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .testTag("notifications_feed_list"),
-                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = navBarBottom + 28.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                contentPadding = PaddingValues(bottom = navBarBottom + 28.dp),
                             ) {
                                 // Hero: the next class owns the screen; the rest is a list.
                                 if (sortedAlerts.isNotEmpty()) {
@@ -634,30 +634,20 @@ private fun FacebookNotificationRow(
     onClick: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val unreadBg = accent.copy(alpha = if (isDark) 0.14f else 0.08f)
-    val rowBg = if (isUnread) {
-        unreadBg
-    } else if (isDark) {
-        cs.surfaceContainerLow.copy(alpha = 0.42f)
-    } else {
-        Color.White.copy(alpha = 0.52f)
-    }
     val ringBg = if (isDark) Color(0xFF0F172A) else Color.White
 
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(20.dp),
-        color = rowBg,
-        border = BorderStroke(1.dp, if (isUnread) accent.copy(alpha = 0.28f) else cs.outlineVariant.copy(alpha = 0.5f)),
-        shadowElevation = 0.dp,
+    // Plain row (clean minimal): no card, no border, no tinted background.
+    // Unread is shown by the bold title, the accent icon and the red dot.
+    Column(
         modifier = Modifier
             .fillMaxWidth()
+            .clickable { onClick() }
             .testTag(testTag),
     ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(14.dp),
+            .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -771,6 +761,7 @@ private fun FacebookNotificationRow(
             )
         }
     }
+        ProHairlineDivider(startIndent = 84.dp)
     }
 }
 

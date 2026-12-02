@@ -54,8 +54,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mpi.klass.theme.AutoModeIcon
 import com.mpi.klass.theme.ProSectionLabel
-import com.mpi.klass.theme.VisualTileGrid
-import com.mpi.klass.theme.VisualTileSpec
+import com.mpi.klass.theme.MinimalMenuList
+import com.mpi.klass.theme.MinimalMenuItemSpec
 import com.mpi.klass.theme.BookIcon
 import com.mpi.klass.theme.CalendarDaysIcon
 import com.mpi.klass.theme.CheckIcon
@@ -274,11 +274,12 @@ fun MenuScreen(
                     accent = KlassFeaturePalette.routine(isDark).primary,
                     hindSiliguri = hindSiliguri,
                 )
-                VisualTileGrid(
-                    tiles = academicTiles.map { tile ->
-                        VisualTileSpec(
+                MinimalMenuList(
+                    items = academicTiles.map { tile ->
+                        MinimalMenuItemSpec(
                             icon = tile.icon,
                             label = tile.title,
+                            subtitle = tile.subtitle,
                             accent = tile.accent.primary,
                             badgeText = tile.badgeText,
                             testTag = "menu_tile_${tile.id}",
@@ -295,11 +296,12 @@ fun MenuScreen(
                     accent = KlassFeaturePalette.routine(isDark).primary,
                     hindSiliguri = hindSiliguri,
                 )
-                VisualTileGrid(
-                    tiles = campusServicesTiles.map { tile ->
-                        VisualTileSpec(
+                MinimalMenuList(
+                    items = campusServicesTiles.map { tile ->
+                        MinimalMenuItemSpec(
                             icon = tile.icon,
                             label = tile.title,
+                            subtitle = tile.subtitle,
                             accent = tile.accent.primary,
                             badgeText = tile.badgeText,
                             testTag = "menu_tile_${tile.id}",
@@ -317,11 +319,12 @@ fun MenuScreen(
                         accent = KlassFeaturePalette.routine(isDark).primary,
                         hindSiliguri = hindSiliguri,
                     )
-                    VisualTileGrid(
-                        tiles = adminTiles.map { tile ->
-                            VisualTileSpec(
+                    MinimalMenuList(
+                        items = adminTiles.map { tile ->
+                            MinimalMenuItemSpec(
                                 icon = tile.icon,
                                 label = tile.title,
+                            subtitle = tile.subtitle,
                                 accent = tile.accent.primary,
                                 badgeText = tile.badgeText,
                                 testTag = "menu_tile_${tile.id}",
@@ -339,9 +342,9 @@ fun MenuScreen(
                     accent = KlassFeaturePalette.routine(isDark).primary,
                     hindSiliguri = hindSiliguri,
                 )
-                VisualTileGrid(
-                    tiles = listOf(
-                        VisualTileSpec(
+                MinimalMenuList(
+                    items = listOf(
+                        MinimalMenuItemSpec(
                             icon = PaletteIcon,
                             label = "Appearance",
                             accent = KlassFeaturePalette.routine(isDark).primary,
@@ -364,17 +367,17 @@ fun MenuScreen(
                     },
                     hindSiliguri = hindSiliguri,
                 )
-                VisualTileGrid(
-                    tiles = if (role != null) {
+                MinimalMenuList(
+                    items = if (role != null) {
                         listOf(
-                            VisualTileSpec(
+                            MinimalMenuItemSpec(
                                 icon = LogoutIcon,
                                 label = "Sign Out",
                                 accent = KlassFeaturePalette.routine(isDark).primary,
                                 testTag = "menu_logout_button",
                                 onClick = onSignOutClick,
                             ),
-                            VisualTileSpec(
+                            MinimalMenuItemSpec(
                                 icon = TrashCanIcon,
                                 label = "Delete Account",
                                 accent = KlassFeaturePalette.error(isDark).primary,
@@ -384,7 +387,7 @@ fun MenuScreen(
                         )
                     } else {
                         listOf(
-                            VisualTileSpec(
+                            MinimalMenuItemSpec(
                                 icon = LoginIcon,
                                 label = "Sign In",
                                 accent = KlassFeaturePalette.routine(isDark).primary,
@@ -455,9 +458,16 @@ fun AppearanceSubScreen(
                     val isSelected = currentThemeMode == mode
                     Surface(
                         onClick = { onThemeModeChange(mode) },
-                        color = if (isSelected) optionAccent.softTint else Color.Transparent,
+                        color = Color.Transparent,
+                        border = if (isSelected) {
+                            BorderStroke(1.dp, optionAccent.primary)
+                        } else {
+                            null
+                        },
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
                             .testTag("appearance_mode_${mode.name.lowercase()}"),
                     ) {
                         Row(
@@ -493,8 +503,7 @@ fun AppearanceSubScreen(
                                 )
                                 Text(
                                     text = desc,
-                                    fontSize = 13.sp,
-                                    fontFamily = hindSiliguri,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = hindSiliguri),
                                     color = cs.onSurfaceVariant,
                                 )
                             }
@@ -664,8 +673,7 @@ private fun SignInToggleRow(
             )
             Text(
                 text = subtitle,
-                fontSize = 13.sp,
-                fontFamily = hindSiliguri,
+                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = hindSiliguri),
                 color = cs.onSurfaceVariant,
             )
         }

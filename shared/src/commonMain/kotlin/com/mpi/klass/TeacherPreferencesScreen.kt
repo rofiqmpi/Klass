@@ -1,6 +1,7 @@
 package com.mpi.klass
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -57,6 +58,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mpi.klass.theme.BookIcon
+import com.mpi.klass.theme.ProHairlineDivider
 import com.mpi.klass.theme.CheckIcon
 import com.mpi.klass.theme.ClockIcon
 import com.mpi.klass.theme.ProSectionLabel
@@ -398,8 +400,7 @@ fun TeacherPreferencesScreen(
                                             if (shiftLocked) {
                                                 Text(
                                                     text = "Your shift is fixed to your employed shift.".localized(),
-                                                    fontSize = 13.sp,
-                                                    fontFamily = hindSiliguri,
+                                                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = hindSiliguri),
                                                     color = cs.onSurfaceVariant,
                                                 )
                                             }
@@ -439,7 +440,6 @@ fun TeacherPreferencesScreen(
                                                     Surface(
                                                         shape = CircleShape,
                                                         color = teachingAccent.softTint,
-                                                        border = BorderStroke(0.75.dp, teachingAccent.borderTint),
                                                         modifier = Modifier.size(44.dp),
                                                     ) {
                                                         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
@@ -455,9 +455,7 @@ fun TeacherPreferencesScreen(
                                                     Column(modifier = Modifier.weight(1f)) {
                                                         Text(
                                                             text = pref.label,
-                                                            fontSize = 16.5.sp,
-                                                            fontWeight = FontWeight.Bold,
-                                                            fontFamily = hindSiliguri,
+                                                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold, fontFamily = hindSiliguri),
                                                             color = if (isSelected) teachingAccent.primary else cs.onSurface,
                                                         )
                                                         Text(
@@ -551,76 +549,66 @@ fun TeacherPreferencesScreen(
                                     Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                                            .padding(vertical = 4.dp),
                                     ) {
                                         nonEmptySems.forEach { semKey ->
                                             val dayAccent = KlassFeaturePalette.routine(isDark)
                                             val codes = selectedBySemester[semKey].orEmpty().sorted()
-                                            Surface(
-                                                onClick = {
-                                                    wizardSem = semKey
-                                                    wizardStep = SubjectPickerStep.DEPT
-                                                },
-                                                shape = RoundedCornerShape(20.dp),
-                                                color = dayAccent.softTint,
-                                                border = BorderStroke(1.dp, dayAccent.borderTint),
-                                                shadowElevation = 0.dp,
+                                            Column(
                                                 modifier = Modifier.fillMaxWidth(),
                                             ) {
-                                                Column(
-                                                    modifier = Modifier.padding(14.dp),
-                                                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                                                ) {
-                                                    Row(
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                                    ) {
-                                                        Surface(
-                                                            shape = CircleShape,
-                                                            color = if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.65f),
-                                                            border = BorderStroke(0.75.dp, dayAccent.borderTint),
-                                                            modifier = Modifier.size(40.dp),
-                                                        ) {
-                                                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                                                Icon(
-                                                                    imageVector = BookIcon,
-                                                                    contentDescription = null,
-                                                                    tint = dayAccent.primary,
-                                                                    modifier = Modifier.size(20.dp),
-                                                                )
-                                                            }
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clickable {
+                                                            wizardSem = semKey
+                                                            wizardStep = SubjectPickerStep.DEPT
                                                         }
-                                                        Text(
-                                                            text = RoutineRules.semesterDisplayLabel(semKey),
-                                                            fontSize = 16.sp,
-                                                            fontWeight = FontWeight.Bold,
-                                                            fontFamily = hindSiliguri,
-                                                            color = cs.onSurface,
-                                                        )
-                                                        Spacer(modifier = Modifier.weight(1f))
+                                                        .padding(top = 12.dp, bottom = 12.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                ) {
+                                                    Surface(
+                                                        shape = CircleShape,
+                                                        color = dayAccent.softTint,
+                                                        modifier = Modifier.size(40.dp),
+                                                    ) {
+                                                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                                            Icon(
+                                                                imageVector = BookIcon,
+                                                                contentDescription = null,
+                                                                tint = dayAccent.primary,
+                                                                modifier = Modifier.size(20.dp),
+                                                            )
+                                                        }
+                                                    }
+                                                    Text(
+                                                        text = RoutineRules.semesterDisplayLabel(semKey),
+                                                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold, fontFamily = hindSiliguri),
+                                                        color = cs.onSurface,
+                                                        modifier = Modifier.weight(1f),
+                                                    )
+                                                    Text(
+                                                        text = "${codes.size} selected",
+                                                        style = MaterialTheme.typography.bodyMedium.copy(fontFamily = hindSiliguri),
+                                                        color = cs.onSurfaceVariant,
+                                                    )
+                                                }
+                                                LazyRow(
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                    modifier = Modifier.padding(bottom = 12.dp),
+                                                ) {
+                                                    items(codes) { code ->
                                                         VisualIconChip(
-                                                            icon = CheckIcon,
-                                                            label = "${codes.size} selected",
+                                                            icon = BookIcon,
+                                                            label = code,
                                                             accent = dayAccent.primary,
                                                             isDark = isDark,
                                                             hindSiliguri = hindSiliguri,
                                                         )
                                                     }
-                                                    LazyRow(
-                                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                    ) {
-                                                        items(codes) { code ->
-                                                            VisualIconChip(
-                                                                icon = BookIcon,
-                                                                label = code,
-                                                                accent = dayAccent.primary,
-                                                                isDark = isDark,
-                                                                hindSiliguri = hindSiliguri,
-                                                            )
-                                                        }
-                                                    }
                                                 }
+                                                ProHairlineDivider()
                                             }
                                         }
                                     }
@@ -986,9 +974,7 @@ private fun SubjectChecklistStepScreen(
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
                                                 text = book.title,
-                                                fontSize = 16.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                fontFamily = hindSiliguri,
+                                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold, fontFamily = hindSiliguri),
                                                 color = if (checked) dayAccent.primary else cs.onSurface,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,

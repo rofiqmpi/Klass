@@ -67,7 +67,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -76,10 +75,12 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mpi.klass.theme.BackArrowIcon
+import com.mpi.klass.theme.ProHairlineDivider
 import com.mpi.klass.theme.ProSectionLabel
 import com.mpi.klass.theme.BookIcon
 import com.mpi.klass.theme.CalendarDaysIcon
 import com.mpi.klass.theme.CheckIcon
+import com.mpi.klass.theme.CloseIcon
 import com.mpi.klass.theme.ClockIcon
 import com.mpi.klass.theme.DoorOpenIcon
 import com.mpi.klass.theme.GraduationCapIcon
@@ -125,8 +126,10 @@ internal fun ZedEngineWizardHost(
     wizardStep: Int,
     onWizardStepChange: (Int) -> Unit,
     books: List<LibraryBook>,
+    // Books are auto-loaded from the Book Library: every configured book is
+    // active for the generator, so the wizard has no book-selection step and
+    // no callback to change the active book set.
     activeBookIds: Set<String>,
-    onActiveBookIdsChange: (Set<String>) -> Unit,
     teachers: List<TeacherSchedulingPref>,
     activeTeacherEmails: Set<String>,
     onActiveTeacherEmailsChange: (Set<String>) -> Unit,
@@ -154,6 +157,7 @@ internal fun ZedEngineWizardHost(
     hindSiliguri: FontFamily,
     onRefreshData: () -> Unit,
     onSeedDemoCampus: (() -> Unit)? = null,
+    onOpenBookLibrary: () -> Unit = {},
     onHoldCompleteGenerate: () -> Unit,
     onPublishPlan: (RoutinePlan) -> Unit,
     onOpenExplorer: () -> Unit,
@@ -161,7 +165,6 @@ internal fun ZedEngineWizardHost(
 ) {
     val cs = MaterialTheme.colorScheme
     val genAccent = KlassFeaturePalette.routine(isDark)
-    val bookAccent = KlassFeaturePalette.routine(isDark)
     val teacherAccent = KlassFeaturePalette.routine(isDark)
     val roomAccent = KlassFeaturePalette.routine(isDark)
     val publishAccent = KlassFeaturePalette.success(isDark)
@@ -170,13 +173,12 @@ internal fun ZedEngineWizardHost(
         onWizardStepChange((wizardStep - 1).coerceAtLeast(0))
     }
 
-    if (wizardStep < 5) {
+    if (wizardStep < 4) {
         val stepMeta = when (wizardStep) {
-            0 -> Triple("Step 1 of 5 • Active Books", "${activeBookIds.size}/${books.size} selected", bookAccent.primary)
-            1 -> Triple("Step 2 of 5 • Active Teachers", "${activeTeacherEmails.size}/${teachers.size} selected", teacherAccent.primary)
-            2 -> Triple("Step 3 of 5 • Active Classrooms", "${activeClassroomIds.size}/${classrooms.size} selected", roomAccent.primary)
-            3 -> Triple("Step 4 of 5 • Schedule Settings", "$periodsPerDay periods/day • Practical 2–3p", genAccent.primary)
-            else -> Triple("Step 5 of 5 • Active Semesters", "${activeSemesters.size}/7 semesters", publishAccent.primary)
+            0 -> Triple("Step 1 of 4 • Active Teachers", "${activeTeacherEmails.size}/${teachers.size} selected", teacherAccent.primary)
+            1 -> Triple("Step 2 of 4 • Active Classrooms", "${activeClassroomIds.size}/${classrooms.size} selected", roomAccent.primary)
+            2 -> Triple("Step 3 of 4 • Schedule Settings", "$periodsPerDay periods/day • Practical 2–3p", genAccent.primary)
+            else -> Triple("Step 4 of 4 • Active Semesters", "${activeSemesters.size}/7 semesters", genAccent.primary)
         }
 
         Column(
@@ -200,19 +202,21 @@ internal fun ZedEngineWizardHost(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = stepMeta.first,
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = hindSiliguri,
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = hindSiliguri,
+                                ),
                                 color = cs.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 text = stepMeta.second,
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Medium,
-                                fontFamily = hindSiliguri,
-                                color = stepMeta.third,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontWeight = FontWeight.Medium,
+                                    fontFamily = hindSiliguri,
+                                ),
+                                color = cs.onSurfaceVariant,
                                 maxLines = 1,
                             )
                         }
@@ -229,14 +233,14 @@ internal fun ZedEngineWizardHost(
                         )
                     }
 
-                    // 5-Step Visual Progress: icon circles joined by a track
+                    // 4-Step Visual Progress: icon circles joined by a track
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        val stepIcons = listOf(BookIcon, PersonIcon, DoorOpenIcon, ClockIcon, CalendarDaysIcon)
+                        val stepIcons = listOf(PersonIcon, DoorOpenIcon, ClockIcon, CalendarDaysIcon)
                         stepIcons.forEachIndexed { idx, icon ->
                             val reached = idx <= wizardStep
                             val isCurrent = idx == wizardStep
@@ -246,7 +250,7 @@ internal fun ZedEngineWizardHost(
                                 color = if (reached && isCurrent) {
                                     stepMeta.third
                                 } else if (reached) {
-                                    stepMeta.third.copy(alpha = if (isDark) 0.26f else 0.16f)
+                                    cs.primaryContainer
                                 } else {
                                     cs.surfaceContainerHighest
                                 },
@@ -263,7 +267,7 @@ internal fun ZedEngineWizardHost(
                                         tint = if (reached && isCurrent) {
                                             Color.White
                                         } else if (reached) {
-                                            stepMeta.third
+                                            cs.onPrimaryContainer
                                         } else {
                                             cs.onSurfaceVariant
                                         },
@@ -297,23 +301,18 @@ internal fun ZedEngineWizardHost(
                     label = "ZedWizardStepTransition",
                 ) { step ->
                     when (step) {
-                        0 -> WizardBooksStep(
+                        0 -> WizardTeachersStep(
                             books = books,
-                            activeBookIds = activeBookIds,
-                            onActiveBookIdsChange = onActiveBookIdsChange,
-                            isDark = isDark,
-                            hindSiliguri = hindSiliguri,
-                        )
-                        1 -> WizardTeachersStep(
                             teachers = teachers,
                             activeTeacherEmails = activeTeacherEmails,
                             onActiveTeacherEmailsChange = onActiveTeacherEmailsChange,
                             isSeedingDemo = isSeedingDemo,
                             onSeedDemoCampus = onSeedDemoCampus,
+                            onOpenBookLibrary = onOpenBookLibrary,
                             isDark = isDark,
                             hindSiliguri = hindSiliguri,
                         )
-                        2 -> WizardClassroomsStep(
+                        1 -> WizardClassroomsStep(
                             classrooms = classrooms,
                             activeClassroomIds = activeClassroomIds,
                             onActiveClassroomIdsChange = onActiveClassroomIdsChange,
@@ -322,7 +321,7 @@ internal fun ZedEngineWizardHost(
                             isDark = isDark,
                             hindSiliguri = hindSiliguri,
                         )
-                        3 -> WizardScheduleSettingsStep(
+                        2 -> WizardScheduleSettingsStep(
                             shift1Start = shift1Start,
                             shift2Start = shift2Start,
                             periodDuration = periodDuration,
@@ -349,11 +348,11 @@ internal fun ZedEngineWizardHost(
 
             // Bottom Wizard Navigation Bar (Back / Next). Next stays
             // disabled until the current step has a valid selection.
+            // Books need no validation: they are auto-loaded from the library.
             val nextEnabled = when (wizardStep) {
-                0 -> activeBookIds.isNotEmpty()
-                1 -> activeTeacherEmails.isNotEmpty()
-                2 -> activeClassroomIds.isNotEmpty()
-                4 -> activeSemesters.isNotEmpty()
+                0 -> activeTeacherEmails.isNotEmpty()
+                1 -> activeClassroomIds.isNotEmpty()
+                3 -> activeSemesters.isNotEmpty()
                 else -> true
             }
             Surface(
@@ -381,7 +380,7 @@ internal fun ZedEngineWizardHost(
                         )
                     }
                     KlassPrimaryButton(
-                        text = if (wizardStep == 4) "Continue to Generate" else "Next Step",
+                        text = if (wizardStep == 3) "Continue to Generate" else "Next Step",
                         icon = RightArrowIcon,
                         hindSiliguri = hindSiliguri,
                         isDark = isDark,
@@ -393,13 +392,11 @@ internal fun ZedEngineWizardHost(
                         testTag = "wizard_next_button",
                         onClick = {
                             when {
-                                wizardStep == 0 && activeBookIds.isEmpty() ->
-                                    showToast("Select at least one active book.".localized())
-                                wizardStep == 1 && activeTeacherEmails.isEmpty() ->
+                                wizardStep == 0 && activeTeacherEmails.isEmpty() ->
                                     showToast("Select at least one active teacher.".localized())
-                                wizardStep == 2 && activeClassroomIds.isEmpty() ->
+                                wizardStep == 1 && activeClassroomIds.isEmpty() ->
                                     showToast("Select at least one active classroom.".localized())
-                                wizardStep == 4 && activeSemesters.isEmpty() ->
+                                wizardStep == 3 && activeSemesters.isEmpty() ->
                                     showToast("Select at least one active semester.".localized())
                                 else -> onWizardStepChange(wizardStep + 1)
                             }
@@ -424,7 +421,7 @@ internal fun ZedEngineWizardHost(
             isProcessing = isProcessing,
             isDark = isDark,
             hindSiliguri = hindSiliguri,
-            onBackToSetup = { onWizardStepChange(4) },
+            onBackToSetup = { onWizardStepChange(3) },
             onHoldCompleteGenerate = onHoldCompleteGenerate,
             onPublishPlan = onPublishPlan,
             onOpenExplorer = onOpenExplorer,
@@ -434,242 +431,14 @@ internal fun ZedEngineWizardHost(
 }
 
 @Composable
-private fun WizardBooksStep(
-    books: List<LibraryBook>,
-    activeBookIds: Set<String>,
-    onActiveBookIdsChange: (Set<String>) -> Unit,
-    isDark: Boolean,
-    hindSiliguri: FontFamily,
-) {
-    val cs = MaterialTheme.colorScheme
-    val bookAccent = KlassFeaturePalette.routine(isDark)
-    val successAccent = KlassFeaturePalette.success(isDark)
-    val errorAccent = KlassFeaturePalette.error(isDark)
-
-    var searchQuery by remember { mutableStateOf("") }
-    var deptFilter by remember { mutableStateOf("ALL") }
-
-    val filteredBooks = remember(books, searchQuery, deptFilter) {
-        val q = searchQuery.trim().lowercase()
-        books.filter { book ->
-            val deptOk = deptFilter == "ALL" ||
-                book.departmentSemesters.keys.any { RoutineRules.normalizeDepartmentShort(it) == deptFilter }
-            val queryOk = q.isBlank() ||
-                book.title.lowercase().contains(q) ||
-                book.subjectCode.lowercase().contains(q)
-            deptOk && queryOk
-        }
-    }
-
-    Column(modifier = Modifier.fillMaxSize()) {
-        // Search + Activate All / Deactivate All Controls
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                singleLine = true,
-                leadingIcon = {
-                    Icon(
-                        imageVector = SearchIcon,
-                        contentDescription = null,
-                        tint = bookAccent.primary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                },
-                placeholder = {
-                    Text(
-                        text = "Search books by title or code".localized(),
-                        fontFamily = hindSiliguri,
-                        fontSize = 14.sp,
-                    )
-                },
-                shape = RoundedCornerShape(16.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = bookAccent.primary,
-                    unfocusedBorderColor = cs.outlineVariant,
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("wizard_books_search"),
-            )
-
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val depts = listOf("ALL") + RoutineRules.TECH_DEPARTMENTS
-                itemsIndexed(depts) { _, dept ->
-                    val chipAccent = if (dept == "ALL") bookAccent.primary else KlassFeaturePalette.routine(isDark).primary
-                    MinimalIconChip(
-                        label = if (dept == "ALL") "All Depts" else dept,
-                        selected = deptFilter == dept,
-                        accent = chipAccent,
-                        isDark = isDark,
-                        hindSiliguri = hindSiliguri,
-                        onClick = { deptFilter = dept },
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                KlassTonalButton(
-                    text = "Activate All".localized(),
-                    icon = CheckIcon,
-                    accent = successAccent.primary,
-                    isDark = isDark,
-                    hindSiliguri = hindSiliguri,
-                    height = 42.dp,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("wizard_books_activate_all"),
-                    onClick = {
-                        onActiveBookIdsChange(books.map { it.id }.toSet())
-                    },
-                )
-                KlassTonalButton(
-                    text = "Deactivate All".localized(),
-                    accent = errorAccent.primary,
-                    isDark = isDark,
-                    hindSiliguri = hindSiliguri,
-                    height = 42.dp,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("wizard_books_deactivate_all"),
-                    onClick = {
-                        onActiveBookIdsChange(emptySet())
-                    },
-                )
-            }
-        }
-
-        if (filteredBooks.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(24.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                KlassEmptyState(
-                    icon = BookIcon,
-                    title = "No Books Found".localized(),
-                    subtitle = "Adjust the search query or department filter.".localized(),
-                    accent = bookAccent.primary,
-                    isDark = isDark,
-                    hindSiliguri = hindSiliguri,
-                )
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                items(filteredBooks, key = { it.id }) { book ->
-                    val isActive = book.id in activeBookIds
-                    val accent = KlassFeaturePalette.routine(isDark)
-                    val deptsSummary = book.departmentSemesters.keys
-                        .map { RoutineRules.normalizeDepartmentShort(it) }
-                        .distinct()
-                        .joinToString(", ")
-
-                    Surface(
-                        onClick = {
-                            onActiveBookIdsChange(
-                                if (isActive) activeBookIds - book.id else activeBookIds + book.id
-                            )
-                        },
-                        shape = RoundedCornerShape(20.dp),
-                        color = accent.softTint,
-                        border = BorderStroke(1.dp, accent.borderTint),
-                        shadowElevation = 0.dp,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.65f),
-                                border = BorderStroke(0.75.dp, accent.borderTint),
-                                modifier = Modifier.size(52.dp),
-                            ) {
-                                Column(
-                                    modifier = Modifier.fillMaxSize(),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center,
-                                ) {
-                                    Icon(
-                                        imageVector = BookIcon,
-                                        contentDescription = null,
-                                        tint = accent.primary,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                    Text(
-                                        text = book.subjectCode,
-                                        fontSize = 9.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        fontFamily = hindSiliguri,
-                                        color = accent.primary,
-                                        maxLines = 1,
-                                    )
-                                }
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = book.title,
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontFamily = hindSiliguri,
-                                    color = cs.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = "$deptsSummary • ${book.theoryClassesPerWeek}T + ${book.practicalClassesPerWeek}P",
-                                    fontSize = 12.5.sp,
-                                    fontFamily = hindSiliguri,
-                                    color = cs.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            Switch(
-                                checked = isActive,
-                                onCheckedChange = { checked ->
-                                    onActiveBookIdsChange(
-                                        if (checked) activeBookIds + book.id else activeBookIds - book.id
-                                    )
-                                },
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.White,
-                                    checkedTrackColor = bookAccent.primary,
-                                ),
-                                modifier = Modifier.testTag("wizard_book_switch_${book.subjectCode}"),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun WizardTeachersStep(
+    books: List<LibraryBook>,
     teachers: List<TeacherSchedulingPref>,
     activeTeacherEmails: Set<String>,
     onActiveTeacherEmailsChange: (Set<String>) -> Unit,
     isSeedingDemo: Boolean = false,
     onSeedDemoCampus: (() -> Unit)? = null,
+    onOpenBookLibrary: (() -> Unit)? = null,
     isDark: Boolean,
     hindSiliguri: FontFamily,
 ) {
@@ -677,16 +446,33 @@ private fun WizardTeachersStep(
     val teacherAccent = KlassFeaturePalette.routine(isDark)
     val successAccent = KlassFeaturePalette.success(isDark)
     val errorAccent = KlassFeaturePalette.error(isDark)
+    val bookAccent = KlassFeaturePalette.routine(isDark)
     var searchQuery by remember { mutableStateOf("") }
+
+    // Smart: a teacher is "ready" only when at least one subject is assigned.
+    // Teachers without subjects cannot be scheduled by the engine, so they
+    // sort last, get flagged, and can be excluded in one tap.
+    val readyEmails = remember(teachers) {
+        teachers.filter { it.semesterSubjects.values.any { subjects -> subjects.isNotEmpty() } }
+            .map { it.email.trim().lowercase() }.toSet()
+    }
+    val incompleteCount = remember(teachers, readyEmails) {
+        teachers.count { it.email.trim().lowercase() !in readyEmails }
+    }
+    val readyActiveCount = remember(teachers, activeTeacherEmails, readyEmails) {
+        teachers.count { it.email.trim().lowercase() in activeTeacherEmails && it.email.trim().lowercase() in readyEmails }
+    }
 
     val filteredTeachers = remember(teachers, searchQuery) {
         val q = searchQuery.trim().lowercase()
-        if (q.isBlank()) teachers
+        val matched = if (q.isBlank()) teachers
         else teachers.filter {
             it.name.lowercase().contains(q) ||
                 it.department.lowercase().contains(q) ||
                 it.shift.lowercase().contains(q)
         }
+        // Ready teachers first, incomplete (no subjects) last.
+        matched.sortedByDescending { it.email.trim().lowercase() in readyEmails }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -718,6 +504,98 @@ private fun WizardTeachersStep(
                 ),
                 modifier = Modifier.fillMaxWidth(),
             )
+
+            // Smart: books are auto-loaded from the Book Library. When the
+            // library is empty, show one short inline state with ONE action.
+            if (books.isEmpty()) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 20.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = bookAccent.softTint,
+                            modifier = Modifier.size(36.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                Icon(
+                                    imageVector = BookIcon,
+                                    contentDescription = null,
+                                    tint = bookAccent.primary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                        Text(
+                            text = "No books in the Book Library yet.".localized(),
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = hindSiliguri,
+                            color = cs.onSurface,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (onOpenBookLibrary != null) {
+                            KlassTonalButton(
+                                text = "Add Books".localized(),
+                                icon = BookIcon,
+                                accent = bookAccent.primary,
+                                isDark = isDark,
+                                hindSiliguri = hindSiliguri,
+                                height = 36.dp,
+                                modifier = Modifier.testTag("wizard_add_books_button"),
+                                onClick = onOpenBookLibrary,
+                            )
+                        }
+                    }
+                    ProHairlineDivider()
+                }
+            }
+
+            // Smart readiness summary: ready teachers vs teachers with no
+            // subjects assigned yet, with a one-tap fix.
+            if (teachers.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = if (incompleteCount > 0) {
+                            "$readyActiveCount/${readyEmails.size} ready • $incompleteCount need subjects"
+                        } else {
+                            "${readyEmails.size} teachers ready"
+                        },
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = hindSiliguri,
+                        color = if (incompleteCount > 0) errorAccent.primary else successAccent.primary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (incompleteCount > 0) {
+                        KlassTonalButton(
+                            text = "Exclude $incompleteCount".localized(),
+                            icon = CloseIcon,
+                            accent = errorAccent.primary,
+                            isDark = isDark,
+                            hindSiliguri = hindSiliguri,
+                            height = 34.dp,
+                            modifier = Modifier.testTag("wizard_teachers_exclude_incomplete"),
+                            onClick = {
+                                onActiveTeacherEmailsChange(
+                                    activeTeacherEmails - teachers
+                                        .filter { it.email.trim().lowercase() !in readyEmails }
+                                        .map { it.email.trim().lowercase() }.toSet()
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -773,8 +651,7 @@ private fun WizardTeachersStep(
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(bottom = 18.dp),
             ) {
                 itemsIndexed(filteredTeachers, key = { _, teacher -> teacher.email.trim().lowercase() }) { idx, teacher ->
                     val cleanEmail = teacher.email.trim().lowercase()
@@ -784,56 +661,53 @@ private fun WizardTeachersStep(
                     val subjectCount = teacher.semesterSubjects.values.sumOf { it.size }
                     val displayName = teacher.name.ifBlank { cleanEmail.substringBefore("@") }
 
-                    Surface(
-                        onClick = {
-                            onActiveTeacherEmailsChange(
-                                if (isActive) activeTeacherEmails - cleanEmail
-                                else activeTeacherEmails + cleanEmail
-                            )
-                        },
-                        shape = RoundedCornerShape(20.dp),
-                        color = deptColor.softTint,
-                        border = BorderStroke(1.dp, deptColor.borderTint),
-                        shadowElevation = 0.dp,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(14.dp),
+                                .clickable {
+                                    onActiveTeacherEmailsChange(
+                                        if (isActive) activeTeacherEmails - cleanEmail
+                                        else activeTeacherEmails + cleanEmail
+                                    )
+                                }
+                                .padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             Surface(
                                 shape = CircleShape,
-                                color = if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.65f),
-                                border = BorderStroke(0.75.dp, deptColor.borderTint),
-                                modifier = Modifier.size(56.dp),
+                                color = deptColor.softTint,
+                                modifier = Modifier.size(40.dp),
                             ) {
                                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                                     Icon(
                                         imageVector = PersonIcon,
                                         contentDescription = null,
                                         tint = deptColor.primary,
-                                        modifier = Modifier.size(26.dp),
+                                        modifier = Modifier.size(20.dp),
                                     )
                                 }
                             }
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
                                 Text(
                                     text = displayName,
-                                    fontSize = 15.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontFamily = hindSiliguri,
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold, fontFamily = hindSiliguri),
                                     color = cs.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    text = "$dept • ${teacher.shift.ifBlank { "All Shifts" }} • $subjectCount subjects",
-                                    fontSize = 12.5.sp,
-                                    fontFamily = hindSiliguri,
-                                    color = cs.onSurfaceVariant,
+                                    text = if (subjectCount == 0) {
+                                        "$dept • ${teacher.shift.ifBlank { "All Shifts" }} • Needs subjects"
+                                    } else {
+                                        "$dept • ${teacher.shift.ifBlank { "All Shifts" }} • $subjectCount subjects"
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = hindSiliguri),
+                                    color = if (subjectCount == 0) errorAccent.primary else cs.onSurfaceVariant,
                                     maxLines = 1,
                                 )
                             }
@@ -852,6 +726,7 @@ private fun WizardTeachersStep(
                                 modifier = Modifier.testTag("wizard_teacher_switch_$idx"),
                             )
                         }
+                        ProHairlineDivider()
                     }
                 }
             }
@@ -875,13 +750,37 @@ private fun WizardClassroomsStep(
     val successAccent = KlassFeaturePalette.success(isDark)
     val errorAccent = KlassFeaturePalette.error(isDark)
 
+    // Smart summary: how many Theory rooms and Labs are available.
+    val theoryCount = remember(classrooms) { classrooms.count { it.roomType == ClassroomType.THEORY } }
+    val labCount = remember(classrooms) { classrooms.count { it.roomType == ClassroomType.LAB } }
+
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            if (classrooms.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "$theoryCount Theory • $labCount Labs • ${activeClassroomIds.size}/${classrooms.size} active",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = hindSiliguri,
+                        color = roomAccent.primary,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
             KlassTonalButton(
                 text = "Activate All".localized(),
                 icon = CheckIcon,
@@ -901,6 +800,7 @@ private fun WizardClassroomsStep(
                 modifier = Modifier.weight(1f),
                 onClick = { onActiveClassroomIdsChange(emptySet()) },
             )
+            }
         }
 
         if (classrooms.isEmpty()) {
@@ -928,8 +828,7 @@ private fun WizardClassroomsStep(
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(bottom = 18.dp),
             ) {
                 items(classrooms, key = { it.id }) { room ->
                     val isActive = room.id in activeClassroomIds
@@ -939,53 +838,46 @@ private fun WizardClassroomsStep(
                     val nearTag = if (nearList.isNotEmpty()) "Near ${nearList.joinToString(", ")}" else "All Depts"
                     val typeTag = if (isLab) room.effectiveLabSpecialty().label else room.roomType.label
 
-                    Surface(
-                        onClick = {
-                            onActiveClassroomIdsChange(
-                                if (isActive) activeClassroomIds - room.id
-                                else activeClassroomIds + room.id
-                            )
-                        },
-                        shape = RoundedCornerShape(20.dp),
-                        color = rAccent.softTint,
-                        border = BorderStroke(1.dp, rAccent.borderTint),
-                        shadowElevation = 0.dp,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(14.dp),
+                                .clickable {
+                                    onActiveClassroomIdsChange(
+                                        if (isActive) activeClassroomIds - room.id
+                                        else activeClassroomIds + room.id
+                                    )
+                                }
+                                .padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             Surface(
                                 shape = CircleShape,
-                                color = if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.65f),
-                                border = BorderStroke(0.75.dp, rAccent.borderTint),
-                                modifier = Modifier.size(56.dp),
+                                color = rAccent.softTint,
+                                modifier = Modifier.size(40.dp),
                             ) {
                                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                                     Icon(
                                         imageVector = DoorOpenIcon,
                                         contentDescription = null,
                                         tint = rAccent.primary,
-                                        modifier = Modifier.size(26.dp),
+                                        modifier = Modifier.size(20.dp),
                                     )
                                 }
                             }
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
                                 Text(
                                     text = "Room ${room.roomNumber}",
-                                    fontSize = 15.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontFamily = hindSiliguri,
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold, fontFamily = hindSiliguri),
                                     color = cs.onSurface,
                                 )
                                 Text(
                                     text = "$typeTag • $nearTag",
-                                    fontSize = 12.5.sp,
-                                    fontFamily = hindSiliguri,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = hindSiliguri),
                                     color = cs.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -1006,6 +898,7 @@ private fun WizardClassroomsStep(
                                 modifier = Modifier.testTag("wizard_room_switch_${room.roomNumber}"),
                             )
                         }
+                        ProHairlineDivider()
                     }
                 }
             }
@@ -1033,6 +926,8 @@ private fun WizardScheduleSettingsStep(
     val genAccent = KlassFeaturePalette.routine(isDark)
     val bookAccent = KlassFeaturePalette.routine(isDark)
     val teacherAccent = KlassFeaturePalette.routine(isDark)
+    var shift1PickerOpen by remember { mutableStateOf(false) }
+    var shift2PickerOpen by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -1058,21 +953,49 @@ private fun WizardScheduleSettingsStep(
                 ) {
                     OutlinedTextField(
                         value = shift1Start,
-                        onValueChange = onShift1Change,
+                        onValueChange = {},
+                        readOnly = true,
                         singleLine = true,
                         label = { Text("1st Shift (24h)".localized(), fontFamily = hindSiliguri) },
-                        textStyle = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, fontFamily = hindSiliguri),
+                        trailingIcon = {
+                            Icon(
+                                imageVector = ClockIcon,
+                                contentDescription = null,
+                                tint = genAccent.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = hindSiliguri,
+                        ),
                         shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { shift1PickerOpen = true },
                     )
                     OutlinedTextField(
                         value = shift2Start,
-                        onValueChange = onShift2Change,
+                        onValueChange = {},
+                        readOnly = true,
                         singleLine = true,
                         label = { Text("2nd Shift (24h)".localized(), fontFamily = hindSiliguri) },
-                        textStyle = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, fontFamily = hindSiliguri),
+                        trailingIcon = {
+                            Icon(
+                                imageVector = ClockIcon,
+                                contentDescription = null,
+                                tint = genAccent.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = hindSiliguri,
+                        ),
                         shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { shift2PickerOpen = true },
                     )
                 }
 
@@ -1080,7 +1003,7 @@ private fun WizardScheduleSettingsStep(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    WizardStepperCard(
+                    WizardStepperControl(
                         label = "Duration".localized(),
                         valueText = "$periodDuration min",
                         accent = genAccent.primary,
@@ -1090,7 +1013,7 @@ private fun WizardScheduleSettingsStep(
                         onPlus = { if (periodDuration < 75) onDurationChange(periodDuration + 5) },
                         modifier = Modifier.weight(1f),
                     )
-                    WizardStepperCard(
+                    WizardStepperControl(
                         label = "Periods / Day".localized(),
                         valueText = "$periodsPerDay",
                         accent = bookAccent.primary,
@@ -1100,6 +1023,58 @@ private fun WizardScheduleSettingsStep(
                         onPlus = { if (periodsPerDay < 10) onPeriodsPerDayChange(periodsPerDay + 1) },
                         modifier = Modifier.weight(1f),
                     )
+                }
+
+                // Smart day preview: the school day these settings produce,
+                // computed live from shift start + periods × duration.
+                val shift1End = remember(shift1Start, periodDuration, periodsPerDay) {
+                    val start = RoutineRules.parseMinutesFromHhMm(shift1Start, 8 * 60)
+                    RoutineRules.formatMinutesToTime(start + periodsPerDay * periodDuration)
+                }
+                val shift2End = remember(shift2Start, periodDuration, periodsPerDay) {
+                    val start = RoutineRules.parseMinutesFromHhMm(shift2Start, 13 * 60 + 30)
+                    RoutineRules.formatMinutesToTime(start + periodsPerDay * periodDuration)
+                }
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = ClockIcon,
+                            contentDescription = null,
+                            tint = genAccent.primary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = "1st shift $shift1Start – $shift1End • $periodsPerDay × $periodDuration min",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = hindSiliguri,
+                            color = cs.onSurface,
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = ClockIcon,
+                            contentDescription = null,
+                            tint = genAccent.primary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = "2nd shift $shift2Start – $shift2End • $periodsPerDay × $periodDuration min",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = hindSiliguri,
+                            color = cs.onSurface,
+                        )
+                    }
                 }
             }
         }
@@ -1146,11 +1121,37 @@ private fun WizardScheduleSettingsStep(
                 }
             }
         }
+        if (shift1PickerOpen) {
+            KlassTimePickerDialog(
+                initialTime24h = shift1Start,
+                title = "1st Shift Start".localized(),
+                accent = genAccent.primary,
+                hindSiliguri = hindSiliguri,
+                onDismiss = { shift1PickerOpen = false },
+                onConfirm = {
+                    onShift1Change(it)
+                    shift1PickerOpen = false
+                },
+            )
+        }
+        if (shift2PickerOpen) {
+            KlassTimePickerDialog(
+                initialTime24h = shift2Start,
+                title = "2nd Shift Start".localized(),
+                accent = genAccent.primary,
+                hindSiliguri = hindSiliguri,
+                onDismiss = { shift2PickerOpen = false },
+                onConfirm = {
+                    onShift2Change(it)
+                    shift2PickerOpen = false
+                },
+            )
+        }
     }
 }
 
 @Composable
-private fun WizardStepperCard(
+private fun WizardStepperControl(
     label: String,
     valueText: String,
     accent: Color,
@@ -1161,52 +1162,46 @@ private fun WizardStepperCard(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = accent.copy(alpha = if (isDark) 0.14f else 0.08f),
-        border = BorderStroke(0.75.dp, accent.copy(alpha = 0.28f)),
-        modifier = modifier,
-    ) {
-        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-            Text(
-                text = label,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                fontFamily = hindSiliguri,
-                color = cs.onSurfaceVariant,
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+    // Plain control (clean minimal): grey label + − value + row, no card.
+    Column(modifier = modifier) {
+        Text(
+            text = label,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            fontFamily = hindSiliguri,
+            color = cs.onSurfaceVariant,
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Surface(
+                onClick = onMinus,
+                shape = CircleShape,
+                color = accent.copy(alpha = if (isDark) 0.26f else 0.16f),
+                modifier = Modifier.size(36.dp),
             ) {
-                Surface(
-                    onClick = onMinus,
-                    shape = CircleShape,
-                    color = accent.copy(alpha = if (isDark) 0.26f else 0.16f),
-                    modifier = Modifier.size(36.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text("−".localized(), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = accent)
-                    }
+                Box(contentAlignment = Alignment.Center) {
+                    Text("−".localized(), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = accent)
                 }
-                Text(
-                    text = valueText,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = hindSiliguri,
-                    color = cs.onSurface,
-                )
-                Surface(
-                    onClick = onPlus,
-                    shape = CircleShape,
-                    color = accent.copy(alpha = if (isDark) 0.26f else 0.16f),
-                    modifier = Modifier.size(36.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text("+".localized(), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = accent)
-                    }
+            }
+            Text(
+                text = valueText,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = hindSiliguri,
+                color = cs.onSurface,
+            )
+            Surface(
+                onClick = onPlus,
+                shape = CircleShape,
+                color = accent.copy(alpha = if (isDark) 0.26f else 0.16f),
+                modifier = Modifier.size(36.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text("+".localized(), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = accent)
                 }
             }
         }
@@ -1226,8 +1221,7 @@ private fun WizardSemestersStep(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(top = 10.dp, bottom = 18.dp),
     ) {
         item {
             Row(
@@ -1257,26 +1251,19 @@ private fun WizardSemestersStep(
         itemsIndexed(RoutineRules.ALL_SEMESTER_KEYS) { idx, sem ->
             val checked = sem in activeSemesters
             val accent = KlassFeaturePalette.routine(isDark)
-            Surface(
-                onClick = { onToggleSemester(sem) },
-                shape = RoundedCornerShape(20.dp),
-                color = accent.softTint,
-                border = BorderStroke(1.dp, accent.borderTint),
-                shadowElevation = 0.dp,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(14.dp),
+                        .clickable { onToggleSemester(sem) }
+                        .padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.65f),
-                        border = BorderStroke(0.75.dp, accent.borderTint),
-                        modifier = Modifier.size(48.dp),
+                        color = accent.softTint,
+                        modifier = Modifier.size(40.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                             Text(
@@ -1288,18 +1275,18 @@ private fun WizardSemestersStep(
                             )
                         }
                     }
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
                         Text(
                             text = RoutineRules.semesterDisplayLabel(sem),
-                            fontSize = 15.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            fontFamily = hindSiliguri,
+                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold, fontFamily = hindSiliguri),
                             color = cs.onSurface,
                         )
                         Text(
                             text = if (checked) "Included in Zed engine run" else "Excluded",
-                            fontSize = 12.5.sp,
-                            fontFamily = hindSiliguri,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontFamily = hindSiliguri),
                             color = cs.onSurfaceVariant,
                         )
                     }
@@ -1313,6 +1300,7 @@ private fun WizardSemestersStep(
                         modifier = Modifier.testTag("wizard_sem_switch_${idx + 1}"),
                     )
                 }
+                ProHairlineDivider()
             }
         }
     }
@@ -1515,7 +1503,7 @@ private fun ZedHoldGenerateDisplay(
         val stageH = with(density) { maxHeight.toPx() }
         val bowButtonHeightPx = with(density) { 64.dp.toPx() }
 
-        // Top-left back button to step 5
+        // Top-left back button to step 4 (Active Semesters)
         Surface(
             onClick = onBackToSetup,
             shape = CircleShape,
@@ -1563,7 +1551,6 @@ private fun ZedHoldGenerateDisplay(
                 Surface(
                     shape = CircleShape,
                     color = genAccent.softTint,
-                    border = BorderStroke(1.dp, genAccent.borderTint),
                     modifier = Modifier.size(64.dp),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -1634,59 +1621,55 @@ private fun ZedHoldGenerateDisplay(
                 val plan = currentPlan
                 if (plan != null) {
                     val isLive = plan.status.equals("PUBLISHED", ignoreCase = true)
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = cs.surfaceContainerLow,
-                        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(
-                                text = "${plan.status} • ${plan.entries.size} class slots",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = hindSiliguri,
-                                color = if (isLive) publishAccent.primary else genAccent.primary,
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ProHairlineDivider()
+                    Text(
+                        text = "${plan.status} • ${plan.entries.size} class slots",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = hindSiliguri,
+                        color = if (isLive) publishAccent.primary else genAccent.primary,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        KlassTonalButton(
+                            text = "Explore".localized(),
+                            icon = CalendarDaysIcon,
+                            accent = genAccent.primary,
+                            isDark = isDark,
+                            hindSiliguri = hindSiliguri,
+                            height = 38.dp,
+                            onClick = onOpenExplorer,
+                        )
+                        if (!isLive) {
+                            KlassTonalButton(
+                                text = "Publish Live".localized(),
+                                icon = CheckIcon,
+                                accent = publishAccent.primary,
+                                isDark = isDark,
+                                hindSiliguri = hindSiliguri,
+                                height = 38.dp,
+                                testTag = "publish_routine_button",
+                                onClick = { onPublishPlan(plan) },
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                KlassTonalButton(
-                                    text = "Explore".localized(),
-                                    icon = CalendarDaysIcon,
-                                    accent = genAccent.primary,
-                                    isDark = isDark,
-                                    hindSiliguri = hindSiliguri,
-                                    height = 38.dp,
-                                    onClick = onOpenExplorer,
-                                )
-                                if (!isLive) {
-                                    KlassTonalButton(
-                                        text = "Publish Live".localized(),
-                                        icon = CheckIcon,
-                                        accent = publishAccent.primary,
-                                        isDark = isDark,
-                                        hindSiliguri = hindSiliguri,
-                                        height = 38.dp,
-                                        testTag = "publish_routine_button",
-                                        onClick = { onPublishPlan(plan) },
-                                    )
-                                }
-                                if (plan.conflicts.isNotEmpty()) {
-                                    KlassTonalButton(
-                                        text = "${plan.conflicts.size} Conflicts",
-                                        icon = WarningIcon,
-                                        accent = conflictAccent.primary,
-                                        isDark = isDark,
-                                        hindSiliguri = hindSiliguri,
-                                        height = 38.dp,
-                                        onClick = onOpenConflicts,
-                                    )
-                                }
-                            }
+                        }
+                        if (plan.conflicts.isNotEmpty()) {
+                            KlassTonalButton(
+                                text = "${plan.conflicts.size} Conflicts",
+                                icon = WarningIcon,
+                                accent = conflictAccent.primary,
+                                isDark = isDark,
+                                hindSiliguri = hindSiliguri,
+                                height = 38.dp,
+                                onClick = onOpenConflicts,
+                            )
                         }
                     }
+                    ProHairlineDivider()
+                }
                 }
             }
         }
@@ -1837,7 +1820,7 @@ private fun ZedHoldGenerateDisplay(
                             awaitFirstDown(requireUnconsumed = false)
                             if (isProcessing) return@awaitEachGesture
                             if (activeBookIds.isEmpty()) {
-                                showToast("Please activate at least one book first.".localized())
+                                showToast("No books in the Book Library yet — add books first.".localized())
                                 return@awaitEachGesture
                             }
                             if (activeTeacherEmails.isEmpty()) {
