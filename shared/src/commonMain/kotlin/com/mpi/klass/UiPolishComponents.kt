@@ -372,8 +372,8 @@ internal fun GoogleTopAppBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
-                    .height(60.dp)
-                    .padding(horizontal = 6.dp),
+                    .height(64.dp)
+                    .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (navigationIcon != null && onNavigationClick != null) {
@@ -397,9 +397,9 @@ internal fun GoogleTopAppBar(
                 Text(
                     text = title,
                     color = cs.onSurface,
-                    fontSize = if (minimal) 20.sp else 22.sp,
+                    fontSize = if (minimal) 24.sp else 22.sp,
                     fontFamily = hindSiliguri,
-                    fontWeight = if (minimal) FontWeight.SemiBold else FontWeight.Bold,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier

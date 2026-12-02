@@ -437,6 +437,7 @@ internal fun KlassConfirmDialog(
             ) {
                 MinimalCardSurface(
                     isDark = isDark,
+                    shape = RoundedCornerShape(20.dp),
                     borderColor = resolvedAccent.copy(alpha = if (isDark) 0.42f else 0.28f),
                 ) {
                     Column(

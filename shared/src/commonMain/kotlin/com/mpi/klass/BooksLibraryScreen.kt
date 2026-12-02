@@ -81,6 +81,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.mpi.klass.theme.AwardIcon
+import com.mpi.klass.theme.ProSectionLabel
 import com.mpi.klass.theme.BookIcon
 import com.mpi.klass.theme.CheckIcon
 import com.mpi.klass.theme.ChevronDownIcon
@@ -539,7 +540,7 @@ fun BooksLibraryScreen(
                     verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
                     SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
-                        GoogleSectionHeader(
+                        ProSectionLabel(
                             title = "Department".localized(),
                             hindSiliguri = hindSiliguri,
                             accent = booksAccent.primary,
@@ -576,7 +577,7 @@ fun BooksLibraryScreen(
                     }
 
                     SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
-                        GoogleSectionHeader(
+                        ProSectionLabel(
                             title = "Semester".localized(),
                             hindSiliguri = hindSiliguri,
                             accent = KlassFeaturePalette.routine(isDark).primary,
@@ -760,7 +761,7 @@ private fun BookDetailFullSubScreen(
 
                 if (book.departmentSemesters.isNotEmpty()) {
                     SocialSectionDividerBand(isDark = isDark)
-                    GoogleSectionHeader(
+                    ProSectionLabel(
                         title = "Departments & Semesters (${book.departmentSemesters.size})",
                         hindSiliguri = hindSiliguri,
                         accent = booksAccent.primary,
@@ -1008,6 +1009,13 @@ private fun FullScreenBookFormScreen(
     }
 
     val booksAccent = KlassFeaturePalette.routine(isDark)
+    // Save stays disabled until the form is valid (title + code, at least
+    // one department/semester, at least 1 weekly class).
+    val isBookFormValid = title.trim().isNotBlank() &&
+        subjectCode.trim().isNotBlank() &&
+        deptSelections.values.any { it.isNotEmpty() } &&
+        ((AppStrings.convertBengaliDigitsToAscii(theoryText.trim()).filter { it.isDigit() }.toIntOrNull() ?: 0) +
+            (AppStrings.convertBengaliDigitsToAscii(practicalText.trim()).filter { it.isDigit() }.toIntOrNull() ?: 0) > 0)
     MinimalFullScreenSheet(
         title = if (initialBook == null) "Add Book" else "Edit Book",
         subtitle = "BTEB Curriculum Catalog".localized(),
@@ -1027,7 +1035,7 @@ private fun FullScreenBookFormScreen(
                 isDark = isDark,
                 hindSiliguri = hindSiliguri,
                 isLoading = isSaving,
-                enabled = !isSaving,
+                enabled = !isSaving && isBookFormValid,
                 testTag = "save_book_button",
                 onClick = {
                     if (isSaving) return@HeaderSavePillButton
@@ -1091,7 +1099,7 @@ private fun FullScreenBookFormScreen(
                 .padding(horizontal = 16.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            GoogleSectionHeader(title = "Subject Details".localized(), hindSiliguri = hindSiliguri)
+            ProSectionLabel(title = "Subject Details".localized(), hindSiliguri = hindSiliguri)
 
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                 val twoCol = maxWidth >= 560.dp
@@ -1180,7 +1188,7 @@ private fun FullScreenBookFormScreen(
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                GoogleSectionHeader(
+                ProSectionLabel(
                     title = "Departments & Semesters".localized(),
                     hindSiliguri = hindSiliguri,
                     accent = booksAccent.primary,
@@ -1201,7 +1209,7 @@ private fun FullScreenBookFormScreen(
                     )
 
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(20.dp),
                         color = if (isSelected) cs.primary.copy(alpha = 0.10f) else cs.surfaceContainerLow,
                         border = BorderStroke(
                             1.dp,
@@ -1351,7 +1359,7 @@ private fun MinimalSemesterChip(
     val cs = MaterialTheme.colorScheme
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(16.dp),
         color = if (selected) cs.secondaryContainer else cs.surface,
         border = if (selected) null else BorderStroke(1.dp, cs.outlineVariant),
         modifier = Modifier
@@ -1419,7 +1427,7 @@ private fun MinimalBookTextField(
             fontFamily = hindSiliguri,
         ),
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = cs.primary,
             unfocusedBorderColor = cs.outlineVariant,

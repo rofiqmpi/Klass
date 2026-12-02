@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mpi.klass.theme.AutoModeIcon
+import com.mpi.klass.theme.ProSectionLabel
 import com.mpi.klass.theme.BookIcon
 import com.mpi.klass.theme.CalendarDaysIcon
 import com.mpi.klass.theme.CheckIcon
@@ -266,7 +267,7 @@ fun MenuScreen(
                     Spacer(modifier = Modifier.height(topContentPadding))
                 }
 
-                GoogleSectionHeader(
+                ProSectionLabel(
                     title = "Academic & Schedule".localized(),
                     accent = KlassFeaturePalette.routine(isDark).primary,
                     hindSiliguri = hindSiliguri,
@@ -281,7 +282,7 @@ fun MenuScreen(
                 }
 
                 SocialSectionDividerBand(isDark = isDark, height = 6.dp)
-                GoogleSectionHeader(
+                ProSectionLabel(
                     title = "Campus & Tools".localized(),
                     accent = KlassFeaturePalette.routine(isDark).primary,
                     hindSiliguri = hindSiliguri,
@@ -297,7 +298,7 @@ fun MenuScreen(
 
                 if (adminTiles.isNotEmpty()) {
                     SocialSectionDividerBand(isDark = isDark, height = 6.dp)
-                    GoogleSectionHeader(
+                    ProSectionLabel(
                         title = "Administration".localized(),
                         accent = KlassFeaturePalette.routine(isDark).primary,
                         hindSiliguri = hindSiliguri,
@@ -313,7 +314,7 @@ fun MenuScreen(
                 }
 
                 SocialSectionDividerBand(isDark = isDark, height = 6.dp)
-                GoogleSectionHeader(
+                ProSectionLabel(
                     title = "Preferences".localized(),
                     accent = KlassFeaturePalette.routine(isDark).primary,
                     hindSiliguri = hindSiliguri,
@@ -335,7 +336,7 @@ fun MenuScreen(
                 }
 
                 SocialSectionDividerBand(isDark = isDark, height = 6.dp)
-                GoogleSectionHeader(
+                ProSectionLabel(
                     title = "Account",
                     accent = if (role != null) {
                         KlassFeaturePalette.routine(isDark).primary
@@ -450,7 +451,7 @@ fun AppearanceSubScreen(
                 .verticalScroll(rememberScrollState()),
         ) {
             Spacer(modifier = Modifier.height(10.dp))
-            GoogleSectionHeader(
+            ProSectionLabel(
                 title = "Select Theme Mode",
                 accent = appearanceAccent.primary,
                 hindSiliguri = hindSiliguri,
@@ -578,7 +579,7 @@ fun SignInControlSubScreen(
                     .verticalScroll(rememberScrollState()),
             ) {
                 Spacer(modifier = Modifier.height(10.dp))
-                GoogleSectionHeader(
+                ProSectionLabel(
                     title = "Role Switches".localized(),
                     accent = adminAccent.primary,
                     hindSiliguri = hindSiliguri,
@@ -793,7 +794,7 @@ fun AdminApprovalsSubScreen(
                             .verticalScroll(rememberScrollState()),
                     ) {
                         Spacer(modifier = Modifier.height(10.dp))
-                        GoogleSectionHeader(
+                        ProSectionLabel(
                             title = "Tap applicant to inspect & decide".localized(),
                             accent = booksAccent.primary,
                             hindSiliguri = hindSiliguri,
@@ -996,7 +997,7 @@ fun AppUpdateManagerSubScreen(
                     .padding(bottom = 28.dp),
             ) {
                 Spacer(modifier = Modifier.height(10.dp))
-                GoogleSectionHeader(
+                ProSectionLabel(
                     title = "Private Repo Safe Update Channel".localized(),
                     accent = updateAccent.primary,
                     hindSiliguri = hindSiliguri,
@@ -1028,7 +1029,7 @@ fun AppUpdateManagerSubScreen(
                 }
 
                 SocialSectionDividerBand(isDark = isDark, height = 6.dp)
-                GoogleSectionHeader(
+                ProSectionLabel(
                     title = "Release Details (Firestore)".localized(),
                     accent = updateAccent.primary,
                     hindSiliguri = hindSiliguri,

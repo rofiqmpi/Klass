@@ -80,6 +80,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import coil3.compose.AsyncImage
 import com.mpi.klass.theme.CalendarDaysIcon
+import com.mpi.klass.theme.ProSectionLabel
 import com.mpi.klass.theme.CheckIcon
 import com.mpi.klass.theme.ClockIcon
 import com.mpi.klass.theme.CloseIcon
@@ -481,13 +482,8 @@ internal fun FacebookProfileContent(
         if (emailDisplay.isNotBlank() && canViewerSeeProfileField("contact_email", profile, role, isOwnProfile)) {
             add(GoogleContactField("contact_email", "ইমেল ঠিকানা".localized(), emailDisplay, false, EnvelopeSolidIcon, actionType = ProfileFieldActionType.EMAIL, privacy = privacyOf("contact_email")))
         }
-        // Admins keep only name + phone + auth email: no addresses.
-        if (role != UserRole.ADMIN && profile.address.isNotBlank() && canViewerSeeProfileField("address", profile, role, isOwnProfile)) {
-            add(GoogleContactField("address", "বর্তমান ঠিকানা".localized(), profile.address, false, LocationDotIcon, privacy = privacyOf("address")))
-        }
-        if (role != UserRole.ADMIN && profile.permanentAddress.isNotBlank() && canViewerSeeProfileField("permanent_address", profile, role, isOwnProfile)) {
-            add(GoogleContactField("permanent_address", "স্থায়ী ঠিকানা".localized(), profile.permanentAddress, false, LocationDotIcon, privacy = privacyOf("permanent_address")))
-        }
+        // Approved profile structure: contact shows phone + email only —
+        // no address lines on the profile view.
     }
 
     val personalFields = buildList {
@@ -654,8 +650,8 @@ internal fun FacebookProfileContent(
                         Text(
                             text = displayName,
                             color = cs.onSurface,
-                            fontSize = 20.sp,
-                            lineHeight = 26.sp,
+                            fontSize = 24.sp,
+                            lineHeight = 30.sp,
                             fontFamily = hindSiliguri,
                             fontWeight = FontWeight.Bold,
                             textAlign = TextAlign.Center,
@@ -882,7 +878,7 @@ private fun ProfileAllDetailsSections(
 
     if (academicFields.isNotEmpty()) {
         SocialSectionDividerBand(isDark = isDark, height = 8.dp)
-        GoogleSectionHeader(
+        ProSectionLabel(
             title = "Academic".localized(),
             accent = KlassFeaturePalette.routine(isDark).primary,
             hindSiliguri = hindSiliguri,
@@ -915,7 +911,7 @@ private fun ProfileAllDetailsSections(
 
     if (contactFields.isNotEmpty()) {
         SocialSectionDividerBand(isDark = isDark, height = 8.dp)
-        GoogleSectionHeader(
+        ProSectionLabel(
             title = "Contact".localized(),
             accent = KlassFeaturePalette.routine(isDark).primary,
             hindSiliguri = hindSiliguri,
@@ -948,7 +944,7 @@ private fun ProfileAllDetailsSections(
 
     if (personalFields.isNotEmpty()) {
         SocialSectionDividerBand(isDark = isDark, height = 8.dp)
-        GoogleSectionHeader(
+        ProSectionLabel(
             title = "Personal".localized(),
             accent = KlassFeaturePalette.routine(isDark).primary,
             hindSiliguri = hindSiliguri,
@@ -1312,7 +1308,7 @@ internal fun LoginPasswordSetupDialog(
                             }
                         },
                         textStyle = TextStyle(fontFamily = hindSiliguri, fontSize = 15.sp),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(16.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = accent.primary,
                             unfocusedBorderColor = borderSubtle,
@@ -1362,7 +1358,7 @@ internal fun LoginPasswordSetupDialog(
                         }
                     },
                     textStyle = TextStyle(fontFamily = hindSiliguri, fontSize = 15.sp),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(16.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = if (newPassword.isEmpty()) accent.primary else strengthColor,
                         unfocusedBorderColor = if (newPassword.isEmpty()) borderSubtle else strengthColor.copy(alpha = 0.6f),
@@ -1562,7 +1558,7 @@ internal fun LoginPasswordSetupDialog(
                         }
                     } else null,
                     textStyle = TextStyle(fontFamily = hindSiliguri, fontSize = 15.sp),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(16.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = when {
                             confirmMatches -> okAccent.primary
@@ -1585,7 +1581,7 @@ internal fun LoginPasswordSetupDialog(
 
                 errorMsg?.let { err ->
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(16.dp),
                         color = errorAccent.softTint,
                         border = BorderStroke(1.dp, errorAccent.borderTint),
                         modifier = Modifier.fillMaxWidth(),
@@ -1616,7 +1612,7 @@ internal fun LoginPasswordSetupDialog(
                     OutlinedButton(
                         onClick = onDismiss,
                         enabled = !isSaving,
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(16.dp),
                         border = BorderStroke(1.dp, borderSubtle),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                         modifier = Modifier
@@ -1690,7 +1686,7 @@ private fun PasswordCriterionChip(
     )
 
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(16.dp),
         color = bgColor,
         border = BorderStroke(1.dp, borderColor),
         modifier = modifier,

@@ -48,6 +48,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -60,6 +61,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mpi.klass.theme.BookIcon
+import com.mpi.klass.theme.ProSectionLabel
 import com.mpi.klass.theme.CalendarDaysIcon
 import com.mpi.klass.theme.CheckIcon
 import com.mpi.klass.theme.ChevronDownIcon
@@ -942,7 +944,7 @@ private fun ExplorerFilterSubScreen(
                 }
 
                 SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
-                    GoogleSectionHeader(
+                    ProSectionLabel(
                         title = "Shift".localized(),
                         hindSiliguri = hindSiliguri,
                         accent = teacherAccent.primary,
@@ -970,7 +972,7 @@ private fun ExplorerFilterSubScreen(
                 when (explorerMode) {
                     0 -> {
                         SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
-                            GoogleSectionHeader(
+                            ProSectionLabel(
                                 title = "Department".localized(),
                                 hindSiliguri = hindSiliguri,
                                 accent = deptAccent.primary,
@@ -994,7 +996,7 @@ private fun ExplorerFilterSubScreen(
 
                             SocialInsetDivider(startIndent = 16.dp)
 
-                            GoogleSectionHeader(
+                            ProSectionLabel(
                                 title = "Semester".localized(),
                                 hindSiliguri = hindSiliguri,
                                 accent = deptAccent.primary,
@@ -1018,7 +1020,7 @@ private fun ExplorerFilterSubScreen(
 
                             SocialInsetDivider(startIndent = 16.dp)
 
-                            GoogleSectionHeader(
+                            ProSectionLabel(
                                 title = "Group".localized(),
                                 hindSiliguri = hindSiliguri,
                                 accent = deptAccent.primary,
@@ -1172,7 +1174,7 @@ private fun RequestReviewSubScreen(
                 .padding(vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            GoogleSectionHeader(
+            ProSectionLabel(
                 title = "${req.department} • ${RoutineRules.semesterDisplayLabel(req.semester)} • ${req.group} • ${req.status.label}",
                 accent = adminAccent.primary,
                 hindSiliguri = hindSiliguri,
@@ -1396,30 +1398,47 @@ private fun ManualSlotEditorOverlay(
                 }
 
                 SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
-                    GoogleSectionHeader(
+                    ProSectionLabel(
                         title = "Working Day (Sun–Thu)".localized(),
                         hindSiliguri = hindSiliguri,
                         accent = genAccent.primary,
                     )
-                    LazyRow(
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    // Notion-style day grid: 5 equal cells, selected day in
+                    // an accent circle (working days Sun–Thu).
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .padding(bottom = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        itemsIndexed(RoutineRules.WORKING_DAYS) { dIdx, day ->
-                            MinimalIconChip(
-                                label = day,
-                                selected = selectedDay.equals(day, true),
-                                accent = KlassFeaturePalette.routine(isDark).primary,
-                                isDark = isDark,
-                                hindSiliguri = hindSiliguri,
-                                onClick = { selectedDay = day },
-                            )
+                        RoutineRules.WORKING_DAYS.forEach { day ->
+                            val isSelected = selectedDay.equals(day, true)
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (isSelected) genAccent.primary else Color.Transparent,
+                                    )
+                                    .clickable { selectedDay = day },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = day.take(3),
+                                    fontSize = 14.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    fontFamily = hindSiliguri,
+                                    color = if (isSelected) Color.White else cs.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
 
                     SocialInsetDivider(startIndent = 16.dp)
 
-                    GoogleSectionHeader(
+                    ProSectionLabel(
                         title = "Period".localized(),
                         hindSiliguri = hindSiliguri,
                         accent = genAccent.primary,
@@ -1448,7 +1467,7 @@ private fun ManualSlotEditorOverlay(
                 val currentTeacher = teachers.firstOrNull { it.email.equals(selectedTeacherEmail, true) }
 
                 SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
-                    GoogleSectionHeader(
+                    ProSectionLabel(
                         title = "Room & Instructor Assignment".localized(),
                         hindSiliguri = hindSiliguri,
                         accent = teacherAccent.primary,
@@ -1576,7 +1595,7 @@ private fun RoutineConfigTimeField(
             fontWeight = FontWeight.SemiBold,
             fontFamily = hindSiliguri,
         ),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = accent,
             unfocusedBorderColor = cs.outlineVariant,
@@ -1600,7 +1619,7 @@ private fun StepperChipCard(
 ) {
     val cs = MaterialTheme.colorScheme
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(20.dp),
         color = accent.copy(alpha = if (isDark) 0.14f else 0.08f),
         border = BorderStroke(0.75.dp, accent.copy(alpha = 0.28f)),
         modifier = modifier,
@@ -1702,7 +1721,7 @@ private fun ScheduleSettingsSubScreen(
             ) {
                 Spacer(modifier = Modifier.height(12.dp))
                 SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
-                    GoogleSectionHeader(
+                    ProSectionLabel(
                         title = "Shift Timings & Periods".localized(),
                         hindSiliguri = hindSiliguri,
                         accent = genAccent.primary,
@@ -1784,7 +1803,7 @@ private fun ScheduleSettingsSubScreen(
                 SocialSectionDividerBand(isDark = isDark)
 
                 SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
-                    GoogleSectionHeader(
+                    ProSectionLabel(
                         title = "Active Semesters (Sun–Thu)".localized(),
                         hindSiliguri = hindSiliguri,
                         accent = bookAccent.primary,
@@ -1842,7 +1861,7 @@ private fun ScheduleSettingsSubScreen(
                         RoutineRules.SHIFT_2 to KlassFeaturePalette.routine(isDark).primary,
                     ).forEach { (sh, accent) ->
                         SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
-                            GoogleSectionHeader(title = sh, hindSiliguri = hindSiliguri, accent = accent)
+                            ProSectionLabel(title = sh, hindSiliguri = hindSiliguri, accent = accent)
                             for (p in 0 until periodsPerDay.coerceIn(4, 10)) {
                                 val (st, et) = RoutineRules.periodTimeRange(sh, p, previewConfig)
                                 KlassDetailFieldRow(

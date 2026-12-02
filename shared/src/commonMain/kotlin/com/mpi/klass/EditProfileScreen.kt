@@ -403,7 +403,7 @@ fun EditProfileContent(
                     Text(
                         text = "প্রোফাইল এডিট".localized(),
                         color = cs.onSurface,
-                        fontSize = 19.sp,
+                        fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = hindSiliguri,
                         maxLines = 1,

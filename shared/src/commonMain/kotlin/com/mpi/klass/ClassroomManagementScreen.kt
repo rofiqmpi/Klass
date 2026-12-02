@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mpi.klass.theme.BookIcon
+import com.mpi.klass.theme.ProSectionLabel
 import com.mpi.klass.theme.CheckIcon
 import com.mpi.klass.theme.ChevronRightIcon
 import com.mpi.klass.theme.ClockIcon
@@ -325,7 +326,6 @@ fun ClassroomManagementScreen(
 
                                 LazyColumn(
                                     modifier = Modifier.fillMaxSize(),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp),
                                     contentPadding = PaddingValues(
                                         start = 16.dp,
                                         end = 16.dp,
@@ -359,17 +359,19 @@ fun ClassroomManagementScreen(
                                                     AnimatedStaggeredItem(index = rowIdx) {
                                                         var menuExpanded by remember { mutableStateOf(false) }
 
-                                                        MinimalCardSurface(
-                                                            isDark = isDark,
-                                                            shape = RoundedCornerShape(12.dp),
-                                                            borderColor = cs.outlineVariant,
+                                                        // Divider row, not a bordered card per row:
+                                                        // coloured icon + bold title + grey subtitle.
+                                                        Surface(
                                                             onClick = { inspectScheduleRoom = room },
-                                                            testTag = "room_card_${room.roomNumber}",
+                                                            color = Color.Transparent,
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .testTag("room_card_${room.roomNumber}"),
                                                         ) {
                                                             Row(
                                                                 modifier = Modifier
                                                                     .fillMaxWidth()
-                                                                    .padding(start = 14.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
+                                                                    .padding(vertical = 12.dp),
                                                                 verticalAlignment = Alignment.CenterVertically,
                                                             ) {
                                                                 Surface(
@@ -511,6 +513,9 @@ fun ClassroomManagementScreen(
                                             if (cols == 2 && rowItems.size == 1) {
                                                 Spacer(modifier = Modifier.weight(1f))
                                             }
+                                        }
+                                        if (rowIdx < indexedRows.lastIndex) {
+                                            SocialInsetDivider(startIndent = if (cols == 1) 72.dp else 16.dp)
                                         }
                                     }
                                 }
@@ -740,7 +745,7 @@ private fun RoomEditorFullScreen(
                     isDark = isDark,
                     hindSiliguri = hindSiliguri,
                     isLoading = isSaving,
-                    enabled = !isSaving,
+                    enabled = !isSaving && roomNumber.trim().isNotBlank() && (shift1Enabled || shift2Enabled),
                     testTag = "save_room_button",
                     onClick = { submitRoom() },
                 )
@@ -754,7 +759,7 @@ private fun RoomEditorFullScreen(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
-                    GoogleSectionHeader(
+                    ProSectionLabel(
                         title = "Room Details".localized(),
                         hindSiliguri = hindSiliguri,
                         accent = activeTypeAccent.primary,
@@ -885,7 +890,7 @@ private fun RoomEditorFullScreen(
                 }
 
                 SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
-                    GoogleSectionHeader(
+                    ProSectionLabel(
                         title = "Near Departments & Shifts".localized(),
                         hindSiliguri = hindSiliguri,
                         accent = deptAccent.primary,
@@ -1102,7 +1107,7 @@ private fun RoomScheduleViewerFullScreen(
                                             showTopHairline = true,
                                             showBottomHairline = true,
                                         ) {
-                                            GoogleSectionHeader(
+                                            ProSectionLabel(
                                                 title = day,
                                                 hindSiliguri = hindSiliguri,
                                                 accent = dayAccent.primary,
@@ -1126,7 +1131,7 @@ private fun RoomScheduleViewerFullScreen(
                                                     verticalAlignment = Alignment.CenterVertically,
                                                 ) {
                                                     Surface(
-                                                        shape = RoundedCornerShape(10.dp),
+                                                        shape = RoundedCornerShape(16.dp),
                                                         color = if (slot == null) freeAccent.softTint else dayAccent.softTint,
                                                         border = BorderStroke(
                                                             0.75.dp,
@@ -1302,7 +1307,7 @@ private fun ClassroomTextInput(
             fontFamily = hindSiliguri,
         ),
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = accent,
             unfocusedBorderColor = cs.outlineVariant,

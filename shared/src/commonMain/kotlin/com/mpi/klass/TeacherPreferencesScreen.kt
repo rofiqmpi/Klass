@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mpi.klass.theme.BookIcon
+import com.mpi.klass.theme.ProSectionLabel
 import com.mpi.klass.theme.CheckIcon
 import com.mpi.klass.theme.CloseIcon
 import com.mpi.klass.theme.GraduationCapIcon
@@ -307,7 +308,7 @@ fun TeacherPreferencesScreen(
                         isDark = isDark,
                         hindSiliguri = hindSiliguri,
                         isLoading = isSaving,
-                        enabled = !isSaving,
+                        enabled = !isSaving && totalSelectedCount > 0,
                         testTag = "save_teacher_preferences_button",
                         onClick = { savePrefs() },
                     )
@@ -336,7 +337,7 @@ fun TeacherPreferencesScreen(
                                         accentTint = deptColor.primary,
                                         modifier = mod,
                                     ) {
-                                        GoogleSectionHeader(
+                                        ProSectionLabel(
                                             title = "Home Department & Shift".localized(),
                                             hindSiliguri = hindSiliguri,
                                             accent = deptColor.primary,
@@ -407,7 +408,7 @@ fun TeacherPreferencesScreen(
                                         accentTint = teachingAccent.primary,
                                         modifier = mod,
                                     ) {
-                                        GoogleSectionHeader(
+                                        ProSectionLabel(
                                             title = "Preferred Class Hours".localized(),
                                             hindSiliguri = hindSiliguri,
                                             accent = teachingAccent.primary,
@@ -488,7 +489,7 @@ fun TeacherPreferencesScreen(
                                 showBottomHairline = true,
                                 accentTint = teachingAccent.primary,
                             ) {
-                                GoogleSectionHeader(
+                                ProSectionLabel(
                                     title = "Teaching Subjects (All Departments)".localized(),
                                     hindSiliguri = hindSiliguri,
                                     accent = teachingAccent.primary,
@@ -659,7 +660,7 @@ private fun DepartmentPickerStepScreen(
         ) {
             item {
                 SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
-                    GoogleSectionHeader(
+                    ProSectionLabel(
                         title = "All Departments (Select Any)".localized(),
                         hindSiliguri = hindSiliguri,
                         accent = teachingAccent.primary,
@@ -731,7 +732,7 @@ private fun SemesterPickerStepScreen(
         ) {
             item {
                 SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
-                    GoogleSectionHeader(
+                    ProSectionLabel(
                         title = "$department • All 7 Semesters",
                         hindSiliguri = hindSiliguri,
                         accent = deptAccent.primary,
@@ -983,7 +984,7 @@ private fun SubjectChecklistStepScreen(
                             .padding(vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        GoogleSectionHeader(
+                        ProSectionLabel(
                             title = "${book.theoryClassesPerWeek}T • ${book.practicalClassesPerWeek}P • ${book.credit} Cr",
                             accent = dayAccent.primary,
                             hindSiliguri = hindSiliguri,

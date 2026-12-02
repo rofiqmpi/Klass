@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -60,6 +62,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mpi.klass.theme.BookIcon
+import com.mpi.klass.theme.ProHeroCard
+import com.mpi.klass.theme.ProHeroLabel
 import com.mpi.klass.theme.CalendarDaysIcon
 import com.mpi.klass.theme.CheckIcon
 import com.mpi.klass.theme.ChevronRightIcon
@@ -327,13 +331,6 @@ fun NotificationScreen(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center,
                             ) {
-                                Image(
-                                    painter = painterResource(Res.drawable.notiscreen),
-                                    contentDescription = "Notifications Empty State".localized(),
-                                    modifier = Modifier.size(128.dp),
-                                    contentScale = ContentScale.Fit,
-                                )
-                                Spacer(modifier = Modifier.height(14.dp))
                                 Text(
                                     text = "No notifications".localized(),
                                     fontSize = 19.sp,
@@ -360,6 +357,68 @@ fun NotificationScreen(
                                     .testTag("notifications_feed_list"),
                                 contentPadding = PaddingValues(top = 2.dp, bottom = navBarBottom + 28.dp),
                             ) {
+                                // Hero: the next class owns the screen; the rest is a list.
+                                if (sortedAlerts.isNotEmpty()) {
+                                    val nextAlert = sortedAlerts.first()
+                                    item(key = "next_class_hero") {
+                                        val nextCountdown = remember(nextAlert.nextTriggerMillis, nowMillis) {
+                                            PushScheduleMath.formatCountdownUntil(nextAlert.nextTriggerMillis, nowMillis)
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 20.dp, vertical = 10.dp),
+                                        ) {
+                                            ProHeroCard(
+                                                onClick = {
+                                                    NotificationSeenStore.markSeen(nextAlert.id)
+                                                    selectedAlert = nextAlert
+                                                },
+                                            ) {
+                                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                    ) {
+                                                        ProHeroLabel(
+                                                            text = "Next class".localized(),
+                                                            hindSiliguri = hindSiliguri,
+                                                            accent = notiAccent.primary,
+                                                        )
+                                                        Text(
+                                                            text = nextCountdown,
+                                                            fontSize = 13.sp,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            fontFamily = hindSiliguri,
+                                                            color = notiAccent.primary,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                        )
+                                                    }
+                                                    Text(
+                                                        text = nextAlert.subjectTitle,
+                                                        fontSize = 20.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontFamily = hindSiliguri,
+                                                        color = cs.onSurface,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                    Text(
+                                                        text = "Room ${nextAlert.roomNumber} • ${nextAlert.day} • ${nextAlert.classTimeRange.ifBlank { nextAlert.triggerTimeLabel }}",
+                                                        fontSize = 14.sp,
+                                                        fontFamily = hindSiliguri,
+                                                        color = cs.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
                                 itemsIndexed(
                                     items = sortedActions,
                                     key = { _, item -> item.id },
@@ -495,46 +554,47 @@ fun NotificationScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .verticalScroll(rememberScrollState())
-                            .padding(vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                        SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
-                            KlassDetailFieldRow(
-                                label = "Subject".localized(),
-                                value = "${alert.subjectTitle} (${alert.subjectCode})",
-                                icon = BookIcon,
-                                accent = alertAccent.primary,
-                                isDark = isDark,
-                                hindSiliguri = hindSiliguri,
+                        // Class detail: short note + chips row, never a form
+                        // of labelled fields.
+                        if (alert.metaSubtitle.isNotBlank()) {
+                            Text(
+                                text = alert.metaSubtitle,
+                                fontSize = 14.sp,
+                                fontFamily = hindSiliguri,
+                                color = cs.onSurfaceVariant,
                             )
-                            SocialInsetDivider(startIndent = 68.dp)
-                            KlassDetailFieldRow(
-                                label = "Class Time & Day".localized(),
-                                value = "${alert.day} • ${alert.classTimeRange.ifBlank { alert.triggerTimeLabel }}",
-                                icon = ClockIcon,
-                                accent = notiAccent.primary,
-                                isDark = isDark,
-                                hindSiliguri = hindSiliguri,
-                            )
-                            SocialInsetDivider(startIndent = 68.dp)
-                            KlassDetailFieldRow(
-                                label = "Classroom".localized(),
-                                value = "Room ${alert.roomNumber}",
-                                icon = DoorOpenIcon,
-                                accent = notiAccent.primary,
-                                isDark = isDark,
-                                hindSiliguri = hindSiliguri,
-                            )
-                            if (alert.metaSubtitle.isNotBlank()) {
-                                SocialInsetDivider(startIndent = 68.dp)
-                                KlassDetailFieldRow(
-                                    label = "Details".localized(),
-                                    value = alert.metaSubtitle,
-                                    icon = SparkleIcon,
-                                    accent = notiAccent.primary,
-                                    isDark = isDark,
-                                    hindSiliguri = hindSiliguri,
-                                )
+                        }
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            val chips = buildList {
+                                if (alert.subjectCode.isNotBlank()) add(alert.subjectCode)
+                                add("Room ${alert.roomNumber}")
+                                add("${alert.day} • ${alert.classTimeRange.ifBlank { alert.triggerTimeLabel }}")
+                                add("Period ${alert.periodIndex + 1}")
+                                add(if (isCurrentlySeen) "Read" else "Unread")
+                            }
+                            items(chips) { label ->
+                                Surface(
+                                    shape = CircleShape,
+                                    color = alertAccent.softTint,
+                                    border = BorderStroke(0.75.dp, alertAccent.borderTint),
+                                ) {
+                                    Text(
+                                        text = label,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontFamily = hindSiliguri,
+                                        color = alertAccent.primary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    )
+                                }
                             }
                         }
                     }
