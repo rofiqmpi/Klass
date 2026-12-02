@@ -638,239 +638,6 @@ actual suspend fun signInWithEmailAndPasswordAccount(email: String, password: St
     )
 }
 
-private fun isDocMatchingEmail(doc: DocumentSnapshot, cleanEmail: String): Boolean {
-    val docId = doc.id.trim().lowercase()
-    val enabled = doc.getBoolean("enabled") ?: true
-    if (!enabled) {
-        Log.w(TAG, "Document ${doc.id} has enabled == false, skipping.")
-        return false
-    }
-
-    if (docId == cleanEmail) {
-        return true
-    }
-
-    val data = doc.data ?: return false
-    val emailFields = listOf("email", "Email", "mail", "admin_email", "adminEmail", "user_email", "userEmail")
-    for (f in emailFields) {
-        val v = (data[f] as? String)?.trim()?.lowercase()
-        if (v == cleanEmail) {
-            return true
-        }
-    }
-
-    for ((key, value) in data) {
-        if (value is String && value.trim().lowercase() == cleanEmail) {
-            return true
-        }
-        if (value is List<*>) {
-            for (item in value) {
-                if (item is String && item.trim().lowercase() == cleanEmail) {
-                    return true
-                }
-            }
-        }
-    }
-
-    return false
-}
-
-private suspend fun checkDatabaseForAdmin(db: FirebaseFirestore, dbLabel: String, cleanEmail: String): Boolean {
-    val collectionsToCheck = listOf("admins", "admin")
-    for (colName in collectionsToCheck) {
-        try {
-            Log.d(TAG, "[$dbLabel] Checking collection '$colName' for email: $cleanEmail")
-            val colRef = db.collection(colName)
-
-            // 1. Direct document lookup by email
-            try {
-                val directDoc = colRef.document(cleanEmail).get().awaitTask()
-                if (directDoc.exists() && isDocMatchingEmail(directDoc, cleanEmail)) {
-                    Log.d(TAG, "[$dbLabel] SUCCESS: Authorized admin via direct document $colName/$cleanEmail")
-                    return true
-                }
-            } catch (e: Exception) {
-                Log.d(TAG, "[$dbLabel] Direct lookup exception for $cleanEmail: ${e.message}")
-            }
-
-            // 2. Query where email == cleanEmail
-            try {
-                val querySnap = colRef.whereEqualTo("email", cleanEmail).get().awaitTask()
-                for (doc in querySnap.documents) {
-                    if (isDocMatchingEmail(doc, cleanEmail)) {
-                        Log.d(TAG, "[$dbLabel] SUCCESS: Authorized admin via query where email == $cleanEmail in $colName: ${doc.id}")
-                        return true
-                    }
-                }
-            } catch (e: Exception) {
-                Log.d(TAG, "[$dbLabel] whereEqualTo query exception: ${e.message}")
-            }
-
-            // 3. Collection scan
-            try {
-                val allDocs = colRef.get().awaitTask()
-                Log.d(TAG, "[$dbLabel] Collection '$colName' contains ${allDocs.size()} docs")
-                for (doc in allDocs.documents) {
-                    if (isDocMatchingEmail(doc, cleanEmail)) {
-                        Log.d(TAG, "[$dbLabel] SUCCESS: Authorized admin via collection scan in $colName: ${doc.id}")
-                        return true
-                    }
-                }
-            } catch (e: Exception) {
-                Log.w(TAG, "[$dbLabel] Collection scan on '$colName' failed: ${e.message}")
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "[$dbLabel] Error on collection '$colName': ${e.message}")
-        }
-    }
-    return false
-}
-
-actual suspend fun checkIsAuthorizedAdminEmail(email: String): Boolean {
-    if (email.isBlank()) return false
-    val cleanEmail = email.trim().lowercase()
-    if (cleanEmail == PRIMARY_ADMIN_EMAIL) return true
-    val result = withTimeoutOrNull(8.seconds) {
-        val instances = getFirestoreInstances()
-        for ((db, dbName) in instances) {
-            try {
-                if (checkDatabaseForAdmin(db, dbName, cleanEmail)) {
-                    return@withTimeoutOrNull true
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "Error checking db $dbName: ${e.message}")
-            }
-        }
-        false
-    } ?: false
-    return result
-}
-
-actual suspend fun saveAdminInFirestore(email: String, name: String, photoUrl: String?): Result<Unit> {
-    if (email.isBlank()) return Result.failure(Exception("Invalid email"))
-    val cleanEmail = email.trim().lowercase()
-    val now = System.currentTimeMillis()
-    val data = mutableMapOf<String, Any>(
-        "email" to cleanEmail,
-        "name" to name,
-        "role" to "ADMIN",
-        "status" to "APPROVED",
-        "enabled" to true,
-        "last_login_at" to now,
-        "updated_at" to now,
-    )
-    if (!photoUrl.isNullOrBlank()) {
-        data["photo_url"] = photoUrl
-    }
-
-    var saved = false
-    var lastErr: Exception? = null
-    for ((db, dbLabel) in getFirestoreInstances()) {
-        val ok = withTimeoutOrNull(5.seconds) {
-            try {
-                db.collection("admins").document(cleanEmail).set(data, SetOptions.merge()).awaitTask()
-                true
-            } catch (e: Exception) {
-                lastErr = e
-                false
-            }
-        }
-        if (ok == true) {
-            FirestoreResolver.markWorkingDatabase(dbLabel)
-            saved = true
-            break
-        }
-    }
-    return if (saved || !isNetworkAvailable()) Result.success(Unit)
-    else Result.failure(lastErr ?: Exception("Firestore admin save timed out"))
-}
-
-actual suspend fun saveTeacherInFirestore(
-    email: String,
-    name: String,
-    photoUrl: String?,
-    provider: String,
-): Result<Unit> {
-    if (email.isBlank()) return Result.failure(Exception("Invalid email"))
-    val cleanEmail = email.trim().lowercase()
-    val now = System.currentTimeMillis()
-    val data = mutableMapOf<String, Any>(
-        "email" to cleanEmail,
-        "name" to name,
-        "role" to "TEACHER",
-        "provider" to provider,
-        "registered_at" to now,
-        "updated_at" to now,
-    )
-    if (!photoUrl.isNullOrBlank()) {
-        data["photo_url"] = photoUrl
-    }
-
-    var saved = false
-    var lastErr: Exception? = null
-    for ((db, dbLabel) in getFirestoreInstances()) {
-        val ok = withTimeoutOrNull(5.seconds) {
-            try {
-                db.collection("teachers").document(cleanEmail).set(data, SetOptions.merge()).awaitTask()
-                true
-            } catch (e: Exception) {
-                lastErr = e
-                false
-            }
-        }
-        if (ok == true) {
-            FirestoreResolver.markWorkingDatabase(dbLabel)
-            saved = true
-            break
-        }
-    }
-    return if (saved || !isNetworkAvailable()) Result.success(Unit)
-    else Result.failure(lastErr ?: Exception("Firestore teacher save timed out"))
-}
-
-actual suspend fun saveStudentInFirestore(
-    email: String,
-    name: String,
-    photoUrl: String?,
-    provider: String,
-): Result<Unit> {
-    if (email.isBlank()) return Result.failure(Exception("Invalid email"))
-    val cleanEmail = email.trim().lowercase()
-    val now = System.currentTimeMillis()
-    val data = mutableMapOf<String, Any>(
-        "email" to cleanEmail,
-        "name" to name,
-        "role" to "STUDENT",
-        "provider" to provider,
-        "registered_at" to now,
-        "updated_at" to now,
-    )
-    if (!photoUrl.isNullOrBlank()) {
-        data["photo_url"] = photoUrl
-    }
-
-    var saved = false
-    var lastErr: Exception? = null
-    for ((db, dbLabel) in getFirestoreInstances()) {
-        val ok = withTimeoutOrNull(5.seconds) {
-            try {
-                db.collection("students").document(cleanEmail).set(data, SetOptions.merge()).awaitTask()
-                true
-            } catch (e: Exception) {
-                lastErr = e
-                false
-            }
-        }
-        if (ok == true) {
-            FirestoreResolver.markWorkingDatabase(dbLabel)
-            saved = true
-            break
-        }
-    }
-    return if (saved || !isNetworkAvailable()) Result.success(Unit)
-    else Result.failure(lastErr ?: Exception("Firestore student save timed out"))
-}
-
 actual suspend fun saveStudentProfileDataInFirestore(profile: StudentProfile): Result<Unit> {
     if (profile.email.isBlank()) return Result.failure(Exception("Invalid email"))
     val cleanEmail = profile.email.trim().lowercase()
@@ -918,12 +685,14 @@ actual suspend fun saveStudentProfileDataInFirestore(profile: StudentProfile): R
     }
     editor?.apply()
 
-    // 2. Save in Firestore strictly in role-isolated collection + users directory
+    // 2. Save in Firestore in the single 'users' collection (all profile fields
+    // in one document, distinguished by the category field).
     val privacyFirestoreMap = profile.fieldPrivacy.entries.associate { it.key to it.value.key }
     val data = mutableMapOf<String, Any>(
         "email" to cleanEmail,
         "name" to profile.name,
         "bio" to profile.bio,
+        "category" to category,
         "role" to category,
         "semester" to profile.semester,
         "shift" to profile.shift,
@@ -953,39 +722,16 @@ actual suspend fun saveStudentProfileDataInFirestore(profile: StudentProfile): R
         data["cover_photo_url"] = profile.coverPhotoUrl
     }
 
-    val userPatch = mutableMapOf<String, Any>(
-        "email" to cleanEmail,
-        "name" to profile.name,
-        "bio" to profile.bio,
-        "category" to category,
-        "phone" to profile.phone,
-        "department" to profile.department,
-        "address" to profile.address,
-        "field_privacy" to privacyFirestoreMap,
-        "updated_at" to now,
-    )
-    if (!profile.photoUrl.isNullOrBlank()) {
-        userPatch["photo_url"] = profile.photoUrl
-    }
-    if (!profile.coverPhotoUrl.isNullOrBlank()) {
-        userPatch["cover_photo_url"] = profile.coverPhotoUrl
-    }
+    val resolvedCategory = prefs?.getString("${cleanEmail}_category", "")?.trim()?.uppercase()?.ifBlank { null }
+        ?: resolveRegisteredRoleFromFirestore(cleanEmail)?.name
+        ?: category
+    data["category"] = resolvedCategory
+    data["role"] = resolvedCategory
 
     val instances = getFirestoreInstances()
     if (instances.isEmpty()) {
         return Result.failure(Exception("Firestore not initialized"))
     }
-
-    val resolvedCategory = prefs?.getString("${cleanEmail}_category", "")?.trim()?.uppercase()?.ifBlank { null }
-        ?: resolveRegisteredRoleFromFirestore(cleanEmail)?.name
-        ?: category
-    val finalRoleCollection = when (resolvedCategory) {
-        "TEACHER" -> "teachers"
-        "ADMIN" -> "admins"
-        else -> "students"
-    }
-    data["role"] = resolvedCategory
-    userPatch["category"] = resolvedCategory
 
     val currentUser = runCatching { FirebaseAuth.getInstance().currentUser }.getOrNull()
     val hasFirebaseApp = ctx != null && runCatching { com.google.firebase.FirebaseApp.getApps(ctx).isNotEmpty() }.getOrDefault(false)
@@ -1001,8 +747,7 @@ actual suspend fun saveStudentProfileDataInFirestore(profile: StudentProfile): R
     for ((db, dbLabel) in instances) {
         val savedOnThisDb = withTimeoutOrNull(7.seconds) {
             try {
-                db.collection(finalRoleCollection).document(cleanEmail).set(data, SetOptions.merge()).awaitTask()
-                db.collection("users").document(cleanEmail).set(userPatch, SetOptions.merge()).awaitTask()
+                db.collection("users").document(cleanEmail).set(data, SetOptions.merge()).awaitTask()
                 true
             } catch (e: Exception) {
                 lastError = e
@@ -1047,20 +792,13 @@ actual suspend fun updateStudentAddressInFirestore(email: String, address: Strin
         ?.putLong("${cleanEmail}_student_time", now)
         ?.apply()
 
-    val category = prefs?.getString("${cleanEmail}_category", "")?.trim()?.uppercase() ?: ""
     val patch = mapOf<String, Any>(
         "address" to cleanAddress,
         "updated_at" to now,
     )
-    val roleCollection = when (category) {
-        "TEACHER" -> "teachers"
-        "ADMIN" -> "admins"
-        else -> "students"
-    }
     withTimeoutOrNull(6.seconds) {
         for ((db, dbLabel) in getFirestoreInstances()) {
             try {
-                db.collection(roleCollection).document(cleanEmail).set(patch, SetOptions.merge()).awaitTask()
                 db.collection("users").document(cleanEmail).set(patch, SetOptions.merge()).awaitTask()
             } catch (e: Exception) {
                 Log.w("StudentProfile", "[$dbLabel] Address sync failed: ${e.message}")
@@ -1110,28 +848,13 @@ actual suspend fun fetchStudentProfileDataFromFirestore(email: String): StudentP
         fieldPrivacy = decodeFieldPrivacyJson(prefs?.getString("${cleanEmail}_student_field_privacy", null)),
     )
 
-    val localCategory = prefs?.getString("${cleanEmail}_category", "")?.trim()?.uppercase()
-    val resolvedCategory = localCategory?.takeIf { it.isNotBlank() }
-        ?: resolveRegisteredRoleFromFirestore(cleanEmail)?.name
-        ?: "STUDENT"
-    val primaryCol = when (resolvedCategory) {
-        "TEACHER" -> "teachers"
-        "ADMIN" -> "admins"
-        else -> "students"
-    }
-
-    // 2. Always attempt to fetch latest document from role-isolated Firestore collection (+ legacy fallback)
+    // 2. Always attempt to fetch the latest document from the single 'users'
+    // collection (the full profile lives there now).
     val remoteProfile = withTimeoutOrNull(6.seconds) {
         val instances = getFirestoreInstances()
         for ((db, _) in instances) {
             try {
-                var doc = db.collection(primaryCol).document(cleanEmail).get().awaitTask()
-                if (!doc.exists() && primaryCol != "students") {
-                    val legacy = db.collection("students").document(cleanEmail).get().awaitTask()
-                    if (legacy.exists()) {
-                        doc = legacy
-                    }
-                }
+                val doc = db.collection("users").document(cleanEmail).get().awaitTask()
                 if (doc.exists()) {
                     val d = doc.data ?: continue
                     val remoteUpdatedAt = (d["updated_at"] as? Number)?.toLong() ?: 0L
@@ -1280,6 +1003,7 @@ actual suspend fun saveUserInFirestore(
         "name" to name,
         "provider" to provider,
         "category" to category,
+        "role" to category,
         "updated_at" to now,
     )
     if (!photoUrl.isNullOrBlank()) {
@@ -1313,83 +1037,30 @@ actual suspend fun fetchUserFromFirestore(email: String): UserProfile? {
     return withTimeoutOrNull(6.seconds) {
         val instances = getFirestoreInstances()
         for ((db, _) in instances) {
-            // Try 'admins'
-            try {
-                val doc = db.collection("admins").document(cleanEmail).get().awaitTask()
-                if (doc.exists()) {
-                    val data = doc.data
-                    if (data != null) {
-                        val st = (data["status"] as? String)?.trim()?.uppercase()
-                        if (st != "DECLINED") {
-                            val photo = (data["photo_url"] as? String)?.ifBlank { null }
-                            val name = (data["name"] as? String)?.ifBlank { null }
-                                ?: cleanEmail.substringBefore("@")
-                            return@withTimeoutOrNull UserProfile(
-                                email = (data["email"] as? String) ?: cleanEmail,
-                                name = name,
-                                photoUrl = photo,
-                                provider = (data["provider"] as? String) ?: "google",
-                                category = "ADMIN",
-                                registeredAt = (data["registered_at"] as? Number)?.toLong() ?: 0L,
-                                updatedAt = (data["updated_at"] as? Number)?.toLong() ?: 0L,
-                            )
-                        }
-                    }
-                }
-            } catch (_: Exception) {}
-
-            // Try 'teachers'
-            try {
-                val doc = db.collection("teachers").document(cleanEmail).get().awaitTask()
-                if (doc.exists()) {
-                    val data = doc.data
-                    if (data != null) {
-                        return@withTimeoutOrNull UserProfile(
-                            email = (data["email"] as? String) ?: cleanEmail,
-                            name = (data["name"] as? String) ?: "",
-                            photoUrl = (data["photo_url"] as? String)?.ifBlank { null },
-                            provider = (data["provider"] as? String) ?: "google",
-                            category = "TEACHER",
-                            registeredAt = (data["registered_at"] as? Long) ?: 0L,
-                            updatedAt = (data["updated_at"] as? Long) ?: 0L,
-                        )
-                    }
-                }
-            } catch (_: Exception) {}
-
-            // Try 'students'
-            try {
-                val doc = db.collection("students").document(cleanEmail).get().awaitTask()
-                if (doc.exists()) {
-                    val data = doc.data
-                    if (data != null) {
-                        return@withTimeoutOrNull UserProfile(
-                            email = (data["email"] as? String) ?: cleanEmail,
-                            name = (data["name"] as? String) ?: "",
-                            photoUrl = (data["photo_url"] as? String)?.ifBlank { null },
-                            provider = (data["provider"] as? String) ?: "google",
-                            category = "STUDENT",
-                            registeredAt = (data["registered_at"] as? Long) ?: 0L,
-                            updatedAt = (data["updated_at"] as? Long) ?: 0L,
-                        )
-                    }
-                }
-            } catch (_: Exception) {}
-
-            // Try 'users'
+            // Single source of truth: the 'users' collection. Every user
+            // (teacher, student, admin) lives here, distinguished by category.
             try {
                 val doc = db.collection("users").document(cleanEmail).get().awaitTask()
                 if (doc.exists()) {
                     val data = doc.data
                     if (data != null) {
+                        val category = ((data["category"] as? String)?.trim()?.ifBlank { null }
+                            ?: (data["role"] as? String)?.trim()?.ifBlank { null }
+                            ?: "STUDENT").uppercase()
+                        // A declined admin request is not a usable profile.
+                        if (category == "ADMIN" &&
+                            (data["status"] as? String)?.trim()?.uppercase() == "DECLINED"
+                        ) {
+                            return@withTimeoutOrNull null
+                        }
                         return@withTimeoutOrNull UserProfile(
                             email = (data["email"] as? String) ?: cleanEmail,
                             name = (data["name"] as? String) ?: "",
                             photoUrl = (data["photo_url"] as? String)?.ifBlank { null },
                             provider = (data["provider"] as? String) ?: "",
-                            category = (data["category"] as? String) ?: "STUDENT",
-                            registeredAt = (data["registered_at"] as? Long) ?: 0L,
-                            updatedAt = (data["updated_at"] as? Long) ?: 0L,
+                            category = category,
+                            registeredAt = (data["registered_at"] as? Number)?.toLong() ?: 0L,
+                            updatedAt = (data["updated_at"] as? Number)?.toLong() ?: 0L,
                         )
                     }
                 }
@@ -1406,12 +1077,8 @@ actual suspend fun deleteUserFromFirestore(email: String, role: String): Result<
         val instances = getFirestoreInstances()
         for ((db, _) in instances) {
             try {
+                // Single 'users' collection holds every user; nothing else to delete.
                 db.collection("users").document(cleanEmail).delete().awaitTask()
-                when (role.uppercase()) {
-                    "ADMIN" -> db.collection("admins").document(cleanEmail).delete().awaitTask()
-                    "TEACHER" -> db.collection("teachers").document(cleanEmail).delete().awaitTask()
-                    "STUDENT" -> db.collection("students").document(cleanEmail).delete().awaitTask()
-                }
             } catch (_: Exception) {}
         }
         try {
@@ -1532,33 +1199,33 @@ actual suspend fun getAdminStatusFromFirestore(email: String): AdminStatus {
     val cleanEmail = email.trim().lowercase()
     if (cleanEmail == PRIMARY_ADMIN_EMAIL) return AdminStatus.APPROVED
 
+    fun parseStatus(data: Map<String, Any?>): AdminStatus {
+        val statusStr = (data["status"] as? String)?.trim()?.uppercase()
+        val enabled = (data["enabled"] as? Boolean) ?: true
+        val category = ((data["category"] as? String) ?: (data["role"] as? String) ?: "")
+            .trim().uppercase()
+        return when {
+            statusStr == "APPROVED" -> AdminStatus.APPROVED
+            statusStr == "DECLINED" -> AdminStatus.DECLINED
+            statusStr == "PENDING" -> AdminStatus.PENDING
+            statusStr.isNullOrBlank() && category == "ADMIN" && enabled -> AdminStatus.APPROVED
+            statusStr.isNullOrBlank() -> AdminStatus.NOT_REQUESTED
+            else -> if (category == "ADMIN") AdminStatus.APPROVED else AdminStatus.NOT_REQUESTED
+        }
+    }
+
     val statusResult = withTimeoutOrNull(6.seconds) {
         val instances = getFirestoreInstances()
         for ((db, _) in instances) {
             try {
-                val doc = db.collection("admins").document(cleanEmail).get().awaitTask()
+                val doc = db.collection("users").document(cleanEmail).get().awaitTask()
                 if (doc.exists()) {
-                    val statusStr = doc.getString("status")?.uppercase()
-                    val enabled = doc.getBoolean("enabled") ?: true
-                    return@withTimeoutOrNull when {
-                        statusStr == "APPROVED" || (statusStr == null && enabled) -> AdminStatus.APPROVED
-                        statusStr == "DECLINED" -> AdminStatus.DECLINED
-                        statusStr == "PENDING" -> AdminStatus.PENDING
-                        else -> AdminStatus.APPROVED
-                    }
+                    return@withTimeoutOrNull parseStatus(doc.data ?: emptyMap())
                 }
 
-                val qSnap = db.collection("admins").whereEqualTo("email", cleanEmail).get().awaitTask()
+                val qSnap = db.collection("users").whereEqualTo("email", cleanEmail).get().awaitTask()
                 if (!qSnap.isEmpty) {
-                    val firstDoc = qSnap.documents.first()
-                    val statusStr = firstDoc.getString("status")?.uppercase()
-                    val enabled = firstDoc.getBoolean("enabled") ?: true
-                    return@withTimeoutOrNull when {
-                        statusStr == "APPROVED" || (statusStr == null && enabled) -> AdminStatus.APPROVED
-                        statusStr == "DECLINED" -> AdminStatus.DECLINED
-                        statusStr == "PENDING" -> AdminStatus.PENDING
-                        else -> AdminStatus.APPROVED
-                    }
+                    return@withTimeoutOrNull parseStatus(qSnap.documents.first().data ?: emptyMap())
                 }
             } catch (_: Exception) {}
         }
@@ -1571,25 +1238,70 @@ actual suspend fun getAdminStatusFromFirestore(email: String): AdminStatus {
 actual suspend fun submitAdminRequestToFirestore(email: String, name: String, photoUrl: String?): Result<Unit> {
     if (email.isBlank()) return Result.failure(Exception("Invalid email"))
     val cleanEmail = email.trim().lowercase()
-    if (cleanEmail == PRIMARY_ADMIN_EMAIL) {
-        return saveAdminInFirestore(cleanEmail, name, photoUrl)
-    }
     val now = System.currentTimeMillis()
-    val data = mapOf(
-        "email" to cleanEmail,
-        "name" to name,
-        "photo_url" to (photoUrl ?: ""),
-        "role" to "ADMIN",
-        "status" to "PENDING",
-        "requested_at" to now,
-        "updated_at" to now,
-    )
+
+    // The primary admin is approved directly in the single 'users' collection.
+    if (cleanEmail == PRIMARY_ADMIN_EMAIL) {
+        val data = mutableMapOf<String, Any>(
+            "email" to cleanEmail,
+            "name" to name,
+            "category" to "ADMIN",
+            "role" to "ADMIN",
+            "status" to "APPROVED",
+            "enabled" to true,
+            "last_login_at" to now,
+            "updated_at" to now,
+        )
+        if (!photoUrl.isNullOrBlank()) {
+            data["photo_url"] = photoUrl
+        }
+        withTimeoutOrNull(4.seconds) {
+            for ((db, _) in getFirestoreInstances()) {
+                try {
+                    db.collection("users").document(cleanEmail).set(data, SetOptions.merge()).awaitTask()
+                } catch (_: Exception) {}
+            }
+        }
+        return Result.success(Unit)
+    }
+
+    // A request never changes the requester's existing category (a teacher
+    // asking for admin stays a teacher while the request is pending).
+    var hasExistingDoc = false
+    withTimeoutOrNull(4.seconds) {
+        for ((db, _) in getFirestoreInstances()) {
+            try {
+                if (db.collection("users").document(cleanEmail).get().awaitTask().exists()) {
+                    hasExistingDoc = true
+                    break
+                }
+            } catch (_: Exception) {}
+        }
+    }
+    val data: Map<String, Any> = if (hasExistingDoc) {
+        mapOf(
+            "status" to "PENDING",
+            "requested_at" to now,
+            "updated_at" to now,
+        )
+    } else {
+        mutableMapOf<String, Any>(
+            "email" to cleanEmail,
+            "name" to name,
+            "photo_url" to (photoUrl ?: ""),
+            "category" to "ADMIN",
+            "role" to "ADMIN",
+            "status" to "PENDING",
+            "requested_at" to now,
+            "updated_at" to now,
+        )
+    }
 
     withTimeoutOrNull(4.seconds) {
         val instances = getFirestoreInstances()
         for ((db, _) in instances) {
             try {
-                db.collection("admins").document(cleanEmail).set(data, SetOptions.merge()).awaitTask()
+                db.collection("users").document(cleanEmail).set(data, SetOptions.merge()).awaitTask()
             } catch (_: Exception) {}
         }
     }
@@ -1606,28 +1318,27 @@ actual suspend fun fetchPendingAdminRequestsFromFirestore(): List<AdminRequestIt
         val instances = getFirestoreInstances()
         for ((db, _) in instances) {
             try {
-                val snap = db.collection("admins").get().awaitTask()
+                // Pending admin requests are 'users' docs with status PENDING.
+                val snap = db.collection("users").whereEqualTo("status", "PENDING").get().awaitTask()
                 for (doc in snap.documents) {
                     val em = (doc.getString("email") ?: doc.id).trim().lowercase()
                     val st = doc.getString("status")?.uppercase()
 
                     // Skip current admin user and primary admin and non-pending accounts
-                    if (em.isBlank() || em == currentAuthEmail || em == PRIMARY_ADMIN_EMAIL || st == "APPROVED" || st == "DECLINED") {
+                    if (em.isBlank() || em == currentAuthEmail || em == PRIMARY_ADMIN_EMAIL || st != "PENDING") {
                         continue
                     }
 
-                    if (st == "PENDING") {
-                        if (list.none { it.email == em }) {
-                            list.add(
-                                AdminRequestItem(
-                                    email = em,
-                                    name = doc.getString("name") ?: em.substringBefore("@"),
-                                    photoUrl = doc.getString("photo_url")?.ifBlank { null },
-                                    status = "PENDING",
-                                    requestedAt = doc.getLong("requested_at") ?: System.currentTimeMillis(),
-                                )
+                    if (list.none { it.email == em }) {
+                        list.add(
+                            AdminRequestItem(
+                                email = em,
+                                name = doc.getString("name") ?: em.substringBefore("@"),
+                                photoUrl = doc.getString("photo_url")?.ifBlank { null },
+                                status = "PENDING",
+                                requestedAt = doc.getLong("requested_at") ?: System.currentTimeMillis(),
                             )
-                        }
+                        )
                     }
                 }
             } catch (_: Exception) {}
@@ -1640,16 +1351,22 @@ actual suspend fun updateAdminRequestStatusInFirestore(email: String, newStatus:
     if (email.isBlank()) return Result.failure(Exception("Invalid email"))
     val cleanEmail = email.trim().lowercase()
     val now = System.currentTimeMillis()
-    val data = mapOf(
-        "status" to newStatus.uppercase(),
+    val status = newStatus.uppercase()
+    val data = mutableMapOf<String, Any>(
+        "status" to status,
         "updated_at" to now,
     )
+    // Approving a request makes the user an admin in the single collection.
+    if (status == "APPROVED") {
+        data["category"] = "ADMIN"
+        data["role"] = "ADMIN"
+    }
 
     withTimeoutOrNull(4.seconds) {
         val instances = getFirestoreInstances()
         for ((db, _) in instances) {
             try {
-                db.collection("admins").document(cleanEmail).set(data, SetOptions.merge()).awaitTask()
+                db.collection("users").document(cleanEmail).set(data, SetOptions.merge()).awaitTask()
             } catch (_: Exception) {}
         }
     }
@@ -1713,37 +1430,13 @@ actual suspend fun fetchLoggedInTeachersFromFirestore(): List<TeacherDirectoryIt
         val instances = getFirestoreInstances()
         for ((db, dbLabel) in instances) {
             try {
-                // 1. Primary source: 'teachers' collection (written whenever a user logs in or saves as TEACHER)
-                val teachersSnap = db.collection("teachers").get().awaitTask()
-                for (doc in teachersSnap.documents) {
+                // Single source: 'users' documents with category TEACHER. The
+                // teacher's full profile (department, shift, phone, ...) and
+                // scheduling prefs live in the same document.
+                val usersTeacherSnap = db.collection("users").whereEqualTo("category", "TEACHER").get().awaitTask()
+                for (doc in usersTeacherSnap.documents) {
                     val item = itemFromDoc(doc) ?: continue
                     mergeIntoMap(item.email, item)
-                }
-
-                // 2. Fallback: 'users' documents explicitly tagged with category == "TEACHER"
-                try {
-                    val usersTeacherSnap = db.collection("users").whereEqualTo("category", "TEACHER").get().awaitTask()
-                    for (doc in usersTeacherSnap.documents) {
-                        val item = itemFromDoc(doc) ?: continue
-                        mergeIntoMap(item.email, item)
-                    }
-                } catch (_: Exception) {}
-
-                // 3. Enrich known teachers with extended profile fields from 'students' (profile edits store all fields there)
-                val knownEmails = teacherMap.keys.toList()
-                for (teacherEmail in knownEmails) {
-                    try {
-                        val profileDoc = db.collection("students").document(teacherEmail).get().awaitTask()
-                        if (profileDoc.exists()) {
-                            val roleInProfile = (profileDoc.getString("role") ?: "").trim().uppercase()
-                            if (roleInProfile.isBlank() || roleInProfile == "TEACHER") {
-                                val enriched = itemFromDoc(profileDoc)
-                                if (enriched != null) {
-                                    mergeIntoMap(teacherEmail, enriched)
-                                }
-                            }
-                        }
-                    } catch (_: Exception) {}
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "[$dbLabel] Failed fetching teachers directory: ${e.message}")
@@ -1771,33 +1464,23 @@ actual suspend fun deleteTeacherFromDatabaseInFirestore(email: String): Result<U
         val instances = getFirestoreInstances()
         for ((db, dbLabel) in instances) {
             try {
-                // 1. Delete from 'teachers' collection (direct doc + email-matched docs)
-                db.collection("teachers").document(cleanEmail).delete().awaitTask()
-                try {
-                    val matchingTeachers = db.collection("teachers").whereEqualTo("email", cleanEmail).get().awaitTask()
-                    for (doc in matchingTeachers.documents) {
-                        doc.reference.delete().awaitTask()
-                    }
-                } catch (_: Exception) {}
-
-                // 2. Delete from 'users' collection if tagged as TEACHER (or no conflicting non-teacher role)
+                // Delete the teacher's document from the single 'users'
+                // collection (direct doc + email-matched docs).
                 try {
                     val userDoc = db.collection("users").document(cleanEmail).get().awaitTask()
                     if (userDoc.exists()) {
-                        val cat = (userDoc.getString("category") ?: "").trim().uppercase()
+                        val cat = (userDoc.getString("category") ?: userDoc.getString("role") ?: "").trim().uppercase()
                         if (cat.isBlank() || cat == "TEACHER") {
                             userDoc.reference.delete().awaitTask()
                         }
                     }
                 } catch (_: Exception) {}
-
-                // 3. Delete extended profile from 'students' collection if stored for this teacher
                 try {
-                    val profileDoc = db.collection("students").document(cleanEmail).get().awaitTask()
-                    if (profileDoc.exists()) {
-                        val roleStr = (profileDoc.getString("role") ?: "").trim().uppercase()
-                        if (roleStr.isBlank() || roleStr == "TEACHER") {
-                            profileDoc.reference.delete().awaitTask()
+                    val matching = db.collection("users").whereEqualTo("email", cleanEmail).get().awaitTask()
+                    for (doc in matching.documents) {
+                        val cat = (doc.getString("category") ?: doc.getString("role") ?: "").trim().uppercase()
+                        if (cat.isBlank() || cat == "TEACHER") {
+                            doc.reference.delete().awaitTask()
                         }
                     }
                 } catch (_: Exception) {}
@@ -2225,43 +1908,24 @@ actual suspend fun resolveRegisteredRoleFromFirestore(email: String): UserRole? 
     return withTimeoutOrNull(6.seconds) {
         val instances = getFirestoreInstances()
         for ((db, _) in instances) {
-            // 1. Check admins collection (excluding declined)
-            try {
-                val adminDoc = db.collection("admins").document(cleanEmail).get().awaitTask()
-                if (adminDoc.exists() && isDocMatchingEmail(adminDoc, cleanEmail)) {
-                    val status = adminDoc.getString("status")?.uppercase()
-                    if (status != "DECLINED") {
-                        return@withTimeoutOrNull UserRole.ADMIN
-                    }
-                }
-            } catch (_: Exception) {}
-
-            // 2. Check authoritative users document category field
+            // Single source of truth: the 'users' document's category field
+            // (falling back to the legacy 'role' field).
             try {
                 val userDoc = db.collection("users").document(cleanEmail).get().awaitTask()
                 if (userDoc.exists()) {
-                    val cat = UserRole.fromRaw(userDoc.getString("category"))
-                    if (cat != null) {
-                        return@withTimeoutOrNull cat
-                    }
-                }
-            } catch (_: Exception) {}
-
-            // 3. Check teachers collection
-            try {
-                val teacherDoc = db.collection("teachers").document(cleanEmail).get().awaitTask()
-                if (teacherDoc.exists()) {
-                    return@withTimeoutOrNull UserRole.TEACHER
-                }
-            } catch (_: Exception) {}
-
-            // 4. Check students collection (strictly STUDENT)
-            try {
-                val studentDoc = db.collection("students").document(cleanEmail).get().awaitTask()
-                if (studentDoc.exists()) {
-                    val docRole = (studentDoc.getString("role") ?: "").trim().uppercase()
-                    if (docRole.isBlank() || docRole == "STUDENT") {
-                        return@withTimeoutOrNull UserRole.STUDENT
+                    val data = userDoc.data
+                    if (data != null) {
+                        val cat = UserRole.fromRaw((data["category"] as? String))
+                            ?: UserRole.fromRaw((data["role"] as? String))
+                        if (cat != null) {
+                            // A declined admin request is not an admin role.
+                            if (cat == UserRole.ADMIN &&
+                                (data["status"] as? String)?.trim()?.uppercase() == "DECLINED"
+                            ) {
+                                return@withTimeoutOrNull null
+                            }
+                            return@withTimeoutOrNull cat
+                        }
                     }
                 }
             } catch (_: Exception) {}
