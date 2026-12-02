@@ -2,13 +2,6 @@ name: Android APKs and GitHub Release
 
 on:
   push:
-    branches:
-      - master
-    paths-ignore:
-      - ".github/workflows/web.yml"
-      - "shared/src/wasmJsMain/**"
-      - "docs/**"
-      - "**.md"
     tags:
       - "v*"
   workflow_dispatch:

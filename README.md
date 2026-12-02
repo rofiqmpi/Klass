@@ -58,7 +58,7 @@ Mymensingh Polytechnic Institute student, faculty, and academic operations appli
 
 ## Android releases and updates
 
-The `Android APKs and GitHub Release` workflow runs **automatically on every push to `master`** (as well as tags and manual triggers). It automatically queries the target public release repository (`rofiqmpi/Klass-Releases` by default) for the latest version, computes the next incremental semantic version and `versionCode`, builds and signs the release APK, publishes the GitHub Release (`Klass-release.apk` + `update.json`) to that repository, and updates Firestore `config/app_update` **without requiring any manual Admin Panel intervention**.
+The `Android APKs and GitHub Release` workflow runs **only when a `vMAJOR.MINOR.PATCH` tag is pushed or when it is run manually** (Actions → Android APKs and GitHub Release → Run workflow, with a version). It builds and signs the release APK, publishes the GitHub Release (`Klass-release.apk` + `update.json`) to the target public release repository (`rofiqmpi/Klass-Releases` by default), and updates Firestore `config/app_update` **without requiring any manual Admin Panel intervention**. Ordinary pushes to `master` no longer publish a release.
 
 Configure these repository Actions secrets:
 
