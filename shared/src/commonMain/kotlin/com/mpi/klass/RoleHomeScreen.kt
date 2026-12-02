@@ -1071,6 +1071,7 @@ when (tab) {
                                     onPendingRequestsCountChange = { zedPendingRequestsCount = it },
                                     onFullScreenOverlayChange = { isRoutineSubOverlayOpen = it },
                                     onPlanPublished = { updated -> publishedPlan = updated },
+                                    onOpenBookLibrary = { navigateTo("books") },
                                 )
                             }
                         }

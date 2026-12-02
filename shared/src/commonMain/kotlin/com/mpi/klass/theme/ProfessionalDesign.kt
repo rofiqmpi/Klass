@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -40,17 +41,21 @@ import androidx.compose.ui.unit.sp
 
 /**
  * Professional design tokens and components (Mobbin research, 2026-12-02:
- * Atoms, DICE, Google Calendar, Duolingo, Trust Wallet, Naver Pay, Muse AI).
+ * Atoms, DICE, Google Calendar, Duolingo, Trust Wallet, Naver Pay, Muse AI;
+ * minimal/clean refinement, Things / Bear / Linear).
  *
  * Rules applied here:
  * - ONE accent colour (the existing cobalt primary), used only for primary
- *   buttons, links and status labels, on a near-white base.
+ *   buttons, links and status labels, on a white base.
  * - Strict type hierarchy: one large bold title per screen, body at one
  *   regular size, secondary text grey and smaller.
- * - Soft large-radius cards (20–24dp), pill buttons, thin outline icons.
- * - Section labels are small grey caps; lists are icon + bold title +
- *   grey subtitle + chevron; long names truncate, fonts never shrink.
- * - Restraint: one card or one message owns the screen at a time.
+ * - NO card system anywhere: no bordered cards, no tiles, no shadows.
+ *   Lists are plain rows (icon + bold title + grey subtitle + chevron)
+ *   separated by hairline dividers; generous white space does the work.
+ *   Subject colours appear only as small dots/icons, never as tile
+ *   backgrounds. A number with a small grey label replaces stat tiles.
+ * - Section labels are small grey caps; long names truncate, fonts never
+ *   shrink. Pill buttons; thin outline icons.
  *
  * These components are used ONLY by the redesigned screens (Menu, Routine
  * Generator wizard, Books, Classrooms, Teachers, Teacher Preferences,
@@ -61,20 +66,14 @@ object ProTokens {
     /** Side margin for screen content. */
     val screenPadding: Dp = 20.dp
 
-    /** Standard card radius. */
-    val cardRadius: Dp = 20.dp
-
-    /** Hero card radius. */
-    val heroRadius: Dp = 24.dp
-
-    /** Card inner padding. */
-    val cardPadding: Dp = 16.dp
-
-    /** Hero card inner padding. */
-    val heroPadding: Dp = 20.dp
-
     /** Minimum primary-button height (touch target >= 48dp). */
-    val buttonHeight: Dp = 52.dp
+    val buttonHeight: Dp = 40.dp
+
+    /** Standard plain-row height (touch target >= 48dp). */
+    val rowHeight: Dp = 64.dp
+
+    /** Leading icon circle size in plain rows. */
+    val rowIconSize: Dp = 40.dp
 
     val titleSize = 24.sp
     val sectionLabelSize = 12.sp
@@ -99,9 +98,10 @@ fun ProSectionLabel(
     Text(
         text = title.uppercase(),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        fontSize = ProTokens.sectionLabelSize,
-        fontFamily = hindSiliguri,
-        fontWeight = FontWeight.SemiBold,
+        style = MaterialTheme.typography.labelLarge.copy(
+            fontFamily = hindSiliguri,
+            fontWeight = FontWeight.Medium,
+        ),
         letterSpacing = 0.8.sp,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
@@ -115,9 +115,9 @@ fun ProSectionLabel(
 }
 
 /**
- * Professional hero card: one idea owns the screen. 24dp radius, generous
- * padding, flat surface with a 1dp outline. Used for the single hero per
- * screen (e.g. the next class on Notifications).
+ * Professional hero: one idea owns the screen — plain, no card, no border,
+ * no shadow. Just the content on the white background with generous
+ * spacing (e.g. the next class on Notifications).
  */
 @Composable
 fun ProHeroCard(
@@ -125,17 +125,137 @@ fun ProHeroCard(
     onClick: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
+            .padding(
+                horizontal = ProTokens.screenPadding,
+                vertical = 8.dp,
+            ),
+    ) { content() }
+}
+
+/** Hairline divider between plain rows (Things / Bear style). */
+@Composable
+fun ProHairlineDivider(
+    modifier: Modifier = Modifier,
+    startIndent: Dp = 72.dp,
+) {
     val cs = MaterialTheme.colorScheme
-    Surface(
-        onClick = onClick ?: {},
-        enabled = onClick != null,
-        shape = RoundedCornerShape(ProTokens.heroRadius),
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant),
-        shadowElevation = 0.dp,
-        modifier = modifier.fillMaxWidth(),
+    androidx.compose.material3.HorizontalDivider(
+        thickness = 0.5.dp,
+        color = cs.outlineVariant.copy(alpha = 0.6f),
+        modifier = modifier.padding(start = startIndent),
+    )
+}
+
+/**
+ * Plain list row: small tinted icon circle + bold title + grey subtitle +
+ * optional trailing text/chevron, with a hairline divider below. This is
+ * the one row pattern for every list in the app — no bordered cards.
+ */
+@Composable
+fun ProListRow(
+    icon: ImageVector?,
+    title: String,
+    subtitle: String?,
+    accent: Color,
+    isDark: Boolean,
+    hindSiliguri: FontFamily,
+    modifier: Modifier = Modifier,
+    trailingText: String? = null,
+    showChevron: Boolean = true,
+    showDivider: Boolean = true,
+    testTag: String? = null,
+    onClick: (() -> Unit)? = null,
+) {
+    val cs = MaterialTheme.colorScheme
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
+            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
     ) {
-        Box(modifier = Modifier.padding(ProTokens.heroPadding)) { content() }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = ProTokens.rowHeight)
+                .padding(
+                    start = ProTokens.screenPadding,
+                    end = ProTokens.screenPadding,
+                    top = 10.dp,
+                    bottom = 10.dp,
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (icon != null) {
+                Surface(
+                    shape = CircleShape,
+                    color = accent.copy(alpha = if (isDark) 0.20f else 0.10f),
+                    modifier = Modifier.size(ProTokens.rowIconSize),
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = title,
+                    color = cs.onSurface,
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = hindSiliguri,
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        color = cs.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontFamily = hindSiliguri,
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (!trailingText.isNullOrBlank()) {
+                Text(
+                    text = trailingText,
+                    color = accent,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = hindSiliguri,
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (showChevron && onClick != null) {
+                Icon(
+                    imageVector = ChevronRightIcon,
+                    contentDescription = null,
+                    tint = cs.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+        if (showDivider) {
+            ProHairlineDivider(startIndent = if (icon != null) 72.dp else ProTokens.screenPadding)
+        }
     }
 }
 
@@ -150,9 +270,10 @@ fun ProHeroLabel(
     Text(
         text = text.uppercase(),
         color = accent,
-        fontSize = ProTokens.sectionLabelSize,
-        fontFamily = hindSiliguri,
-        fontWeight = FontWeight.Bold,
+        style = MaterialTheme.typography.labelLarge.copy(
+            fontFamily = hindSiliguri,
+            fontWeight = FontWeight.Bold,
+        ),
         letterSpacing = 0.8.sp,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
@@ -182,9 +303,10 @@ fun ProPrimaryButton(
     ) {
         Text(
             text = text,
-            fontSize = ProTokens.bodySize,
-            fontWeight = FontWeight.SemiBold,
-            fontFamily = fontFamily,
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = fontFamily,
+            ),
         )
     }
 }
@@ -209,7 +331,9 @@ fun ProTonalButton(
         color = cs.surfaceContainerHigh,
         border = BorderStroke(1.dp, cs.outlineVariant),
         shadowElevation = 0.dp,
-        modifier = modifier.heightIn(min = ProTokens.buttonHeight),
+        modifier = modifier
+            .heightIn(min = ProTokens.buttonHeight)
+            .minimumInteractiveComponentSize(),
     ) {
         Row(
             modifier = Modifier
@@ -220,9 +344,10 @@ fun ProTonalButton(
         ) {
             Text(
                 text = text,
-                fontSize = ProTokens.bodySize,
-                fontWeight = FontWeight.SemiBold,
-                fontFamily = fontFamily,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = fontFamily,
+                ),
                 color = cs.onSurface,
             )
         }
@@ -263,82 +388,48 @@ fun ProHeroTitle(
 }
 
 /**
- * Visual launcher tile (visual redesign, 2026-12-02): the screen owns a
- * big pastel-tinted tile with a LARGE icon and a one/two-word bold label —
- * not a text row. Used for the Menu grid and other launcher-style grids.
- * The tile itself is the touch target (>= 48dp in both dimensions).
+ * Minimal menu list (clean minimal redesign, 2026-12-02): the Menu is a
+ * plain Things-style list — one plain row per item (icon + title +
+ * subtitle + chevron, hairline divider), grouped under section labels.
+ * No tiles, no cards, no fills. A selected row is marked by a thin accent
+ * outline only when [selected] is true on the spec.
  */
 @Composable
-fun VisualTile(
-    icon: ImageVector,
-    label: String,
-    accent: Color,
+fun MinimalMenuList(
+    items: List<MinimalMenuItemSpec>,
     isDark: Boolean,
     hindSiliguri: FontFamily,
     modifier: Modifier = Modifier,
-    badgeText: String? = null,
-    testTag: String? = null,
-    onClick: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(ProTokens.cardRadius),
-        color = accent.copy(alpha = if (isDark) 0.16f else 0.09f),
-        border = BorderStroke(1.dp, accent.copy(alpha = if (isDark) 0.35f else 0.22f)),
-        shadowElevation = 0.dp,
-        modifier = modifier
-            .height(116.dp)
-            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
-    ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            if (badgeText != null) {
-                Surface(
-                    shape = CircleShape,
-                    color = accent,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(8.dp),
-                ) {
-                    Text(
-                        text = badgeText,
-                        color = Color.White,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = hindSiliguri,
-                        maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                    )
-                }
-            }
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(36.dp),
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = label,
-                    color = cs.onSurface,
-                    fontSize = 14.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = hindSiliguri,
-                    textAlign = TextAlign.Center,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+    Column(modifier = modifier.fillMaxWidth()) {
+        items.forEachIndexed { index, spec ->
+            ProListRow(
+                icon = spec.icon,
+                title = spec.label,
+                subtitle = spec.subtitle,
+                accent = spec.accent,
+                isDark = isDark,
+                hindSiliguri = hindSiliguri,
+                trailingText = spec.badgeText,
+                showChevron = true,
+                showDivider = index < items.lastIndex,
+                testTag = spec.testTag,
+                onClick = spec.onClick,
+            )
         }
     }
 }
+
+/** Spec for one [MinimalMenuList] row. */
+data class MinimalMenuItemSpec(
+    val icon: ImageVector,
+    val label: String,
+    val subtitle: String? = null,
+    val accent: Color,
+    val badgeText: String? = null,
+    val testTag: String? = null,
+    val onClick: () -> Unit,
+)
 
 /**
  * Visual icon chip: a tiny tinted pill with an icon + one short label.
@@ -386,9 +477,10 @@ fun VisualIconChip(
 }
 
 /**
- * Visual stat tile: a big numeral/value with an icon and one tiny label.
- * Used for summary rows (books/teachers/rooms/semesters, theory/practical/
- * credits) so counts are seen, not read as sentences.
+ * Minimal stat text: a big numeral/value with one tiny grey label — plain,
+ * no tile, no border. Used for summary counts (books/teachers/rooms/
+ * semesters, theory/practical/credits) so counts are seen, not read as
+ * sentences. Kept under the old name so call sites do not change.
  */
 @Composable
 fun VisualStatTile(
@@ -401,53 +493,38 @@ fun VisualStatTile(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
-        shape = RoundedCornerShape(ProTokens.cardRadius),
-        color = accent.copy(alpha = if (isDark) 0.16f else 0.09f),
-        border = BorderStroke(1.dp, accent.copy(alpha = if (isDark) 0.35f else 0.22f)),
-        shadowElevation = 0.dp,
+    Column(
         modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = accent,
-                modifier = Modifier.size(22.dp),
-            )
-            Text(
-                text = value,
-                color = cs.onSurface,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = hindSiliguri,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = label,
-                color = cs.onSurfaceVariant,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Medium,
-                fontFamily = hindSiliguri,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        Text(
+            text = value,
+            color = cs.onSurface,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = hindSiliguri,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = label,
+            color = cs.onSurfaceVariant,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            fontFamily = hindSiliguri,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
 /**
- * Visual field tile: a detail field shown as a small visual card — big
- * icon in a pastel circle, tiny grey caps label, bold value. Used for
- * Profile and teacher-detail fields instead of label/value text rows.
+ * Minimal field row: a detail field as a plain row — small tinted icon
+ * circle, tiny grey caps label + bold value, optional trailing content.
+ * Used for Profile and teacher-detail fields instead of label/value text
+ * rows or visual tiles. Kept under the old name so call sites do not change.
  */
 @Composable
 fun VisualFieldTile(
@@ -462,52 +539,49 @@ fun VisualFieldTile(
     onClick: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
-        onClick = onClick ?: {},
-        enabled = onClick != null,
-        shape = RoundedCornerShape(ProTokens.cardRadius),
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant),
-        shadowElevation = 0.dp,
-        modifier = modifier,
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier),
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .heightIn(min = 56.dp)
+                .padding(
+                    start = ProTokens.screenPadding,
+                    end = ProTokens.screenPadding,
+                    top = 8.dp,
+                    bottom = 8.dp,
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top,
+            Surface(
+                shape = CircleShape,
+                color = accent.copy(alpha = if (isDark) 0.20f else 0.10f),
+                modifier = Modifier.size(40.dp),
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = accent.copy(alpha = if (isDark) 0.20f else 0.12f),
-                    border = BorderStroke(0.75.dp, accent.copy(alpha = 0.35f)),
-                    modifier = Modifier.size(44.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            tint = accent,
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-                }
-                if (trailingContent != null) {
-                    Box(modifier = Modifier.padding(top = 2.dp)) { trailingContent() }
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
             }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
                 Text(
                     text = label.uppercase(),
                     color = cs.onSurfaceVariant,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    fontFamily = hindSiliguri,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = hindSiliguri,
+                    ),
                     letterSpacing = 0.6.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -515,66 +589,18 @@ fun VisualFieldTile(
                 Text(
                     text = value,
                     color = cs.onSurface,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = hindSiliguri,
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = hindSiliguri,
+                    ),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-        }
-    }
-}
-
-/**
- * Visual grid of [VisualTile]s: two columns of large icon tiles with
- * 12dp gaps. Used by the Menu (and any launcher-style screen).
- */
-@Composable
-fun VisualTileGrid(
-    tiles: List<VisualTileSpec>,
-    isDark: Boolean,
-    hindSiliguri: FontFamily,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        tiles.chunked(2).forEach { rowTiles ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                rowTiles.forEach { spec ->
-                    VisualTile(
-                        icon = spec.icon,
-                        label = spec.label,
-                        accent = spec.accent,
-                        isDark = isDark,
-                        hindSiliguri = hindSiliguri,
-                        badgeText = spec.badgeText,
-                        testTag = spec.testTag,
-                        onClick = spec.onClick,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                if (rowTiles.size == 1) {
-                    Spacer(modifier = Modifier.weight(1f))
-                }
+            if (trailingContent != null) {
+                trailingContent()
             }
         }
+        ProHairlineDivider()
     }
 }
-
-/** Spec for one [VisualTile] inside a [VisualTileGrid]. */
-data class VisualTileSpec(
-    val icon: ImageVector,
-    val label: String,
-    val accent: Color,
-    val badgeText: String? = null,
-    val testTag: String? = null,
-    val onClick: () -> Unit,
-)

@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mpi.klass.theme.BookIcon
+import com.mpi.klass.theme.ProHairlineDivider
 import com.mpi.klass.theme.ProSectionLabel
 import com.mpi.klass.theme.CheckIcon
 import com.mpi.klass.theme.ChevronRightIcon
@@ -321,8 +322,9 @@ fun ClassroomManagementScreen(
                         else -> {
                             val allEntries = routinePlan?.entries ?: emptyList()
                             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                                // Visual room tiles: always two columns.
-                                val cols = 2
+                                // Plain list (clean minimal): one row per room,
+                                // hairline dividers, no tiles.
+                                val cols = 1
                                 val indexedRows = remember(filteredRooms, cols) {
                                     filteredRooms.withIndex().chunked(cols)
                                 }
@@ -330,12 +332,8 @@ fun ClassroomManagementScreen(
                                 LazyColumn(
                                     modifier = Modifier.fillMaxSize(),
                                     contentPadding = PaddingValues(
-                                        start = 16.dp,
-                                        end = 16.dp,
-                                        top = 4.dp,
                                         bottom = if (canEdit) 88.dp else 24.dp,
                                     ),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
                                     itemsIndexed(
                                         items = indexedRows,
@@ -363,158 +361,123 @@ fun ClassroomManagementScreen(
                                                     AnimatedStaggeredItem(index = rowIdx) {
                                                         var menuExpanded by remember { mutableStateOf(false) }
 
-                                                        // Visual room tile: big door icon, big
-                                                        // room number, type + slots as chips.
-                                                        Surface(
-                                                            onClick = { inspectScheduleRoom = room },
-                                                            shape = RoundedCornerShape(20.dp),
-                                                            color = roomAccent.softTint,
-                                                            border = BorderStroke(1.dp, roomAccent.borderTint),
-                                                            shadowElevation = 0.dp,
+                                                        // Plain row (clean minimal): door icon + bold "Room N" +
+                                                        // grey "Type • N slots • Near X" line.
+                                                        Column(
                                                             modifier = Modifier
                                                                 .fillMaxWidth()
                                                                 .testTag("room_card_${room.roomNumber}"),
                                                         ) {
-                                                            Column(
+                                                            Row(
                                                                 modifier = Modifier
                                                                     .fillMaxWidth()
-                                                                    .padding(14.dp),
-                                                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                                                    .clickable { inspectScheduleRoom = room }
+                                                                    .padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+                                                                verticalAlignment = Alignment.CenterVertically,
+                                                                horizontalArrangement = Arrangement.spacedBy(12.dp),
                                                             ) {
-                                                                Row(
-                                                                    modifier = Modifier.fillMaxWidth(),
-                                                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                                                    verticalAlignment = Alignment.Top,
+                                                                Surface(
+                                                                    shape = CircleShape,
+                                                                    color = roomAccent.softTint,
+                                                                    modifier = Modifier.size(40.dp),
                                                                 ) {
-                                                                    Surface(
-                                                                        shape = CircleShape,
-                                                                        color = if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.65f),
-                                                                        border = BorderStroke(0.75.dp, roomAccent.borderTint),
-                                                                        modifier = Modifier.size(48.dp),
-                                                                    ) {
-                                                                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                                                            Icon(
-                                                                                imageVector = DoorOpenIcon,
-                                                                                contentDescription = null,
-                                                                                tint = roomAccent.primary,
-                                                                                modifier = Modifier.size(24.dp),
+                                                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                                                        Icon(
+                                                                            imageVector = DoorOpenIcon,
+                                                                            contentDescription = null,
+                                                                            tint = roomAccent.primary,
+                                                                            modifier = Modifier.size(20.dp),
+                                                                        )
+                                                                    }
+                                                                }
+                                                                Column(
+                                                                    modifier = Modifier.weight(1f),
+                                                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                                                ) {
+                                                                    Text(
+                                                                        text = "Room ${room.roomNumber}",
+                                                                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold, fontFamily = hindSiliguri),
+                                                                        color = cs.onSurface,
+                                                                        maxLines = 1,
+                                                                        overflow = TextOverflow.Ellipsis,
+                                                                    )
+                                                                    Text(
+                                                                        text = buildString {
+                                                                            append(if (isLab) room.effectiveLabSpecialty().label else "Theory")
+                                                                            append(" • $occupiedCount slots")
+                                                                            val near = listOfNotNull(
+                                                                                nearDepts.takeIf { it.isNotEmpty() }?.let { "Near ${it.joinToString(", ")}" } ?: "All Depts",
+                                                                                room.buildingOrFloor.takeIf { it.isNotBlank() },
+                                                                            ).joinToString(" • ")
+                                                                            append(" • $near")
+                                                                        },
+                                                                        style = MaterialTheme.typography.bodyMedium.copy(fontFamily = hindSiliguri),
+                                                                        color = cs.onSurfaceVariant,
+                                                                        maxLines = 1,
+                                                                        overflow = TextOverflow.Ellipsis,
+                                                                    )
+                                                                }
+                                                                if (canEdit) {
+                                                                    Box {
+                                                                        IconButton(
+                                                                            onClick = { menuExpanded = true },
+                                                                            modifier = Modifier.size(48.dp),
+                                                                        ) {
+                                                                            com.mpi.klass.theme.TelegramAnimatedIcon(
+                                                                                icon = MoreVertIcon,
+                                                                                contentDescription = "Room actions".localized(),
+                                                                                tint = cs.onSurfaceVariant,
+                                                                                size = 18.dp,
+                                                                            )
+                                                                        }
+                                                                        DropdownMenu(
+                                                                            expanded = menuExpanded,
+                                                                            onDismissRequest = { menuExpanded = false },
+                                                                            containerColor = cs.surfaceContainerLow,
+                                                                        ) {
+                                                                            DropdownMenuItem(
+                                                                                text = { Text("Edit".localized(), fontFamily = hindSiliguri) },
+                                                                                leadingIcon = {
+                                                                                    com.mpi.klass.theme.TelegramAnimatedIcon(
+                                                                                        icon = EditIcon,
+                                                                                        contentDescription = null,
+                                                                                        tint = classroomAccent.primary,
+                                                                                        size = 18.dp,
+                                                                                    )
+                                                                                },
+                                                                                onClick = {
+                                                                                    menuExpanded = false
+                                                                                    editingRoom = room
+                                                                                    isAddEditorOpen = true
+                                                                                },
+                                                                            )
+                                                                            DropdownMenuItem(
+                                                                                text = { Text("Delete".localized(), color = errorAccent.primary, fontFamily = hindSiliguri) },
+                                                                                leadingIcon = {
+                                                                                    com.mpi.klass.theme.TelegramAnimatedIcon(
+                                                                                        icon = TrashCanIcon,
+                                                                                        contentDescription = null,
+                                                                                        tint = errorAccent.primary,
+                                                                                        size = 18.dp,
+                                                                                    )
+                                                                                },
+                                                                                onClick = {
+                                                                                    menuExpanded = false
+                                                                                    confirmDeleteRoom = room
+                                                                                },
                                                                             )
                                                                         }
                                                                     }
-                                                                    if (canEdit) {
-                                                                        Box {
-                                                                            IconButton(
-                                                                                onClick = { menuExpanded = true },
-                                                                                modifier = Modifier.size(48.dp),
-                                                                            ) {
-                                                                                com.mpi.klass.theme.TelegramAnimatedIcon(
-                                                                                    icon = MoreVertIcon,
-                                                                                    contentDescription = "Room actions".localized(),
-                                                                                    tint = cs.onSurfaceVariant,
-                                                                                    size = 18.dp,
-                                                                                )
-                                                                            }
-
-                                                                            DropdownMenu(
-                                                                                expanded = menuExpanded,
-                                                                                onDismissRequest = { menuExpanded = false },
-                                                                                containerColor = cs.surfaceContainerLow,
-                                                                            ) {
-                                                                                DropdownMenuItem(
-                                                                                    text = { Text("Edit".localized(), fontFamily = hindSiliguri) },
-                                                                                    leadingIcon = {
-                                                                                        com.mpi.klass.theme.TelegramAnimatedIcon(
-                                                                                            icon = EditIcon,
-                                                                                            contentDescription = null,
-                                                                                            tint = classroomAccent.primary,
-                                                                                            size = 18.dp,
-                                                                                        )
-                                                                                    },
-                                                                                    onClick = {
-                                                                                        menuExpanded = false
-                                                                                        editingRoom = room
-                                                                                        isAddEditorOpen = true
-                                                                                    },
-                                                                                )
-                                                                                DropdownMenuItem(
-                                                                                    text = { Text("Delete".localized(), color = errorAccent.primary, fontFamily = hindSiliguri) },
-                                                                                    leadingIcon = {
-                                                                                        com.mpi.klass.theme.TelegramAnimatedIcon(
-                                                                                            icon = TrashCanIcon,
-                                                                                            contentDescription = null,
-                                                                                            tint = errorAccent.primary,
-                                                                                            size = 18.dp,
-                                                                                        )
-                                                                                    },
-                                                                                    onClick = {
-                                                                                        menuExpanded = false
-                                                                                        confirmDeleteRoom = room
-                                                                                    },
-                                                                                )
-                                                                            }
-                                                                        }
-                                                                    } else {
-                                                                        com.mpi.klass.theme.TelegramAnimatedIcon(
-                                                                            icon = ChevronRightIcon,
-                                                                            contentDescription = null,
-                                                                            tint = cs.onSurfaceVariant.copy(alpha = 0.7f),
-                                                                            size = 18.dp,
-                                                                            modifier = Modifier.padding(top = 14.dp),
-                                                                        )
-                                                                    }
-                                                                }
-                                                                Text(
-                                                                    text = "Room ${room.roomNumber}",
-                                                                    fontSize = 18.sp,
-                                                                    fontWeight = FontWeight.Bold,
-                                                                    fontFamily = hindSiliguri,
-                                                                    color = cs.onSurface,
-                                                                    maxLines = 1,
-                                                                    overflow = TextOverflow.Ellipsis,
-                                                                )
-                                                                Row(
-                                                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                                ) {
-                                                                    VisualIconChip(
-                                                                        icon = DoorOpenIcon,
-                                                                        label = if (isLab) room.effectiveLabSpecialty().label else "Theory",
-                                                                        accent = roomAccent.primary,
-                                                                        isDark = isDark,
-                                                                        hindSiliguri = hindSiliguri,
+                                                                } else {
+                                                                    com.mpi.klass.theme.TelegramAnimatedIcon(
+                                                                        icon = ChevronRightIcon,
+                                                                        contentDescription = null,
+                                                                        tint = cs.onSurfaceVariant.copy(alpha = 0.7f),
+                                                                        size = 18.dp,
                                                                     )
-                                                                    VisualIconChip(
-                                                                        icon = ClockIcon,
-                                                                        label = "$occupiedCount slots",
-                                                                        accent = roomAccent.primary,
-                                                                        isDark = isDark,
-                                                                        hindSiliguri = hindSiliguri,
-                                                                    )
-                                                                }
-                                                                if (room.buildingOrFloor.isNotBlank() || nearDepts.isNotEmpty()) {
-                                                                    Row(
-                                                                        verticalAlignment = Alignment.CenterVertically,
-                                                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                                                    ) {
-                                                                        Icon(
-                                                                            imageVector = LocationDotIcon,
-                                                                            contentDescription = null,
-                                                                            tint = cs.onSurfaceVariant,
-                                                                            modifier = Modifier.size(13.dp),
-                                                                        )
-                                                                        Text(
-                                                                            text = listOfNotNull(
-                                                                                nearDepts.takeIf { it.isNotEmpty() }?.let { "Near ${it.joinToString(", ")}" } ?: "All Depts",
-                                                                                room.buildingOrFloor.takeIf { it.isNotBlank() },
-                                                                            ).joinToString(" • "),
-                                                                            fontSize = 12.5.sp,
-                                                                            fontFamily = hindSiliguri,
-                                                                            color = cs.onSurfaceVariant,
-                                                                            maxLines = 1,
-                                                                            overflow = TextOverflow.Ellipsis,
-                                                                        )
-                                                                    }
                                                                 }
                                                             }
+                                                            ProHairlineDivider()
                                                         }
                                                     }
                                                 }
@@ -915,9 +878,7 @@ private fun RoomEditorFullScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "Near Departments (Multi-select)".localized(),
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontFamily = hindSiliguri,
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold, fontFamily = hindSiliguri),
                                     color = cs.onSurface,
                                 )
                                 Text(
@@ -926,8 +887,7 @@ private fun RoomEditorFullScreen(
                                     } else {
                                         "Prioritized for ${sortedSelectedNear.joinToString(", ")} — open to all"
                                     },
-                                    fontSize = 13.sp,
-                                    fontFamily = hindSiliguri,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = hindSiliguri),
                                     color = cs.onSurfaceVariant,
                                 )
                             }
@@ -1166,9 +1126,7 @@ private fun RoomScheduleViewerFullScreen(
                                                         Column(modifier = Modifier.weight(1f)) {
                                                             Text(
                                                                 text = "${slot.subjectTitle} (${slot.subjectCode})",
-                                                                fontSize = 16.sp,
-                                                                fontWeight = FontWeight.Bold,
-                                                                fontFamily = hindSiliguri,
+                                                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold, fontFamily = hindSiliguri),
                                                                 color = cs.onSurface,
                                                                 maxLines = 1,
                                                                 overflow = TextOverflow.Ellipsis,

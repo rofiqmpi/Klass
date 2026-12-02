@@ -54,7 +54,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,6 +61,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mpi.klass.theme.BookIcon
+import com.mpi.klass.theme.ProHairlineDivider
 import com.mpi.klass.theme.ProSectionLabel
 import com.mpi.klass.theme.CalendarDaysIcon
 import com.mpi.klass.theme.CheckIcon
@@ -98,6 +98,7 @@ fun RoutineGeneratorScreen(
     onPendingRequestsCountChange: (Int) -> Unit = {},
     onFullScreenOverlayChange: (Boolean) -> Unit = {},
     onPlanPublished: (RoutinePlan) -> Unit = {},
+    onOpenBookLibrary: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val cs = MaterialTheme.colorScheme
@@ -128,10 +129,11 @@ fun RoutineGeneratorScreen(
     var activeSemesters by remember { mutableStateOf(RoutineRules.ALL_SEMESTER_KEYS.toSet()) }
 
     var wizardStep by remember { mutableIntStateOf(0) }
-    var activeBookIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    // Books are auto-loaded from the Book Library: every configured book is
+    // active for the generator — there is no book-selection step any more.
+    val activeBookIds: Set<String> = books.map { it.id }.toSet()
     var activeTeacherEmails by remember { mutableStateOf<Set<String>>(emptySet()) }
     var activeClassroomIds by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var knownBookIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var knownTeacherEmails by remember { mutableStateOf<Set<String>>(emptySet()) }
     var knownClassroomIds by remember { mutableStateOf<Set<String>>(emptySet()) }
 
@@ -186,13 +188,6 @@ fun RoutineGeneratorScreen(
                 books = RoleConfig.fetchLibraryBooks().ifEmpty { BtebBooksCatalog.books }
                 teachers = fetchAllTeacherSchedulingPrefsFromFirestore()
                 classrooms = fetchClassroomsFromFirestore()
-
-                val allBookKeys = books.map { it.id }.toSet()
-                val newBooks = allBookKeys - knownBookIds
-                if (newBooks.isNotEmpty()) {
-                    activeBookIds = activeBookIds + newBooks
-                    knownBookIds = knownBookIds + allBookKeys
-                }
 
                 val allTeacherKeys = teachers.map { it.email.trim().lowercase() }.toSet()
                 val newTeachers = allTeacherKeys - knownTeacherEmails
@@ -279,7 +274,6 @@ fun RoutineGeneratorScreen(
                         onWizardStepChange = { wizardStep = it },
                         books = books,
                         activeBookIds = activeBookIds,
-                        onActiveBookIdsChange = { activeBookIds = it },
                         teachers = teachers,
                         activeTeacherEmails = activeTeacherEmails,
                         onActiveTeacherEmailsChange = { activeTeacherEmails = it },
@@ -314,6 +308,7 @@ fun RoutineGeneratorScreen(
                         isDark = isDark,
                         hindSiliguri = hindSiliguri,
                         onRefreshData = { refreshAll() },
+                        onOpenBookLibrary = onOpenBookLibrary,
                         onSeedDemoCampus = {
                             if (isSeedingDemo) return@ZedEngineWizardHost
                             scope.launch {
@@ -498,9 +493,10 @@ fun RoutineGeneratorScreen(
                                 }
                                 Text(
                                     text = explorerSummaryText,
-                                    fontSize = 15.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = hindSiliguri,
+                                    style = MaterialTheme.typography.bodyLarge.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = hindSiliguri,
+                                    ),
                                     color = cs.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -586,8 +582,7 @@ fun RoutineGeneratorScreen(
                 } else {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 18.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        contentPadding = PaddingValues(bottom = 18.dp),
                     ) {
                         itemsIndexed(editRequests, key = { _, req -> req.id }) { _, req ->
                             val reqAccent = when (req.status) {
@@ -595,50 +590,43 @@ fun RoutineGeneratorScreen(
                                 EditRequestStatus.APPROVED -> publishAccent
                                 EditRequestStatus.DECLINED -> conflictAccent
                             }
-                            Surface(
-                                onClick = { reviewingRequest = req },
-                                shape = RoundedCornerShape(20.dp),
-                                color = reqAccent.softTint,
-                                border = BorderStroke(1.dp, reqAccent.borderTint),
-                                shadowElevation = 0.dp,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(14.dp),
+                                        .clickable { reviewingRequest = req }
+                                        .padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
                                     Surface(
                                         shape = CircleShape,
-                                        color = if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.65f),
-                                        border = BorderStroke(0.75.dp, reqAccent.borderTint),
-                                        modifier = Modifier.size(52.dp),
+                                        color = reqAccent.softTint,
+                                        modifier = Modifier.size(40.dp),
                                     ) {
                                         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                                             Icon(
                                                 imageVector = SwapIcon,
                                                 contentDescription = null,
                                                 tint = reqAccent.primary,
-                                                modifier = Modifier.size(24.dp),
+                                                modifier = Modifier.size(20.dp),
                                             )
                                         }
                                     }
-                                    Column(modifier = Modifier.weight(1f)) {
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
                                         Text(
                                             text = "${req.requestedByName.ifBlank { req.requestedByEmail }} • ${req.subjectTitle}",
-                                            fontSize = 15.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontFamily = hindSiliguri,
+                                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold, fontFamily = hindSiliguri),
                                             color = cs.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                         Text(
                                             text = "${req.originalDay} P${req.originalPeriod + 1} → ${req.requestedDay} P${req.requestedPeriod + 1} • ${req.department}",
-                                            fontSize = 12.5.sp,
-                                            fontFamily = hindSiliguri,
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontFamily = hindSiliguri),
                                             color = cs.onSurfaceVariant,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
@@ -652,6 +640,7 @@ fun RoutineGeneratorScreen(
                                         hindSiliguri = hindSiliguri,
                                     )
                                 }
+                                ProHairlineDivider()
                             }
                         }
                     }
@@ -1091,50 +1080,41 @@ private fun ExplorerFilterSubScreen(
                     }
                     1 -> {
                         val currentTeacher = teachers.firstOrNull { it.email.equals(filterTeacherEmail, true) }
-                        Surface(
-                            onClick = { showTeacherPicker = true },
-                            shape = RoundedCornerShape(20.dp),
-                            color = teacherAccent.softTint,
-                            border = BorderStroke(1.dp, teacherAccent.borderTint),
-                            shadowElevation = 0.dp,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp),
-                        ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(14.dp),
+                                    .clickable { showTeacherPicker = true }
+                                    .padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 Surface(
                                     shape = CircleShape,
-                                    color = if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.65f),
-                                    border = BorderStroke(0.75.dp, teacherAccent.borderTint),
-                                    modifier = Modifier.size(52.dp),
+                                    color = teacherAccent.softTint,
+                                    modifier = Modifier.size(40.dp),
                                 ) {
                                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                                         Icon(
                                             imageVector = PersonIcon,
                                             contentDescription = null,
                                             tint = teacherAccent.primary,
-                                            modifier = Modifier.size(24.dp),
+                                            modifier = Modifier.size(20.dp),
                                         )
                                     }
                                 }
-                                Column(modifier = Modifier.weight(1f)) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
                                     Text(
                                         text = "Select Teacher".localized(),
-                                        fontSize = 15.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontFamily = hindSiliguri,
+                                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold, fontFamily = hindSiliguri),
                                         color = cs.onSurface,
                                     )
                                     Text(
                                         text = currentTeacher?.name?.ifBlank { currentTeacher.email } ?: "Tap to choose faculty",
-                                        fontSize = 12.5.sp,
-                                        fontFamily = hindSiliguri,
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontFamily = hindSiliguri),
                                         color = cs.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -1151,54 +1131,46 @@ private fun ExplorerFilterSubScreen(
                                     )
                                 }
                             }
+                            ProHairlineDivider()
                         }
                     }
                     else -> {
                         val currentRoom = classrooms.firstOrNull { it.roomNumber.equals(filterRoomNumber, true) }
-                        Surface(
-                            onClick = { showRoomPicker = true },
-                            shape = RoundedCornerShape(20.dp),
-                            color = roomAccent.softTint,
-                            border = BorderStroke(1.dp, roomAccent.borderTint),
-                            shadowElevation = 0.dp,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp),
-                        ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(14.dp),
+                                    .clickable { showRoomPicker = true }
+                                    .padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 Surface(
                                     shape = CircleShape,
-                                    color = if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.65f),
-                                    border = BorderStroke(0.75.dp, roomAccent.borderTint),
-                                    modifier = Modifier.size(52.dp),
+                                    color = roomAccent.softTint,
+                                    modifier = Modifier.size(40.dp),
                                 ) {
                                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                                         Icon(
                                             imageVector = DoorOpenIcon,
                                             contentDescription = null,
                                             tint = roomAccent.primary,
-                                            modifier = Modifier.size(24.dp),
+                                            modifier = Modifier.size(20.dp),
                                         )
                                     }
                                 }
-                                Column(modifier = Modifier.weight(1f)) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
                                     Text(
                                         text = "Select Classroom / Lab".localized(),
-                                        fontSize = 15.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontFamily = hindSiliguri,
+                                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold, fontFamily = hindSiliguri),
                                         color = cs.onSurface,
                                     )
                                     Text(
                                         text = if (filterRoomNumber.isBlank()) "Tap to pick room" else "Room $filterRoomNumber",
-                                        fontSize = 12.5.sp,
-                                        fontFamily = hindSiliguri,
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontFamily = hindSiliguri),
                                         color = cs.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -1215,6 +1187,7 @@ private fun ExplorerFilterSubScreen(
                                     )
                                 }
                             }
+                            ProHairlineDivider()
                         }
                     }
                 }
@@ -1376,34 +1349,26 @@ private fun RequestReviewSubScreen(
 
             if (req.status == EditRequestStatus.PENDING) {
                 val clashAccent = if (clashes.isEmpty()) approveAccent else declineAccent
-                Box(modifier = Modifier.padding(horizontal = 16.dp)) {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = clashAccent.softTint,
-                        border = BorderStroke(1.dp, clashAccent.borderTint),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Text(
-                                text = if (clashes.isEmpty()) "Clash Check: Clear (Safe to Approve)" else "Detected Clashes (${clashes.size}):",
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = hindSiliguri,
-                                color = clashAccent.primary,
-                            )
-                            clashes.forEach { msg ->
-                                Text(
-                                    text = "• $msg",
-                                    fontSize = 14.sp,
-                                    fontFamily = hindSiliguri,
-                                    color = cs.onSurface,
-                                )
-                            }
-                        }
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = if (clashes.isEmpty()) "Clash Check: Clear (Safe to Approve)" else "Detected Clashes (${clashes.size}):",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = hindSiliguri,
+                        color = clashAccent.primary,
+                    )
+                    clashes.forEach { msg ->
+                        Text(
+                            text = "• $msg",
+                            fontSize = 14.sp,
+                            fontFamily = hindSiliguri,
+                            color = cs.onSurface,
+                        )
                     }
+                    ProHairlineDivider()
                 }
             }
         }
@@ -1530,34 +1495,26 @@ private fun ManualSlotEditorOverlay(
                     .padding(vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Box(modifier = Modifier.padding(horizontal = 16.dp)) {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = statusAccent.softTint,
-                        border = BorderStroke(1.dp, statusAccent.borderTint),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Text(
-                                text = if (liveClashes.isEmpty()) "Clash Check: Clear (No overlaps detected)" else "Overlap Warning (${liveClashes.size}):",
-                                fontSize = 14.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = hindSiliguri,
-                                color = statusAccent.primary,
-                            )
-                            liveClashes.forEach { msg ->
-                                Text(
-                                    text = "• $msg",
-                                    fontSize = 13.5.sp,
-                                    fontFamily = hindSiliguri,
-                                    color = cs.onSurface,
-                                )
-                            }
-                        }
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = if (liveClashes.isEmpty()) "Clash Check: Clear (No overlaps detected)" else "Overlap Warning (${liveClashes.size}):",
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = hindSiliguri,
+                        color = statusAccent.primary,
+                    )
+                    liveClashes.forEach { msg ->
+                        Text(
+                            text = "• $msg",
+                            fontSize = 13.5.sp,
+                            fontFamily = hindSiliguri,
+                            color = cs.onSurface,
+                        )
                     }
+                    ProHairlineDivider()
                 }
 
                 SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
@@ -1635,53 +1592,43 @@ private fun ManualSlotEditorOverlay(
                     accent = teacherAccent.primary,
                 )
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Surface(
-                        onClick = { showRoomPicker = true },
-                        shape = RoundedCornerShape(20.dp),
-                        color = roomAccent.softTint,
-                        border = BorderStroke(1.dp, roomAccent.borderTint),
-                        shadowElevation = 0.dp,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(14.dp),
+                                .clickable { showRoomPicker = true }
+                                .padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             Surface(
                                 shape = CircleShape,
-                                color = if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.65f),
-                                border = BorderStroke(0.75.dp, roomAccent.borderTint),
-                                modifier = Modifier.size(52.dp),
+                                color = roomAccent.softTint,
+                                modifier = Modifier.size(40.dp),
                             ) {
                                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                                     Icon(
                                         imageVector = DoorOpenIcon,
                                         contentDescription = null,
                                         tint = roomAccent.primary,
-                                        modifier = Modifier.size(24.dp),
+                                        modifier = Modifier.size(20.dp),
                                     )
                                 }
                             }
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
                                 Text(
                                     text = "Classroom / Lab".localized(),
-                                    fontSize = 15.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontFamily = hindSiliguri,
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold, fontFamily = hindSiliguri),
                                     color = cs.onSurface,
                                 )
                                 Text(
                                     text = if (selectedRoomNumber.isBlank()) "Tap to pick a room" else "Room $selectedRoomNumber",
-                                    fontSize = 12.5.sp,
-                                    fontFamily = hindSiliguri,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = hindSiliguri),
                                     color = cs.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -1698,49 +1645,43 @@ private fun ManualSlotEditorOverlay(
                                 )
                             }
                         }
+                        ProHairlineDivider()
                     }
-                    Surface(
-                        onClick = { showTeacherPicker = true },
-                        shape = RoundedCornerShape(20.dp),
-                        color = teacherAccent.softTint,
-                        border = BorderStroke(1.dp, teacherAccent.borderTint),
-                        shadowElevation = 0.dp,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(14.dp),
+                                .clickable { showTeacherPicker = true }
+                                .padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             Surface(
                                 shape = CircleShape,
-                                color = if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.65f),
-                                border = BorderStroke(0.75.dp, teacherAccent.borderTint),
-                                modifier = Modifier.size(52.dp),
+                                color = teacherAccent.softTint,
+                                modifier = Modifier.size(40.dp),
                             ) {
                                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                                     Icon(
                                         imageVector = PersonIcon,
                                         contentDescription = null,
                                         tint = teacherAccent.primary,
-                                        modifier = Modifier.size(24.dp),
+                                        modifier = Modifier.size(20.dp),
                                     )
                                 }
                             }
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
                                 Text(
                                     text = "Assigned Teacher".localized(),
-                                    fontSize = 15.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontFamily = hindSiliguri,
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold, fontFamily = hindSiliguri),
                                     color = cs.onSurface,
                                 )
                                 Text(
                                     text = currentTeacher?.name?.ifBlank { currentTeacher.email } ?: selectedTeacherEmail.ifBlank { "Tap to pick faculty" },
-                                    fontSize = 12.5.sp,
-                                    fontFamily = hindSiliguri,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = hindSiliguri),
                                     color = cs.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -1757,6 +1698,7 @@ private fun ManualSlotEditorOverlay(
                                 )
                             }
                         }
+                        ProHairlineDivider()
                     }
                 }
             }
@@ -1833,9 +1775,13 @@ private fun RoutineConfigTimeField(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    // M3 Expressive: shift times are picked from a 24h dial TimePicker,
+    // never typed free-text.
+    var pickerOpen by remember { mutableStateOf(false) }
     OutlinedTextField(
         value = value,
-        onValueChange = onValueChange,
+        onValueChange = {},
+        readOnly = true,
         singleLine = true,
         label = {
             Text(
@@ -1848,15 +1794,15 @@ private fun RoutineConfigTimeField(
         trailingIcon = {
             Text(
                 text = preview,
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = hindSiliguri,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = hindSiliguri,
+                ),
                 color = accent,
                 modifier = Modifier.padding(end = 10.dp),
             )
         },
-        textStyle = TextStyle(
-            fontSize = 16.sp,
+        textStyle = MaterialTheme.typography.bodyLarge.copy(
             fontWeight = FontWeight.SemiBold,
             fontFamily = hindSiliguri,
         ),
@@ -1867,12 +1813,27 @@ private fun RoutineConfigTimeField(
             focusedLabelColor = accent,
             unfocusedLabelColor = cs.onSurfaceVariant,
         ),
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable { pickerOpen = true },
     )
+    if (pickerOpen) {
+        KlassTimePickerDialog(
+            initialTime24h = value,
+            title = label,
+            accent = accent,
+            hindSiliguri = hindSiliguri,
+            onDismiss = { pickerOpen = false },
+            onConfirm = {
+                onValueChange(it)
+                pickerOpen = false
+            },
+        )
+    }
 }
 
 @Composable
-private fun StepperChipCard(
+private fun StepperChipControl(
     label: String,
     valueText: String,
     accent: Color,
@@ -1883,62 +1844,46 @@ private fun StepperChipCard(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = accent.copy(alpha = if (isDark) 0.14f else 0.08f),
-        border = BorderStroke(0.75.dp, accent.copy(alpha = 0.28f)),
-        modifier = modifier,
-    ) {
-        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-            Text(
-                text = label,
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                fontFamily = hindSiliguri,
-                color = cs.onSurfaceVariant,
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+    // Plain control (clean minimal): grey label + − value + row, no card.
+    Column(modifier = modifier) {
+        Text(
+            text = label,
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            fontFamily = hindSiliguri,
+            color = cs.onSurfaceVariant,
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Surface(
+                onClick = onMinus,
+                shape = CircleShape,
+                color = accent.copy(alpha = if (isDark) 0.26f else 0.16f),
+                modifier = Modifier.size(36.dp),
             ) {
-                Surface(
-                    onClick = onMinus,
-                    shape = CircleShape,
-                    color = accent.copy(alpha = if (isDark) 0.26f else 0.16f),
-                    modifier = Modifier.size(38.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        Text(
-                            text = "−".localized(),
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = accent,
-                        )
-                    }
+                Box(contentAlignment = Alignment.Center) {
+                    Text("−".localized(), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = accent)
                 }
-                Text(
-                    text = valueText,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = hindSiliguri,
-                    color = cs.onSurface,
-                )
-                Surface(
-                    onClick = onPlus,
-                    shape = CircleShape,
-                    color = accent.copy(alpha = if (isDark) 0.26f else 0.16f),
-                    modifier = Modifier.size(38.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        Text(
-                            text = "+".localized(),
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = accent,
-                        )
-                    }
+            }
+            Text(
+                text = valueText,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = hindSiliguri,
+                color = cs.onSurface,
+            )
+            Surface(
+                onClick = onPlus,
+                shape = CircleShape,
+                color = accent.copy(alpha = if (isDark) 0.26f else 0.16f),
+                modifier = Modifier.size(36.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text("+".localized(), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = accent)
                 }
             }
         }
@@ -2030,7 +1975,7 @@ private fun ScheduleSettingsSubScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            StepperChipCard(
+                            StepperChipControl(
                                 label = "Duration".localized(),
                                 valueText = "$periodDuration min",
                                 accent = genAccent.primary,
@@ -2040,7 +1985,7 @@ private fun ScheduleSettingsSubScreen(
                                 hindSiliguri = hindSiliguri,
                                 modifier = Modifier.weight(1f),
                             )
-                            StepperChipCard(
+                            StepperChipControl(
                                 label = "Periods / Day".localized(),
                                 valueText = "$periodsPerDay",
                                 accent = bookAccent.primary,
@@ -2053,50 +1998,41 @@ private fun ScheduleSettingsSubScreen(
                         }
                     }
 
-                    Surface(
-                        onClick = { showTimingPreview = true },
-                        shape = RoundedCornerShape(20.dp),
-                        color = genAccent.softTint,
-                        border = BorderStroke(1.dp, genAccent.borderTint),
-                        shadowElevation = 0.dp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                    ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(14.dp),
+                                .clickable { showTimingPreview = true }
+                                .padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             Surface(
                                 shape = CircleShape,
-                                color = if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.65f),
-                                border = BorderStroke(0.75.dp, genAccent.borderTint),
-                                modifier = Modifier.size(52.dp),
+                                color = genAccent.softTint,
+                                modifier = Modifier.size(40.dp),
                             ) {
                                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                                     Icon(
                                         imageVector = LayerGroupIcon,
                                         contentDescription = null,
                                         tint = genAccent.primary,
-                                        modifier = Modifier.size(24.dp),
+                                        modifier = Modifier.size(20.dp),
                                     )
                                 }
                             }
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
                                 Text(
                                     text = "Preview Period Timings".localized(),
-                                    fontSize = 15.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontFamily = hindSiliguri,
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold, fontFamily = hindSiliguri),
                                     color = cs.onSurface,
                                 )
                                 Text(
                                     text = "View calculated start and end times for all $periodsPerDay periods",
-                                    fontSize = 12.5.sp,
-                                    fontFamily = hindSiliguri,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = hindSiliguri),
                                     color = cs.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -2110,6 +2046,7 @@ private fun ScheduleSettingsSubScreen(
                                 hindSiliguri = hindSiliguri,
                             )
                         }
+                        ProHairlineDivider()
                     }
                 }
 
@@ -2257,42 +2194,37 @@ private fun ConflictsSubScreen(
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(bottom = 18.dp),
             ) {
                 items(conflicts, key = { it.id }) { conf ->
                     val deptAccent = KlassFeaturePalette.routine(isDark)
-                    Surface(
-                        onClick = { onResolveClick(conf) },
-                        shape = RoundedCornerShape(20.dp),
-                        color = conflictAccent.softTint,
-                        border = BorderStroke(1.dp, conflictAccent.borderTint),
-                        shadowElevation = 0.dp,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(14.dp),
+                                .clickable { onResolveClick(conf) }
+                                .padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Surface(
                                 shape = CircleShape,
-                                color = if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.65f),
-                                border = BorderStroke(0.75.dp, conflictAccent.borderTint),
-                                modifier = Modifier.size(52.dp),
+                                color = conflictAccent.softTint,
+                                modifier = Modifier.size(40.dp),
                             ) {
                                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                                     Icon(
                                         imageVector = WarningIcon,
                                         contentDescription = null,
                                         tint = conflictAccent.primary,
-                                        modifier = Modifier.size(24.dp),
+                                        modifier = Modifier.size(20.dp),
                                     )
                                 }
                             }
                             Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
                                 Text(
                                     text = "${conf.department} • ${RoutineRules.semesterShortLabel(conf.semester)} • ${conf.group}",
                                     fontSize = 13.5.sp,
@@ -2302,9 +2234,7 @@ private fun ConflictsSubScreen(
                                 )
                                 Text(
                                     text = "${conf.subjectTitle} (${conf.subjectCode})",
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = hindSiliguri,
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold, fontFamily = hindSiliguri),
                                     color = cs.onSurface,
                                 )
                                 Text(
@@ -2326,6 +2256,7 @@ private fun ConflictsSubScreen(
                                 onClick = { onResolveClick(conf) },
                             )
                         }
+                        ProHairlineDivider()
                     }
                 }
             }

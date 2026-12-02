@@ -58,6 +58,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
@@ -670,7 +675,7 @@ internal fun KlassPrimaryButton(
     isLoading: Boolean = false,
     enabled: Boolean = true,
     height: Dp = 48.dp,
-    cornerRadius: Dp = 14.dp,
+    cornerRadius: Dp = 999.dp,
     customPrimaryColor: Color? = null,
     testTag: String? = null,
     onClick: () -> Unit,
@@ -1014,6 +1019,68 @@ internal fun WelcomeMinimal3DIconButton(
  * Sleek, flat Telegram-grade IconButton with accessible 48.dp touch target, 0.dp shadow,
  * subtle hairline border, and interactive TelegramAnimatedIcon feedback.
  */
+/**
+ * M3 Expressive time picker: modal 24h dial TimePicker inside an AlertDialog
+ * (28dp corners, surfaceContainerHigh). Shift times are never free-text.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun KlassTimePickerDialog(
+    initialTime24h: String,
+    title: String,
+    accent: Color,
+    hindSiliguri: FontFamily,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val initialMinutes = remember(initialTime24h) {
+        RoutineRules.parseMinutesFromHhMm(initialTime24h, 8 * 60)
+    }
+    val state = rememberTimePickerState(
+        initialHour = (initialMinutes / 60).coerceIn(0, 23),
+        initialMinute = (initialMinutes % 60).coerceIn(0, 59),
+        is24Hour = true,
+    )
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge.copy(fontFamily = hindSiliguri),
+                color = cs.onSurface,
+            )
+        },
+        text = {
+            TimePicker(state = state)
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    onConfirm(RoutineRules.formatMinutesToTime(state.hour * 60 + state.minute))
+                },
+            ) {
+                Text(
+                    text = "OK".localized(),
+                    style = MaterialTheme.typography.labelLarge.copy(fontFamily = hindSiliguri),
+                    color = accent,
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(
+                    text = "Cancel".localized(),
+                    style = MaterialTheme.typography.labelLarge.copy(fontFamily = hindSiliguri),
+                    color = cs.onSurfaceVariant,
+                )
+            }
+        },
+        shape = MaterialTheme.shapes.extraLarge,
+        containerColor = cs.surfaceContainerHigh,
+    )
+}
+
 @Composable
 internal fun KlassHeaderIconButton(
     icon: ImageVector,
@@ -1082,7 +1149,6 @@ internal fun KlassHeaderIconButton(
         Surface(
             shape = shape,
             color = resolvedContainer,
-            border = BorderStroke(0.75.dp, resolvedBorder),
             shadowElevation = 0.dp,
             tonalElevation = 0.dp,
             modifier = Modifier
@@ -1227,15 +1293,14 @@ internal fun MinimalIconChip(
 ) {
     val cs = MaterialTheme.colorScheme
     val resolvedAccent = if (accent == Color.Unspecified) cs.primary else accent
-    val selectedFg = if (resolvedAccent.luminance() > 0.52f) Color(0xFF0B1120) else Color.White
     val unselectedBg = cs.surfaceContainerHigh
     val containerColor by animateColorAsState(
-        targetValue = if (selected) resolvedAccent else unselectedBg,
+        targetValue = if (selected) cs.primaryContainer else unselectedBg,
         animationSpec = tween(180),
         label = "ChipContainer",
     )
     val contentColor by animateColorAsState(
-        targetValue = if (selected) selectedFg else cs.onSurface,
+        targetValue = if (selected) cs.onPrimaryContainer else cs.onSurface,
         animationSpec = tween(180),
         label = "ChipContent",
     )
@@ -1266,9 +1331,10 @@ internal fun MinimalIconChip(
             }
             Text(
                 text = label,
-                fontSize = 14.5.sp,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                fontFamily = hindSiliguri,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                    fontFamily = hindSiliguri,
+                ),
                 color = contentColor,
                 maxLines = 1,
                 softWrap = false,
@@ -1294,7 +1360,6 @@ internal fun MinimalStatBadge(
     Surface(
         shape = CircleShape,
         color = resolvedAccent.copy(alpha = if (isDark) 0.18f else 0.12f),
-        border = BorderStroke(0.75.dp, resolvedAccent.copy(alpha = if (isDark) 0.38f else 0.28f)),
         modifier = modifier,
     ) {
         Row(

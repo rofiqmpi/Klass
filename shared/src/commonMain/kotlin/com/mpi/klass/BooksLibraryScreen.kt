@@ -81,6 +81,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.mpi.klass.theme.AwardIcon
+import com.mpi.klass.theme.ProHairlineDivider
 import com.mpi.klass.theme.ProSectionLabel
 import com.mpi.klass.theme.VisualIconChip
 import com.mpi.klass.theme.VisualStatTile
@@ -375,62 +376,32 @@ fun BooksLibraryScreen(
                         }
 
                         else -> {
-                            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                                // Visual cover tiles: always two columns, like a
-                                // book shelf — never a single text column.
-                                val cols = 2
-                                val indexedRows = remember(filteredBooks, cols) {
-                                    filteredBooks.withIndex().chunked(cols)
-                                }
-
-                                LazyColumn(
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 88.dp),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                                ) {
-                                    itemsIndexed(
-                                        items = indexedRows,
-                                        key = { rowIdx, row ->
-                                            row.firstOrNull()?.value?.id ?: "row_$rowIdx"
+                            // Plain list (clean minimal): one row per book,
+                            // hairline dividers, no cover tiles.
+                            LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(bottom = 88.dp),
+                            ) {
+                                itemsIndexed(
+                                    items = filteredBooks,
+                                    key = { _, book -> book.id },
+                                ) { index, book ->
+                                    LibraryBookCard(
+                                        book = book,
+                                        selectedDept = selectedDept,
+                                        canEdit = canEdit,
+                                        isDark = isDark,
+                                        hindSiliguri = hindSiliguri,
+                                        testTag = "book_card_$index",
+                                        editTestTag = "book_edit_button_$index",
+                                        deleteTestTag = "book_delete_button_$index",
+                                        onClick = { detailBook = book },
+                                        onEditClick = {
+                                            editingBook = book
+                                            showFormScreen = true
                                         },
-                                    ) { rowIdx, rowItems ->
-                                        Column(modifier = Modifier.fillMaxWidth()) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                                verticalAlignment = Alignment.Top,
-                                            ) {
-                                                rowItems.forEach { indexed ->
-                                                    val index = indexed.index
-                                                    val book = indexed.value
-                                                    Box(modifier = Modifier.weight(1f)) {
-                                                        AnimatedStaggeredItem(index = rowIdx) {
-                                                            LibraryBookCard(
-                                                                book = book,
-                                                                colorIndex = index,
-                                                                selectedDept = selectedDept,
-                                                                canEdit = canEdit,
-                                                                isDark = isDark,
-                                                                hindSiliguri = hindSiliguri,
-                                                                testTag = "book_card_$index",
-                                                                editTestTag = "book_edit_button_$index",
-                                                                deleteTestTag = "book_delete_button_$index",
-                                                                onClick = { detailBook = book },
-                                                                onEditClick = {
-                                                                    editingBook = book
-                                                                    showFormScreen = true
-                                                                },
-                                                                onDeleteClick = { bookToDelete = book },
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                                if (cols == 2 && rowItems.size == 1) {
-                                                    Spacer(modifier = Modifier.weight(1f))
-                                                }
-                                            }
-                                        }
-                                    }
+                                        onDeleteClick = { bookToDelete = book },
+                                    )
                                 }
                             }
                         }
@@ -778,25 +749,19 @@ private fun BookDetailFullSubScreen(
                         accent = booksAccent.primary,
                     )
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
                         val entries = book.departmentSemesters.entries.toList()
                         entries.forEach { (dept, sems) ->
                             val deptShort = dept.substringBefore(" (").trim()
-                            Surface(
-                                shape = RoundedCornerShape(20.dp),
-                                color = cs.surfaceContainerLow,
-                                border = BorderStroke(1.dp, cs.outlineVariant),
-                                shadowElevation = 0.dp,
-                                modifier = Modifier.fillMaxWidth(),
+                            // Plain rows (clean minimal): dept header + semester
+                            // chips, separated by a hairline divider.
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                Column(
-                                    modifier = Modifier.padding(14.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -818,9 +783,7 @@ private fun BookDetailFullSubScreen(
                                         }
                                         Text(
                                             text = "$deptShort (${sems.size} Sem)",
-                                            fontSize = 16.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            fontFamily = hindSiliguri,
+                                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold, fontFamily = hindSiliguri),
                                             color = cs.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
@@ -851,18 +814,17 @@ private fun BookDetailFullSubScreen(
                                         }
                                     }
                                 }
+                                ProHairlineDivider()
                             }
                         }
                     }
                 }
             }
-        }
 }
 
 @Composable
 private fun LibraryBookCard(
     book: LibraryBook,
-    colorIndex: Int,
     selectedDept: String?,
     canEdit: Boolean,
     isDark: Boolean,
@@ -897,143 +859,116 @@ private fun LibraryBookCard(
 
     val cardAccent = KlassFeaturePalette.routine(isDark)
 
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(20.dp),
-        color = cardAccent.softTint,
-        border = BorderStroke(1.dp, cardAccent.borderTint),
-        shadowElevation = 0.dp,
+    // Plain row (clean minimal): icon circle + bold title + grey
+    // "CODE • departments" line + actions menu, hairline divider below.
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .testTag(testTag),
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            // Cover: one big book icon on the pastel tint.
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(92.dp),
-                contentAlignment = Alignment.Center,
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onClick() }
+                .padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = cardAccent.softTint,
+                modifier = Modifier.size(40.dp),
             ) {
-                Icon(
-                    imageVector = BookIcon,
-                    contentDescription = null,
-                    tint = cardAccent.primary,
-                    modifier = Modifier.size(44.dp),
-                )
-                if (canEdit) {
-                    Box(modifier = Modifier.align(Alignment.TopEnd)) {
-                        IconButton(
-                            onClick = { menuExpanded = true },
-                            modifier = Modifier.size(48.dp),
-                        ) {
-                            Icon(
-                                imageVector = MoreVertIcon,
-                                contentDescription = "Book actions".localized(),
-                                tint = cs.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-
-                        DropdownMenu(
-                            expanded = menuExpanded,
-                            onDismissRequest = { menuExpanded = false },
-                            containerColor = cs.surfaceContainerLow,
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("Edit".localized(), fontSize = 15.5.sp, fontFamily = hindSiliguri) },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = EditIcon,
-                                        contentDescription = null,
-                                        tint = cs.primary,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                },
-                                onClick = {
-                                    menuExpanded = false
-                                    onEditClick()
-                                },
-                                modifier = Modifier.testTag(editTestTag),
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Delete".localized(), fontSize = 15.5.sp, color = cs.error, fontFamily = hindSiliguri) },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = TrashCanIcon,
-                                        contentDescription = null,
-                                        tint = cs.error,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                },
-                                onClick = {
-                                    menuExpanded = false
-                                    onDeleteClick()
-                                },
-                                modifier = Modifier.testTag(deleteTestTag),
-                            )
-                        }
-                    }
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    Icon(
+                        imageVector = BookIcon,
+                        contentDescription = null,
+                        tint = cardAccent.primary,
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
             }
-
-            // Spine: title + code chip + dept line on a clean face.
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        if (isDark) cs.surfaceContainerLow else Color.White,
-                        RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp),
-                    )
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(
                     text = book.title.localized(),
                     color = cs.onSurface,
-                    fontSize = 15.sp,
-                    fontFamily = hindSiliguri,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 2,
+                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold, fontFamily = hindSiliguri),
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (book.subjectCode.isNotBlank()) {
-                    Surface(
-                        shape = CircleShape,
-                        color = cardAccent.softTint,
-                        border = BorderStroke(0.75.dp, cardAccent.borderTint),
+                Text(
+                    text = buildString {
+                        if (book.subjectCode.isNotBlank()) {
+                            append(AppStrings.convertBengaliDigitsToAscii(book.subjectCode))
+                            append(" • ")
+                        }
+                        append(deptSummary)
+                    },
+                    color = cs.onSurfaceVariant,
+                    fontSize = 13.sp,
+                    fontFamily = hindSiliguri,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (canEdit) {
+                Box {
+                    IconButton(
+                        onClick = { menuExpanded = true },
+                        modifier = Modifier.size(48.dp),
                     ) {
-                        Text(
-                            text = AppStrings.convertBengaliDigitsToAscii(book.subjectCode),
-                            color = cardAccent.primary,
-                            fontSize = 12.5.sp,
-                            fontFamily = hindSiliguri,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        Icon(
+                            imageVector = MoreVertIcon,
+                            contentDescription = "Book actions".localized(),
+                            tint = cs.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                        containerColor = cs.surfaceContainerLow,
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Edit".localized(), fontSize = 15.5.sp, fontFamily = hindSiliguri) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = EditIcon,
+                                    contentDescription = null,
+                                    tint = cs.primary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onEditClick()
+                            },
+                            modifier = Modifier.testTag(editTestTag),
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Delete".localized(), fontSize = 15.5.sp, color = cs.error, fontFamily = hindSiliguri) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = TrashCanIcon,
+                                    contentDescription = null,
+                                    tint = cs.error,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onDeleteClick()
+                            },
+                            modifier = Modifier.testTag(deleteTestTag),
                         )
                     }
                 }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    Icon(
-                        imageVector = GraduationCapIcon,
-                        contentDescription = null,
-                        tint = cs.onSurfaceVariant,
-                        modifier = Modifier.size(13.dp),
-                    )
-                    Text(
-                        text = deptSummary,
-                        color = cs.onSurfaceVariant,
-                        fontSize = 12.5.sp,
-                        fontFamily = hindSiliguri,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
             }
         }
+        ProHairlineDivider()
     }
 }
 
@@ -1280,16 +1215,9 @@ private fun FullScreenBookFormScreen(
                         label = "DeptChevron_${dept.shortCode}",
                     )
 
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = if (isSelected) cs.primary.copy(alpha = 0.10f) else cs.surfaceContainerLow,
-                        border = BorderStroke(
-                            1.dp,
-                            if (isSelected) cs.primary else cs.outlineVariant,
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
+                    // Plain rows (clean minimal): checkbox + dept name +
+                    // count pill + chevron, hairline divider below.
+                    Column(modifier = Modifier.fillMaxWidth()) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1413,11 +1341,11 @@ private fun FullScreenBookFormScreen(
                                 }
                             }
                         }
+                        ProHairlineDivider()
                     }
                 }
             }
         }
-    }
 }
 
 @Composable

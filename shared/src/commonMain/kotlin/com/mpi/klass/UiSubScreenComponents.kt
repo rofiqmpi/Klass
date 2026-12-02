@@ -131,7 +131,6 @@ internal fun KlassNavigationRow(
         Surface(
             shape = CircleShape,
             color = resolvedAccent.copy(alpha = if (isDark) 0.22f else 0.13f),
-            border = BorderStroke(0.75.dp, resolvedAccent.copy(alpha = 0.32f)),
             modifier = Modifier
                 .size(42.dp)
                 .graphicsLayer {
@@ -180,7 +179,6 @@ internal fun KlassNavigationRow(
             Surface(
                 shape = CircleShape,
                 color = resolvedBadge.copy(alpha = if (isDark) 0.20f else 0.12f),
-                border = BorderStroke(0.75.dp, resolvedBadge.copy(alpha = 0.34f)),
             ) {
                 Text(
                     text = badgeText,
@@ -684,7 +682,6 @@ internal fun KlassFilterBadgeBar(
                 Surface(
                     shape = CircleShape,
                     color = accent.copy(alpha = if (isDark) 0.20f else 0.12f),
-                    border = BorderStroke(0.75.dp, accent.copy(alpha = 0.34f)),
                 ) {
                     Text(
                         text = label,
@@ -702,7 +699,6 @@ internal fun KlassFilterBadgeBar(
             onClick = onClear,
             shape = CircleShape,
             color = cs.error.copy(alpha = if (isDark) 0.18f else 0.10f),
-            border = BorderStroke(0.75.dp, cs.error.copy(alpha = 0.35f)),
             modifier = Modifier
                 .height(32.dp)
                 .then(if (clearTestTag != null) Modifier.testTag(clearTestTag) else Modifier),
