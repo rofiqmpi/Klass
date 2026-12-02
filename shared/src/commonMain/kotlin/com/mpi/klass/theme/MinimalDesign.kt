@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -41,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -117,7 +119,7 @@ fun minimalScreenTransform(initialTab: String?, targetTab: String?): ContentTran
 /** Boolean overload for non-tab transitions (e.g. App-level Welcome <-> signed-in). */
 fun minimalScreenTransform(forward: Boolean): ContentTransform {
     val duration = MinimalTokens.SCREEN_TRANSITION_MS
-    val spec = tween<Int>(duration, easing = FastOutSlowInEasing)
+    val spec = tween<IntOffset>(duration, easing = FastOutSlowInEasing)
     val fadeSpec = tween<Float>(duration, easing = FastOutSlowInEasing)
     return if (forward) {
         (slideInHorizontally(spec) { it / 12 } + fadeIn(fadeSpec)) togetherWith
@@ -127,6 +129,15 @@ fun minimalScreenTransform(forward: Boolean): ContentTransform {
             (slideOutHorizontally(spec) { it / 12 } + fadeOut(fadeSpec))
     }
 }
+
+/** Sub-screen enter/exit used by KlassSubScreenHost: same slide + fade at 260ms. */
+fun minimalSubScreenEnter(): EnterTransition =
+    slideInHorizontally(tween<IntOffset>(MinimalTokens.SUB_SCREEN_TRANSITION_MS, easing = FastOutSlowInEasing)) { it / 12 } +
+        fadeIn(tween<Float>(MinimalTokens.SUB_SCREEN_TRANSITION_MS, easing = FastOutSlowInEasing))
+
+fun minimalSubScreenExit(): ExitTransition =
+    slideOutHorizontally(tween<IntOffset>(MinimalTokens.SUB_SCREEN_TRANSITION_MS, easing = FastOutSlowInEasing)) { it / 12 } +
+        fadeOut(tween<Float>(MinimalTokens.SUB_SCREEN_TRANSITION_MS, easing = FastOutSlowInEasing))
 
 /** Flat screen background: solid Material background, no gradient. */
 @Composable
@@ -191,7 +202,7 @@ fun MinimalHeader(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     fontFamily: FontFamily = getPlatformAppFontFamily(),
-    actions: @Composable Row.() -> Unit = {},
+    actions: @Composable RowScope.() -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     Row(
@@ -235,7 +246,7 @@ fun MinimalSectionTitle(
     title: String,
     modifier: Modifier = Modifier,
     fontFamily: FontFamily = getPlatformAppFontFamily(),
-    trailing: @Composable Row.() -> Unit = {},
+    trailing: @Composable RowScope.() -> Unit = {},
 ) {
     Row(
         modifier = modifier
