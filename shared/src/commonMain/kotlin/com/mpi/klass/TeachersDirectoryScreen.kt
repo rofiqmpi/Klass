@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import coil3.compose.AsyncImage
 import com.mpi.klass.theme.BookIcon
+import com.mpi.klass.theme.ProSectionLabel
 import com.mpi.klass.theme.ClockIcon
 import com.mpi.klass.theme.DropletIcon
 import com.mpi.klass.theme.EnvelopeSolidIcon
@@ -722,7 +723,7 @@ private fun FullScreenTeacherDetailScreen(
                 SocialSectionDividerBand(isDark = isDark)
 
                 SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
-                    GoogleSectionHeader(
+                    ProSectionLabel(
                         title = "Contact & Academic Info".localized(),
                         hindSiliguri = hindSiliguri,
                         accent = deptAcc.primary,
@@ -840,7 +841,7 @@ private fun FullScreenTeacherDetailScreen(
                                 .padding(vertical = 10.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            GoogleSectionHeader(
+                            ProSectionLabel(
                                 title = "${pref.department.ifBlank { deptShort }} • ${pref.shift} • ${pref.timePreference.label}",
                                 accent = cs.primary,
                                 hindSiliguri = hindSiliguri,

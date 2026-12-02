@@ -75,6 +75,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mpi.klass.theme.BackArrowIcon
+import com.mpi.klass.theme.ProSectionLabel
 import com.mpi.klass.theme.BookIcon
 import com.mpi.klass.theme.CalendarDaysIcon
 import com.mpi.klass.theme.CheckIcon
@@ -197,7 +198,7 @@ internal fun ZedEngineWizardHost(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = stepMeta.first,
-                                fontSize = 15.5.sp,
+                                fontSize = 17.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = hindSiliguri,
                                 color = cs.onSurface,
@@ -312,7 +313,15 @@ internal fun ZedEngineWizardHost(
                 }
             }
 
-            // Bottom Wizard Navigation Bar (Back / Next)
+            // Bottom Wizard Navigation Bar (Back / Next). Next stays
+            // disabled until the current step has a valid selection.
+            val nextEnabled = when (wizardStep) {
+                0 -> activeBookIds.isNotEmpty()
+                1 -> activeTeacherEmails.isNotEmpty()
+                2 -> activeClassroomIds.isNotEmpty()
+                4 -> activeSemesters.isNotEmpty()
+                else -> true
+            }
             Surface(
                 color = if (isDark) cs.surfaceContainerLow.copy(alpha = 0.88f) else Color.White.copy(alpha = 0.92f),
                 border = BorderStroke(0.5.dp, cs.outlineVariant.copy(alpha = 0.5f)),
@@ -344,7 +353,8 @@ internal fun ZedEngineWizardHost(
                         isDark = isDark,
                         customPrimaryColor = stepMeta.third,
                         height = 46.dp,
-                        cornerRadius = 16.dp,
+                        cornerRadius = 999.dp,
+                        enabled = nextEnabled,
                         modifier = Modifier.weight(1f),
                         testTag = "wizard_next_button",
                         onClick = {
@@ -444,7 +454,7 @@ private fun WizardBooksStep(
                         fontSize = 14.sp,
                     )
                 },
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(16.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = bookAccent.primary,
                     unfocusedBorderColor = cs.outlineVariant,
@@ -549,7 +559,7 @@ private fun WizardBooksStep(
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 Surface(
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = RoundedCornerShape(20.dp),
                                     color = accent.softTint,
                                     border = BorderStroke(0.75.dp, accent.borderTint),
                                 ) {
@@ -654,7 +664,7 @@ private fun WizardTeachersStep(
                 placeholder = {
                     Text("Search teachers or department".localized(), fontFamily = hindSiliguri, fontSize = 14.sp)
                 },
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(16.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = teacherAccent.primary,
                     unfocusedBorderColor = cs.outlineVariant,
@@ -980,7 +990,7 @@ private fun WizardScheduleSettingsStep(
             .padding(vertical = 10.dp),
     ) {
         SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
-            GoogleSectionHeader(
+            ProSectionLabel(
                 title = "Shift Timings & Daily Periods".localized(),
                 hindSiliguri = hindSiliguri,
                 accent = genAccent.primary,
@@ -1001,7 +1011,7 @@ private fun WizardScheduleSettingsStep(
                         singleLine = true,
                         label = { Text("1st Shift (24h)".localized(), fontFamily = hindSiliguri) },
                         textStyle = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, fontFamily = hindSiliguri),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.weight(1f),
                     )
                     OutlinedTextField(
@@ -1010,7 +1020,7 @@ private fun WizardScheduleSettingsStep(
                         singleLine = true,
                         label = { Text("2nd Shift (24h)".localized(), fontFamily = hindSiliguri) },
                         textStyle = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, fontFamily = hindSiliguri),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -1046,7 +1056,7 @@ private fun WizardScheduleSettingsStep(
         SocialSectionDividerBand(isDark = isDark)
 
         SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
-            GoogleSectionHeader(
+            ProSectionLabel(
                 title = "Practical / Lab Period Allocation".localized(),
                 hindSiliguri = hindSiliguri,
                 accent = teacherAccent.primary,
@@ -1101,7 +1111,7 @@ private fun WizardStepperCard(
 ) {
     val cs = MaterialTheme.colorScheme
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(20.dp),
         color = accent.copy(alpha = if (isDark) 0.14f else 0.08f),
         border = BorderStroke(0.75.dp, accent.copy(alpha = 0.28f)),
         modifier = modifier,
@@ -1530,7 +1540,7 @@ private fun ZedHoldGenerateDisplay(
                 if (plan != null) {
                     val isLive = plan.status.equals("PUBLISHED", ignoreCase = true)
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(20.dp),
                         color = cs.surfaceContainerLow,
                         border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
                     ) {
