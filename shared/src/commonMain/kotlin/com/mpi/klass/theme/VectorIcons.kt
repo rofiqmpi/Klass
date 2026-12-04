@@ -1669,6 +1669,82 @@ val LoginIcon: ImageVector
         }
     }.build()
 
+// Pixel-style login icon from the user-provided SVG (door + arrow, 22x22 viewBox).
+// Used on the Welcome screen login button (top-right 3D button and login submit button).
+val LoginDoorIcon: ImageVector
+    get() = ImageVector.Builder(
+        name = "LoginDoor",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 22f,
+        viewportHeight = 22f,
+    ).apply {
+        path(
+            fill = SolidColor(Color.Black),
+            stroke = null,
+            pathFillType = PathFillType.NonZero,
+        ) {
+            // Door frame
+            moveTo(5f, 1f)
+            horizontalLineTo(17f)
+            verticalLineTo(2f)
+            horizontalLineTo(18f)
+            verticalLineTo(20f)
+            horizontalLineTo(17f)
+            verticalLineTo(21f)
+            horizontalLineTo(5f)
+            verticalLineTo(20f)
+            horizontalLineTo(4f)
+            verticalLineTo(14f)
+            horizontalLineTo(6f)
+            verticalLineTo(19f)
+            horizontalLineTo(16f)
+            verticalLineTo(3f)
+            horizontalLineTo(6f)
+            verticalLineTo(8f)
+            horizontalLineTo(4f)
+            verticalLineTo(2f)
+            horizontalLineTo(5f)
+            verticalLineTo(1f)
+            close()
+            // Arrow pointing into the door
+            moveTo(8f, 6f)
+            horizontalLineTo(10f)
+            verticalLineTo(7f)
+            horizontalLineTo(11f)
+            verticalLineTo(8f)
+            horizontalLineTo(12f)
+            verticalLineTo(9f)
+            horizontalLineTo(13f)
+            verticalLineTo(10f)
+            horizontalLineTo(14f)
+            verticalLineTo(12f)
+            horizontalLineTo(13f)
+            verticalLineTo(13f)
+            horizontalLineTo(12f)
+            verticalLineTo(14f)
+            horizontalLineTo(11f)
+            verticalLineTo(15f)
+            horizontalLineTo(10f)
+            verticalLineTo(16f)
+            horizontalLineTo(8f)
+            verticalLineTo(14f)
+            horizontalLineTo(9f)
+            verticalLineTo(13f)
+            horizontalLineTo(10f)
+            verticalLineTo(12f)
+            horizontalLineTo(2f)
+            verticalLineTo(10f)
+            horizontalLineTo(10f)
+            verticalLineTo(9f)
+            horizontalLineTo(9f)
+            verticalLineTo(8f)
+            horizontalLineTo(8f)
+            verticalLineTo(6f)
+            close()
+        }
+    }.build()
+
 val EyeIcon: ImageVector
     get() = ImageVector.Builder(
         name = "Eye",
