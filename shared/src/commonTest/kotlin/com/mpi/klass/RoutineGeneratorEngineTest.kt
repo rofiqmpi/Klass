@@ -184,4 +184,305 @@ class RoutineGeneratorEngineTest {
 
         assertEquals(3, clashes.size, "Expected teacher, room, and group overlap warnings")
     }
+
+    @Test
+    fun lockSwitchFallbackNeverDoubleBooksTeacher() {
+        // Saturated fixture: 6 subjects x 6 theory periods x 2 groups = 72 lectures
+        // against 2 theory rooms x 5 days x 7 periods = 70 slots, so placement is
+        // infeasible and the single-teacher-lock fallback (with displacement) is
+        // forced. On the unfixed engine the fallback double-books a teacher; with
+        // the fix the lecture stays unplaced (conflict) instead of overlapping.
+        // NOTE (2026-12-04): the 3–5 classes-per-day cap also binds here — at most
+        // 2 groups x 5 days x 5 classes = 50 lectures can be placed. The standalone
+        // kotlinc harness (/tmp/kmp-harness) was swept over 72 fixture variants on
+        // the unfixed engine (subjects 5–8 x theory 5–7 x teachers 2–3 x rooms 2–3
+        // x 3 preference patterns, capped and uncapped) and none of them produced
+        // the double-booking — the displacement lands on an existing slot only in
+        // a narrow alignment the uniform fixtures never hit. So this test guards
+        // the invariant (zero overlap + validatePlan clean) on a fixture that
+        // forces the fallback path, and validatePlanDetectsOverlaps below proves
+        // the safety net itself catches an overlap; the re-validation fix is the
+        // only guard at the reassignment site (see the comment in the engine).
+        val subjectCodes = listOf("28511", "28521", "28531", "28541", "28551", "28561")
+        val books = subjectCodes.mapIndexed { i, code ->
+            LibraryBook(
+                id = "b_$code",
+                title = "Subject ${i + 1}",
+                subjectCode = code,
+                departmentSemesters = mapOf("CST" to listOf("১ম সেমিস্টার")),
+                theoryClassesPerWeek = 6,
+                practicalClassesPerWeek = 0,
+                credit = "3",
+            )
+        }
+        val semesterSubjects = mapOf("১ম সেমিস্টার" to subjectCodes)
+        val teachers = listOf(
+            TeacherSchedulingPref(
+                email = "t1@mpi.edu.bd",
+                name = "Rahman Sir",
+                department = "CST",
+                shift = RoutineRules.SHIFT_1,
+                timePreference = TeacherTimePreference.EARLY,
+                semesterSubjects = semesterSubjects,
+                schedulingSetupComplete = true,
+            ),
+            TeacherSchedulingPref(
+                email = "t2@mpi.edu.bd",
+                name = "Karim Sir",
+                department = "CST",
+                shift = RoutineRules.SHIFT_1,
+                timePreference = TeacherTimePreference.LATE,
+                semesterSubjects = semesterSubjects,
+                schedulingSetupComplete = true,
+            ),
+            TeacherSchedulingPref(
+                email = "t3@mpi.edu.bd",
+                name = "Hasan Sir",
+                department = "CST",
+                shift = RoutineRules.SHIFT_1,
+                timePreference = TeacherTimePreference.ANY,
+                semesterSubjects = semesterSubjects,
+                schedulingSetupComplete = true,
+            ),
+        )
+        val classrooms = listOf(
+            ClassroomItem(id = "r1", roomNumber = "101", roomType = ClassroomType.THEORY, department = "ALL"),
+            ClassroomItem(id = "r2", roomNumber = "102", roomType = ClassroomType.THEORY, department = "ALL"),
+        )
+        val config = RoutineConfig(
+            shift1StartTime = "08:00",
+            shift2StartTime = "13:30",
+            periodDurationMinutes = 45,
+            periodsPerDay = 7,
+            activeSemesters = listOf("১ম সেমিস্টার"),
+        )
+
+        val plan = RoutineGeneratorEngine.generateRoutine(
+            config = config,
+            books = books,
+            teachers = teachers,
+            classrooms = classrooms,
+            generatedBy = "admin@mpi.edu.bd",
+            nowMillis = 1000L,
+        )
+        val entries = plan.entries.filter { it.shift == RoutineRules.SHIFT_1 }
+
+        // The fixture is infeasible (72 lectures > 70 slots), so something must be unplaced.
+        assertTrue(entries.size < 72, "Fixture did not create contention: all 72 lectures placed")
+
+        // Zero teacher overlap per (shift, day, period) — the regression assertion.
+        val teacherKeys = entries.map { "${it.shift}|${it.day}|${it.periodIndex}|${it.teacherEmail.lowercase()}" }
+        val teacherDupes = teacherKeys.groupingBy { it }.eachCount().filter { it.value > 1 }
+        assertTrue(teacherDupes.isEmpty(), "Teacher double-booked: $teacherDupes")
+
+        // Zero room overlap per (shift, day, period).
+        val roomKeys = entries.map { "${it.shift}|${it.day}|${it.periodIndex}|${it.roomNumber}" }
+        assertEquals(roomKeys.size, roomKeys.distinct().size, "Room overlap detected!")
+
+        // Zero group overlap per (shift, day, period).
+        val groupKeys = entries.map { "${it.shift}|${it.department}|${it.semester}|${it.group}|${it.day}|${it.periodIndex}" }
+        assertEquals(groupKeys.size, groupKeys.distinct().size, "Group overlap detected!")
+
+        // Single-teacher lock still holds per group+subject.
+        val groupedTeachers = entries
+            .groupBy { "${it.department}|${it.shift}|${it.semester}|${it.group}|${it.subjectCode}" }
+            .mapValues { (_, list) -> list.map { it.teacherEmail }.distinct() }
+        assertTrue(groupedTeachers.values.all { it.size == 1 }, "A group subject was split between multiple teachers!")
+
+        // Whole-plan validation agrees: no overlaps.
+        assertEquals(emptyList<String>(), RoutineGeneratorEngine.validatePlan(plan.entries))
+
+        // Day model (user rule, 2026-12-04): 7-period grid, 3–5 classes per group
+        // per day. The cap binds here: at most 2 groups x 5 days x 5 classes = 50.
+        val dayClasses = RoutineGeneratorEngine.countClassesPerGroupDay(plan.entries)
+        assertTrue(entries.size <= 50, "5-per-day cap allows at most 50 lectures, got ${entries.size}")
+        assertTrue(dayClasses.values.all { it in 3..5 }, "Every group-day must have 3–5 classes: $dayClasses")
+
+        // No spurious shortfalls when every day is full.
+        assertTrue(
+            plan.conflicts.none { it.reason.contains("minimum 3 classes per day") },
+            "No day-shortfall conflict expected when all days have 5 classes",
+        )
+    }
+
+    @Test
+    fun validatePlanDetectsOverlaps() {
+        val base = RoutineEntry(
+            id = "e1",
+            day = "Sunday",
+            periodIndex = 0,
+            shift = RoutineRules.SHIFT_1,
+            department = "CST",
+            semester = "১ম সেমিস্টার",
+            group = "Group A",
+            subjectCode = "28511",
+            subjectTitle = "Programming",
+            teacherEmail = "t1@mpi.edu.bd",
+            teacherName = "Rahman Sir",
+            roomNumber = "101",
+        )
+        // Same teacher, same slot, different group/room -> teacher overlap only.
+        val teacherClash = base.copy(
+            id = "e2", group = "Group B", subjectCode = "28521", subjectTitle = "Math", roomNumber = "102",
+        )
+        // Same room, same slot, different teacher/group -> room overlap only.
+        val roomClash = base.copy(
+            id = "e3", group = "Group B", subjectCode = "28521", subjectTitle = "Math",
+            teacherEmail = "t2@mpi.edu.bd", teacherName = "Karim Sir",
+        )
+        // Same group, same slot, different teacher/room/subject -> group overlap only.
+        val groupClash = base.copy(
+            id = "e4", subjectCode = "28521", subjectTitle = "Math",
+            teacherEmail = "t2@mpi.edu.bd", teacherName = "Karim Sir", roomNumber = "102",
+        )
+
+        val teacherOnly = RoutineGeneratorEngine.validatePlan(listOf(base, teacherClash))
+        assertEquals(1, teacherOnly.size, "Expected exactly one teacher overlap: $teacherOnly")
+        assertTrue(teacherOnly[0].contains("Teacher overlap"))
+
+        val roomOnly = RoutineGeneratorEngine.validatePlan(listOf(base, roomClash))
+        assertEquals(1, roomOnly.size, "Expected exactly one room overlap: $roomOnly")
+        assertTrue(roomOnly[0].contains("Room overlap"))
+
+        val groupOnly = RoutineGeneratorEngine.validatePlan(listOf(base, groupClash))
+        assertEquals(1, groupOnly.size, "Expected exactly one group overlap: $groupOnly")
+        assertTrue(groupOnly[0].contains("Group overlap"))
+
+        // Clean plan: same teacher/room/group at a different slot is fine.
+        val clean = RoutineGeneratorEngine.validatePlan(
+            listOf(base, base.copy(id = "e9", day = "Monday", periodIndex = 3)),
+        )
+        assertEquals(emptyList<String>(), clean)
+    }
+
+    @Test
+    fun countClassesPerGroupDayCountsPracticalBlocksAsOneClass() {
+        // Day model: a theory lecture is 1 class (1 slot); a practical block is 1
+        // class however many periods it spans (2, or 3 for some subjects).
+        fun entry(
+            id: String,
+            day: String,
+            period: Int,
+            group: String,
+            subject: String,
+            practical: Boolean,
+            room: String = "101",
+        ) = RoutineEntry(
+            id = id,
+            day = day,
+            periodIndex = period,
+            shift = RoutineRules.SHIFT_1,
+            department = "CST",
+            semester = "১ম সেমিস্টার",
+            group = group,
+            subjectCode = subject,
+            subjectTitle = "Subject",
+            isPractical = practical,
+            teacherEmail = "t1@mpi.edu.bd",
+            teacherName = "Rahman Sir",
+            roomNumber = room,
+        )
+        val entries = listOf(
+            // Group A, Sunday: 1 theory + one 2-period block + one 3-period block
+            // + 1 theory = 4 classes over 7 entries.
+            entry("a1", "Sunday", 0, "Group A", "28511", practical = false),
+            entry("a2", "Sunday", 1, "Group A", "28521", practical = true, room = "Lab-1"),
+            entry("a3", "Sunday", 2, "Group A", "28521", practical = true, room = "Lab-1"),
+            entry("a4", "Sunday", 3, "Group A", "28531", practical = true, room = "Lab-1"),
+            entry("a5", "Sunday", 4, "Group A", "28531", practical = true, room = "Lab-1"),
+            entry("a6", "Sunday", 5, "Group A", "28531", practical = true, room = "Lab-1"),
+            entry("a7", "Sunday", 6, "Group A", "28541", practical = false),
+            // Group A, Monday: 1 theory class.
+            entry("a8", "Monday", 0, "Group A", "28511", practical = false),
+            // Group B, Sunday: 1 theory class.
+            entry("b1", "Sunday", 0, "Group B", "28511", practical = false),
+            // Group B, Monday: same subject practical twice with a gap, and two
+            // adjacent blocks in different rooms — each is its own class (3 total).
+            entry("b2", "Monday", 0, "Group B", "28521", practical = true, room = "Lab-1"),
+            entry("b3", "Monday", 1, "Group B", "28521", practical = true, room = "Lab-1"),
+            entry("b4", "Monday", 3, "Group B", "28521", practical = true, room = "Lab-1"),
+            entry("b5", "Monday", 4, "Group B", "28521", practical = true, room = "Lab-1"),
+            entry("b6", "Monday", 5, "Group B", "28521", practical = true, room = "Lab-2"),
+            entry("b7", "Monday", 6, "Group B", "28521", practical = true, room = "Lab-2"),
+        )
+        val counts = RoutineGeneratorEngine.countClassesPerGroupDay(entries)
+        val shift = RoutineRules.SHIFT_1
+        assertEquals(4, counts["$shift|CST|১ম সেমিস্টার|Group A|Sunday"])
+        assertEquals(1, counts["$shift|CST|১ম সেমিস্টার|Group A|Monday"])
+        assertEquals(1, counts["$shift|CST|১ম সেমিস্টার|Group B|Sunday"])
+        assertEquals(3, counts["$shift|CST|১ম সেমিস্টার|Group B|Monday"])
+    }
+
+    @Test
+    fun findDayShortfallsReportsLightDaysOnlyWithUnplacedDemand() {
+        fun theory(id: String, day: String, period: Int, group: String) = RoutineEntry(
+            id = id,
+            day = day,
+            periodIndex = period,
+            shift = RoutineRules.SHIFT_1,
+            department = "CST",
+            semester = "১ম সেমিস্টার",
+            group = group,
+            subjectCode = "28511",
+            subjectTitle = "Programming",
+            teacherEmail = "t1@mpi.edu.bd",
+            teacherName = "Rahman Sir",
+            roomNumber = "101",
+        )
+        val entries = listOf(
+            theory("a1", "Sunday", 0, "Group A"),
+            theory("a2", "Sunday", 1, "Group A"),
+            theory("a3", "Monday", 0, "Group A"),
+            theory("a4", "Monday", 1, "Group A"),
+            theory("a5", "Monday", 2, "Group A"),
+            theory("a6", "Monday", 3, "Group A"),
+            theory("a7", "Monday", 4, "Group A"),
+            theory("b1", "Sunday", 0, "Group B"),
+        )
+        val shift = RoutineRules.SHIFT_1
+        val groupA = "$shift|CST|১ম সেমিস্টার|Group A"
+
+        // Group A has unplaced demand: Sunday has only 2 classes (shortfall),
+        // Monday has 5 (fine), Tuesday–Thursday are empty (0-class shortfalls).
+        val shortfalls = RoutineGeneratorEngine.findDayShortfalls(entries, setOf(groupA))
+        assertEquals(
+            listOf("Sunday" to 2, "Tuesday" to 0, "Wednesday" to 0, "Thursday" to 0),
+            shortfalls.map { it.day to it.classCount },
+        )
+        assertTrue(shortfalls.all { it.group == "Group A" })
+
+        // Group B has only 1 class on Sunday but no unplaced demand: no shortfall.
+        val noDemand = RoutineGeneratorEngine.findDayShortfalls(entries, emptySet())
+        assertEquals(emptyList(), noDemand)
+        val otherGroup = RoutineGeneratorEngine.findDayShortfalls(
+            entries, setOf("$shift|CST|১ম সেমিস্টার|Group B"),
+        )
+        assertEquals(
+            listOf("Sunday" to 1, "Monday" to 0, "Tuesday" to 0, "Wednesday" to 0, "Thursday" to 0),
+            otherGroup.map { it.day to it.classCount },
+        )
+    }
+
+    @Test
+    fun splitPracticalIntoBlocksNeverYieldsSinglePeriod() {
+        // Period model (user rule, 2026-12-04): practicals are 2-period blocks,
+        // 3-period blocks where the subject needs 3 — never 1 period. A 1-hour
+        // practical still takes 2 periods' space, and a 3-hour practical is one
+        // 3-period block, not 2+1.
+        for (mode in listOf("AUTO_2_3", "TWO_PERIODS")) {
+            for (hours in 1..8) {
+                val blocks = RoutineGeneratorEngine.splitPracticalIntoBlocks(hours, mode)
+                assertTrue(blocks.all { it == 2 || it == 3 }, "hours=$hours mode=$mode gave $blocks")
+                assertEquals(hours.coerceAtLeast(2), blocks.sum(), "hours=$hours mode=$mode gave $blocks")
+            }
+            assertEquals(listOf(2), RoutineGeneratorEngine.splitPracticalIntoBlocks(1, mode))
+            assertEquals(listOf(3), RoutineGeneratorEngine.splitPracticalIntoBlocks(3, mode))
+        }
+        assertEquals(listOf(2, 2), RoutineGeneratorEngine.splitPracticalIntoBlocks(4, "TWO_PERIODS"))
+        assertEquals(listOf(3, 2), RoutineGeneratorEngine.splitPracticalIntoBlocks(5, "TWO_PERIODS"))
+        assertEquals(listOf(2, 2, 2), RoutineGeneratorEngine.splitPracticalIntoBlocks(6, "TWO_PERIODS"))
+        assertEquals(listOf(2, 2), RoutineGeneratorEngine.splitPracticalIntoBlocks(4, "AUTO_2_3"))
+        assertEquals(listOf(3, 2), RoutineGeneratorEngine.splitPracticalIntoBlocks(5, "AUTO_2_3"))
+        assertEquals(listOf(3, 3), RoutineGeneratorEngine.splitPracticalIntoBlocks(6, "AUTO_2_3"))
+    }
 }
