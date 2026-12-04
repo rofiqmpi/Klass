@@ -368,11 +368,7 @@ actual suspend fun setOrUpdateLoginPassword(
         if (currentPassword == newPassword) {
             return Result.failure(Exception("নতুন পাসওয়ার্ডটি বর্তমান পাসওয়ার্ড থেকে ভিন্ন হতে হবে"))
         }
-        var currentVerified = if (hasLocalPasswordRecord(cleanEmail)) {
-            verifyLocalPasswordHash(cleanEmail, currentPassword)
-        } else {
-            false
-        }
+        var currentVerified = false
         val fbUser = FirebaseAuth.getInstance().currentUser
         if (!currentVerified && fbUser != null && fbUser.email?.trim()?.lowercase() == cleanEmail) {
             val reauthOk = try {
@@ -399,8 +395,6 @@ actual suspend fun setOrUpdateLoginPassword(
         return Result.failure(Exception("বর্তমান পাসওয়ার্ডটি লিখুন"))
     }
 
-    val (salt, hash) = saveLocalPasswordHash(cleanEmail, newPassword)
-    val now = System.currentTimeMillis()
 
     try {
         val currentUser = FirebaseAuth.getInstance().currentUser
@@ -425,7 +419,8 @@ actual suspend fun setOrUpdateLoginPassword(
             }
         }
     } catch (e: Exception) {
-        Log.w(TAG, "Firebase Auth password link/update deferred to salted Firestore store: ${e.message}")
+        Log.w(TAG, "Firebase Auth password link/update failed: ${e.message}")
+        return Result.failure(e)
     }
 
     return Result.success(Unit)
