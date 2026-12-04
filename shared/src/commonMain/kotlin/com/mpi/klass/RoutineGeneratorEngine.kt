@@ -13,6 +13,37 @@ object RoutineGeneratorEngine {
     const val MAX_CLASSES_PER_GROUP_PER_DAY = 5
     const val MIN_CLASSES_PER_GROUP_PER_DAY = 3
 
+    /**
+     * Field-venue rule (user, 2026-12-04): "Physical Education & Life skills
+     * Development" (BTEB code 25812) is taught in the field — on any ground on
+     * campus — and has NO fixed classroom or lab. Its routine entries carry the
+     * [FIELD_VENUE_ROOM_NUMBER] marker instead of a room number, and the marker
+     * never consumes room capacity: it is skipped by room occupancy
+     * ([SlotOccupancy]) and by room-overlap validation ([validatePlan],
+     * [validateSlotEdit]), so any number of PE classes may run at the same time
+     * on different fields.
+     */
+    const val FIELD_VENUE_ROOM_NUMBER = "Field"
+
+    /** BTEB subject code for Physical Education & Life skills Development. */
+    const val PHYSICAL_EDUCATION_SUBJECT_CODE = "25812"
+
+    /**
+     * True when this subject is taught in the field (no fixed room). Matched
+     * by BTEB code first, with a title fallback so a differently-coded copy of
+     * the same subject (e.g. a Firestore book with a mistyped code) is still
+     * recognised.
+     */
+    fun isFieldSubject(book: LibraryBook): Boolean {
+        val code = book.subjectCode.trim()
+        val title = book.title.trim().lowercase()
+        return code == PHYSICAL_EDUCATION_SUBJECT_CODE || title.contains("physical education")
+    }
+
+    /** True when this room number is the field venue marker, not a real room. */
+    fun isFieldVenue(roomNumber: String): Boolean =
+        roomNumber.trim().equals(FIELD_VENUE_ROOM_NUMBER, ignoreCase = true)
+
     private data class GroupSubjectKey(
         val department: String,
         val shift: String,
@@ -35,6 +66,14 @@ object RoutineGeneratorEngine {
         fun groupKey(shift: String, dept: String, sem: String, group: String, day: String, period: Int) =
             "${shift.lowercase()}|$dept|$sem|$group|$day|$period"
 
+        // A blank room number or the field venue is not a room: it never
+        // occupies room capacity and never conflicts with anything. (A blank
+        // used to act as one shared room, blocking unrelated room-less entries
+        // from sharing a slot; the field venue must allow any number of PE
+        // classes on different fields at the same time.)
+        private fun isRoomTracked(roomNumber: String): Boolean =
+            roomNumber.isNotBlank() && !isFieldVenue(roomNumber)
+
         fun isFree(
             shift: String,
             day: String,
@@ -46,7 +85,7 @@ object RoutineGeneratorEngine {
             group: String,
         ): Boolean {
             if (groupKey(shift, dept, sem, group, day, period) in groupBusy) return false
-            if (roomKey(shift, day, period, roomNumber) in roomBusy) return false
+            if (isRoomTracked(roomNumber) && roomKey(shift, day, period, roomNumber) in roomBusy) return false
             if (teacherEmail.isNotBlank() && teacherKey(shift, day, period, teacherEmail) in teacherBusy) return false
             return true
         }
@@ -55,7 +94,7 @@ object RoutineGeneratorEngine {
             email.isBlank() || teacherKey(shift, day, period, email) !in teacherBusy
 
         fun isRoomFree(shift: String, day: String, period: Int, roomNumber: String): Boolean =
-            roomKey(shift, day, period, roomNumber) !in roomBusy
+            !isRoomTracked(roomNumber) || roomKey(shift, day, period, roomNumber) !in roomBusy
 
         fun isGroupFree(shift: String, day: String, period: Int, dept: String, sem: String, group: String): Boolean =
             groupKey(shift, dept, sem, group, day, period) !in groupBusy
@@ -71,7 +110,9 @@ object RoutineGeneratorEngine {
             group: String,
         ) {
             groupBusy.add(groupKey(shift, dept, sem, group, day, period))
-            roomBusy.add(roomKey(shift, day, period, roomNumber))
+            if (isRoomTracked(roomNumber)) {
+                roomBusy.add(roomKey(shift, day, period, roomNumber))
+            }
             if (teacherEmail.isNotBlank()) {
                 teacherBusy.add(teacherKey(shift, day, period, teacherEmail))
             }
@@ -88,7 +129,9 @@ object RoutineGeneratorEngine {
             group: String,
         ) {
             groupBusy.remove(groupKey(shift, dept, sem, group, day, period))
-            roomBusy.remove(roomKey(shift, day, period, roomNumber))
+            if (isRoomTracked(roomNumber)) {
+                roomBusy.remove(roomKey(shift, day, period, roomNumber))
+            }
             if (teacherEmail.isNotBlank()) {
                 teacherBusy.remove(teacherKey(shift, day, period, teacherEmail))
             }
@@ -467,7 +510,8 @@ object RoutineGeneratorEngine {
             dayOrder: List<Int>,
             effectiveBlock: Int,
             ignoreGroupKey: GroupSubjectKey? = null,
-        ): Triple<String, Int, ClassroomItem>? {
+            isField: Boolean = false,
+        ): Triple<String, Int, ClassroomItem?>? {
             val maxStart = (periodsPerDay - effectiveBlock).coerceAtLeast(0)
             val startCandidates = when (teacher.timePreference) {
                 TeacherTimePreference.LATE -> (maxStart downTo 0).toList()
@@ -477,7 +521,12 @@ object RoutineGeneratorEngine {
             var bestDay = ""
             var bestStartP = 0
             var bestRoom: ClassroomItem? = null
+            var found = false
 
+            // A field subject has no room: a single "no room" candidate. The
+            // field venue never consumes room capacity (see SlotOccupancy), so
+            // placement only needs the teacher and the group to be free.
+            val roomOptions: List<ClassroomItem?> = if (isField) listOf(null) else labRooms
             for (dayOrderPos in dayOrder.indices) {
                 val day = days[dayOrder[dayOrderPos]]
                 val gdKey = "${demand.shift}|${demand.department}|${demand.semester}|${demand.group}|$day"
@@ -486,8 +535,9 @@ object RoutineGeneratorEngine {
                 val sameDayPenalty = if (gdKey in groupDayHasPractical) 1 else 0
                 val dayLoad = groupDayLoad[gdKey] ?: 0
 
-                for (roomIdx in labRooms.indices) {
-                    val room = labRooms[roomIdx]
+                for (roomIdx in roomOptions.indices) {
+                    val room = roomOptions[roomIdx]
+                    val roomNumber = room?.roomNumber ?: FIELD_VENUE_ROOM_NUMBER
                     for (startIdx in startCandidates.indices) {
                         val startP = startCandidates[startIdx]
                         val allFree = (0 until effectiveBlock).all { offset ->
@@ -496,7 +546,7 @@ object RoutineGeneratorEngine {
                                 day = day,
                                 period = startP + offset,
                                 teacherEmail = teacher.email,
-                                roomNumber = room.roomNumber,
+                                roomNumber = roomNumber,
                                 dept = demand.department,
                                 sem = demand.semester,
                                 group = demand.group,
@@ -507,7 +557,7 @@ object RoutineGeneratorEngine {
                         val teacherFrag = blockFragmentationPenalty(periodsPerDay, startP, effectiveBlock) { p ->
                             occupancy.isTeacherFree(demand.shift, day, p, teacher.email)
                         }
-                        val roomFrag = blockFragmentationPenalty(periodsPerDay, startP, effectiveBlock) { p ->
+                        val roomFrag = if (room == null) 0 else blockFragmentationPenalty(periodsPerDay, startP, effectiveBlock) { p ->
                             occupancy.isRoomFree(demand.shift, day, p, room.roomNumber)
                         }
                         val groupFrag = blockFragmentationPenalty(periodsPerDay, startP, effectiveBlock) { p ->
@@ -525,6 +575,7 @@ object RoutineGeneratorEngine {
                             bestDay = day
                             bestStartP = startP
                             bestRoom = room
+                            found = true
                             if (score == 0) break
                         }
                     }
@@ -532,7 +583,7 @@ object RoutineGeneratorEngine {
                 }
                 if (bestScore == 0) break
             }
-            return bestRoom?.let { Triple(bestDay, bestStartP, it) }
+            return if (found) Triple(bestDay, bestStartP, bestRoom) else null
         }
 
         fun tryMovePracticalBlock(
@@ -568,7 +619,11 @@ object RoutineGeneratorEngine {
             val blockLen = contiguousIndices.size
             val blockBook = booksByCode[anchor.subjectCode.trim()]
                 ?: LibraryBook(subjectCode = anchor.subjectCode, title = anchor.subjectTitle)
-            val altRooms = matchingRooms(blockBook, anchor.department, anchor.shift, isLab = true)
+            // A field-venue block has no room: it moves to a free day/time,
+            // never into a lab.
+            val altRooms: List<ClassroomItem?> =
+                if (isFieldSubject(blockBook)) listOf(null)
+                else matchingRooms(blockBook, anchor.department, anchor.shift, isLab = true)
             if (altRooms.isEmpty()) return false
 
             val candidateDays = days.sortedBy { d ->
@@ -593,6 +648,7 @@ object RoutineGeneratorEngine {
                 // would make 6 — refuse (same-day moves don't change the count).
                 if (altDay != anchor.day && dayClassCount(anchor.shift, anchor.department, anchor.semester, anchor.group, altDay) >= MAX_CLASSES_PER_GROUP_PER_DAY) continue
                 for (altRoom in altRooms) {
+                    val altRoomNumber = altRoom?.roomNumber ?: FIELD_VENUE_ROOM_NUMBER
                     for (startP in 0..maxStart) {
                         if (altDay == anchor.day && startP == entries[contiguousIndices.first()].periodIndex) continue
                         val canPlace = (0 until blockLen).all { off ->
@@ -601,7 +657,7 @@ object RoutineGeneratorEngine {
                                 day = altDay,
                                 period = startP + off,
                                 teacherEmail = anchor.teacherEmail,
-                                roomNumber = altRoom.roomNumber,
+                                roomNumber = altRoomNumber,
                                 dept = anchor.department,
                                 sem = anchor.semester,
                                 group = anchor.group,
@@ -615,7 +671,7 @@ object RoutineGeneratorEngine {
                                 val p = startP + off
                                 occupancy.reserve(
                                     anchor.shift, altDay, p,
-                                    anchor.teacherEmail, altRoom.roomNumber,
+                                    anchor.teacherEmail, altRoomNumber,
                                     anchor.department, anchor.semester, anchor.group,
                                 )
                                 val (st, et) = RoutineRules.periodTimeRange(anchor.shift, p, config)
@@ -624,8 +680,8 @@ object RoutineGeneratorEngine {
                                     periodIndex = p,
                                     startTime = st,
                                     endTime = et,
-                                    roomId = altRoom.id,
-                                    roomNumber = altRoom.roomNumber,
+                                    roomId = altRoom?.id ?: "",
+                                    roomNumber = altRoomNumber,
                                 )
                             }
                             groupDayLoad[oldGdKey] = ((groupDayLoad[oldGdKey] ?: blockLen) - blockLen).coerceAtLeast(0)
@@ -658,10 +714,13 @@ object RoutineGeneratorEngine {
 
             val key = GroupSubjectKey(demand.department, demand.shift, demand.semester, demand.group, demand.book.subjectCode)
             val teacher = lockedTeacherMap[key] ?: continue
-            val labRooms = matchingRooms(demand.book, demand.department, demand.shift, isLab = true)
+            // Field-venue subject (Physical Education): no room at all — never
+            // a "No LAB room" error, never consumes lab capacity.
+            val isFieldDemand = isFieldSubject(demand.book)
+            val labRooms = if (isFieldDemand) emptyList() else matchingRooms(demand.book, demand.department, demand.shift, isLab = true)
             val neededSpec = inferSubjectLabSpecialty(demand.book)
 
-            if (labRooms.isEmpty()) {
+            if (labRooms.isEmpty() && !isFieldDemand) {
                 conflicts.add(
                     RoutineConflict(
                         id = "conf_${conflictSeq++}",
@@ -719,14 +778,19 @@ object RoutineGeneratorEngine {
                         labRooms = labRooms,
                         dayOrder = dayOrder,
                         effectiveBlock = effectiveBlock,
+                        isField = isFieldDemand,
                     )
 
                     // 1-hop practical block displacement if blocked on all windows
                     if (placement == null) {
                         val maxStart = (periodsPerDay - effectiveBlock).coerceAtLeast(0)
+                        // A field-venue block has no room: displacement only needs
+                        // the teacher (or the field slot) to free up, never a lab.
+                        val displacementRooms: List<ClassroomItem?> =
+                            if (isFieldDemand) listOf(null) else labRooms
                         outer@ for (dayIdx in dayOrder) {
                             val day = days[dayIdx]
-                            for (room in labRooms) {
+                            for (room in displacementRooms) {
                                 for (startP in 0..maxStart) {
                                     val groupFreeAll = (0 until effectiveBlock).all { off ->
                                         occupancy.isGroupFree(demand.shift, day, startP + off, demand.department, demand.semester, demand.group)
@@ -740,7 +804,7 @@ object RoutineGeneratorEngine {
                                                 e.day == day &&
                                                 e.periodIndex == p &&
                                                 (e.teacherEmail.equals(candTeacher.email, ignoreCase = true) ||
-                                                    e.roomNumber.equals(room.roomNumber, ignoreCase = true))
+                                                    (room != null && e.roomNumber.equals(room.roomNumber, ignoreCase = true)))
                                         }.takeIf { it >= 0 }
                                     }.distinct()
                                     if (blockingPracticalIndices.size == 1) {
@@ -748,7 +812,7 @@ object RoutineGeneratorEngine {
                                             val nowFree = (0 until effectiveBlock).all { off ->
                                                 occupancy.isFree(
                                                     demand.shift, day, startP + off,
-                                                    candTeacher.email, room.roomNumber,
+                                                    candTeacher.email, room?.roomNumber ?: FIELD_VENUE_ROOM_NUMBER,
                                                     demand.department, demand.semester, demand.group,
                                                 )
                                             }
@@ -765,6 +829,9 @@ object RoutineGeneratorEngine {
 
                     if (placement != null) {
                         val (bestDay, bestStartP, bestRoom) = placement
+                        // A field-venue block carries the Field marker and no room
+                        // id; a lab block carries its room as before.
+                        val placedRoomNumber = bestRoom?.roomNumber ?: FIELD_VENUE_ROOM_NUMBER
                         val gdKey = "${demand.shift}|${demand.department}|${demand.semester}|${demand.group}|$bestDay"
                         val firstIdx = entries.size
                         for (offset in 0 until effectiveBlock) {
@@ -774,7 +841,7 @@ object RoutineGeneratorEngine {
                                 day = bestDay,
                                 period = p,
                                 teacherEmail = candTeacher.email,
-                                roomNumber = bestRoom.roomNumber,
+                                roomNumber = placedRoomNumber,
                                 dept = demand.department,
                                 sem = demand.semester,
                                 group = demand.group,
@@ -796,8 +863,8 @@ object RoutineGeneratorEngine {
                                     isPractical = true,
                                     teacherEmail = candTeacher.email,
                                     teacherName = candTeacher.name,
-                                    roomId = bestRoom.id,
-                                    roomNumber = bestRoom.roomNumber,
+                                    roomId = bestRoom?.id ?: "",
+                                    roomNumber = placedRoomNumber,
                                 )
                             )
                         }
@@ -1697,7 +1764,7 @@ object RoutineGeneratorEngine {
                     "Teacher overlap: ${other.teacherName} is already teaching ${other.subjectCode} in ${other.department} (${RoutineRules.semesterShortLabel(other.semester)} ${other.group})."
                 )
             }
-            if (cleanRoom.isNotBlank() && other.roomNumber.trim().uppercase() == cleanRoom) {
+            if (cleanRoom.isNotBlank() && !isFieldVenue(cleanRoom) && other.roomNumber.trim().uppercase() == cleanRoom) {
                 clashes.add(
                     "Room overlap: Room $cleanRoom is occupied by ${other.department} (${RoutineRules.semesterShortLabel(other.semester)} ${other.group}, ${other.subjectCode})."
                 )
@@ -1736,7 +1803,9 @@ object RoutineGeneratorEngine {
                     overlaps.add("Teacher overlap: ${e.teacherName} (${e.teacherEmail}) is booked twice in $slotLabel.")
                 }
             }
-            if (e.roomNumber.isNotBlank()) {
+            // The field venue is not a room: any number of field classes may
+            // share a slot on different fields.
+            if (e.roomNumber.isNotBlank() && !isFieldVenue(e.roomNumber)) {
                 val roomKey = "$shift|${e.day}|${e.periodIndex}|${e.roomNumber.trim().uppercase()}"
                 if (!seenRoom.add(roomKey)) {
                     overlaps.add("Room overlap: Room ${e.roomNumber} is booked twice in $slotLabel.")

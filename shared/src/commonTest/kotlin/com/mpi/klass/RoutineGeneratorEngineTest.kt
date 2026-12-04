@@ -708,4 +708,255 @@ class RoutineGeneratorEngineTest {
             "Non-Tech part-timers must be setup-complete with subjects",
         )
     }
+
+    @Test
+    fun physicalEducationIsFieldSubject() {
+        // User rule (2026-12-04): Physical Education & Life skills
+        // Development (BTEB 25812) is taught in the field — on any ground on
+        // campus — and has NO fixed classroom or lab.
+        val peBook = LibraryBook(
+            id = "bteb_25812",
+            title = "Physical Education & Life skills Development",
+            subjectCode = "25812",
+            departmentSemesters = mapOf("CST" to listOf("১ম সেমিস্টার")),
+            theoryClassesPerWeek = 0,
+            practicalClassesPerWeek = 3,
+            credit = "1",
+        )
+        assertTrue(RoutineGeneratorEngine.isFieldSubject(peBook))
+        // Title fallback: the same subject under a mistyped code is still
+        // recognised as a field subject.
+        assertTrue(RoutineGeneratorEngine.isFieldSubject(peBook.copy(subjectCode = "25813")))
+        assertTrue(
+            RoutineGeneratorEngine.isFieldSubject(
+                peBook.copy(subjectCode = "99999", title = "Physical Education (Field)"),
+            ),
+        )
+        // Other subjects are not field subjects — not even other practicals.
+        assertTrue(
+            !RoutineGeneratorEngine.isFieldSubject(
+                LibraryBook(subjectCode = "28511", title = "Programming Essentials"),
+            ),
+        )
+        assertTrue(
+            !RoutineGeneratorEngine.isFieldSubject(
+                LibraryBook(subjectCode = "25912", title = "Physics-I"),
+            ),
+        )
+        assertTrue(
+            !RoutineGeneratorEngine.isFieldSubject(
+                LibraryBook(subjectCode = "21011", title = "Engineering Drawing"),
+            ),
+        )
+        // Venue marker identification.
+        assertTrue(RoutineGeneratorEngine.isFieldVenue("Field"))
+        assertTrue(RoutineGeneratorEngine.isFieldVenue("field"))
+        assertTrue(!RoutineGeneratorEngine.isFieldVenue("Lab-1"))
+        assertTrue(!RoutineGeneratorEngine.isFieldVenue(""))
+    }
+
+    @Test
+    fun physicalEducationPracticalUsesFieldVenueNotALab() {
+        // End to end: PE practicals (3 periods/week, one 3-period block per
+        // group) must land on the Field venue and never take a lab room —
+        // while a normal practical subject in the same plan still gets a lab.
+        val books = listOf(
+            LibraryBook(
+                id = "bteb_25812",
+                title = "Physical Education & Life skills Development",
+                subjectCode = "25812",
+                departmentSemesters = mapOf("CST" to listOf("১ম সেমিস্টার")),
+                theoryClassesPerWeek = 0,
+                practicalClassesPerWeek = 3,
+                credit = "1",
+            ),
+            LibraryBook(
+                id = "b_prog",
+                title = "Programming Essentials",
+                subjectCode = "28511",
+                departmentSemesters = mapOf("CST" to listOf("১ম সেমিস্টার")),
+                theoryClassesPerWeek = 2,
+                practicalClassesPerWeek = 3,
+                credit = "3",
+            ),
+        )
+        val teachers = listOf(
+            TeacherSchedulingPref(
+                email = "pe@mpi.edu.bd",
+                name = "PE Teacher",
+                department = "Non-Tech",
+                shift = RoutineRules.SHIFT_1,
+                timePreference = TeacherTimePreference.ANY,
+                semesterSubjects = mapOf("১ম সেমিস্টার" to listOf("25812")),
+                schedulingSetupComplete = true,
+            ),
+            TeacherSchedulingPref(
+                email = "prog@mpi.edu.bd",
+                name = "Programming Teacher",
+                department = "CST",
+                shift = RoutineRules.SHIFT_1,
+                timePreference = TeacherTimePreference.ANY,
+                semesterSubjects = mapOf("১ম সেমিস্টার" to listOf("28511")),
+                schedulingSetupComplete = true,
+            ),
+        )
+        val classrooms = listOf(
+            ClassroomItem(id = "r1", roomNumber = "101", roomType = ClassroomType.THEORY, department = "ALL"),
+            ClassroomItem(id = "r2", roomNumber = "102", roomType = ClassroomType.THEORY, department = "ALL"),
+            ClassroomItem(id = "l1", roomNumber = "Lab-1", roomType = ClassroomType.LAB, department = "ALL"),
+        )
+        val config = RoutineConfig(
+            shift1StartTime = "08:00",
+            shift2StartTime = "13:30",
+            periodDurationMinutes = 45,
+            periodsPerDay = 7,
+            activeSemesters = listOf("১ম সেমিস্টার"),
+        )
+        val plan = RoutineGeneratorEngine.generateRoutine(
+            config = config,
+            books = books,
+            teachers = teachers,
+            classrooms = classrooms,
+            generatedBy = "admin@mpi.edu.bd",
+            nowMillis = 1000L,
+        )
+
+        // PE: one 3-period block per group (CST has 2 groups) — 6 entries,
+        // all on the Field venue, no room id, never in a lab.
+        val peEntries = plan.entries.filter { it.subjectCode == "25812" }
+        assertEquals(6, peEntries.size, "Expected one 3-period PE block per group, got: $peEntries")
+        assertTrue(peEntries.all { it.isPractical }, "PE entries must be practicals")
+        assertTrue(
+            peEntries.all { it.roomNumber == RoutineGeneratorEngine.FIELD_VENUE_ROOM_NUMBER },
+            "PE must use the Field venue, got: ${peEntries.map { it.roomNumber }.toSet()}",
+        )
+        assertTrue(peEntries.all { it.roomId.isBlank() }, "PE entries must carry no room id")
+
+        // The normal practical subject still gets the lab.
+        val progPracticals = plan.entries.filter { it.subjectCode == "28511" && it.isPractical }
+        assertEquals(6, progPracticals.size, "Expected programming practicals to be placed")
+        assertTrue(
+            progPracticals.all { it.roomNumber == "Lab-1" },
+            "Programming practicals must use the lab, got: ${progPracticals.map { it.roomNumber }.toSet()}",
+        )
+
+        // No Shift 1 conflict may blame PE, and nothing may be an ERROR.
+        // (2nd Shift has no teachers in this fixture, so its "No teacher has
+        // selected ..." conflicts are expected fixture noise, not PE failures.)
+        val shift1Conflicts = plan.conflicts.filter { it.shift == RoutineRules.SHIFT_1 }
+        assertTrue(
+            shift1Conflicts.none { it.subjectCode == "25812" },
+            "No conflict may mention PE: ${shift1Conflicts.map { it.reason }}",
+        )
+        assertTrue(
+            shift1Conflicts.none { it.severity.equals("ERROR", ignoreCase = true) },
+            "Expected no ERROR conflicts: ${shift1Conflicts.map { it.reason }}",
+        )
+        assertEquals(emptyList<String>(), RoutineGeneratorEngine.validatePlan(plan.entries))
+
+        // Direct validation check: two PE classes on different fields at the
+        // same slot (different groups, different teachers) are NOT a room
+        // overlap — the field venue never conflicts.
+        fun fieldEntry(id: String, group: String, teacher: String) = RoutineEntry(
+            id = id,
+            day = "Sunday",
+            periodIndex = 0,
+            shift = RoutineRules.SHIFT_1,
+            department = "CST",
+            semester = "১ম সেমিস্টার",
+            group = group,
+            subjectCode = "25812",
+            subjectTitle = "Physical Education & Life skills Development",
+            isPractical = true,
+            teacherEmail = teacher,
+            teacherName = "PE Teacher",
+            roomNumber = RoutineGeneratorEngine.FIELD_VENUE_ROOM_NUMBER,
+        )
+        val twoFieldsSameSlot = RoutineGeneratorEngine.validatePlan(
+            listOf(
+                fieldEntry("f1", "Group A", "pe1@mpi.edu.bd"),
+                fieldEntry("f2", "Group B", "pe2@mpi.edu.bd"),
+            ),
+        )
+        assertEquals(emptyList<String>(), twoFieldsSameSlot, "Two field classes at one slot must not clash: $twoFieldsSameSlot")
+
+        // Manual slot edits agree: moving a PE entry onto a slot where
+        // another PE class already sits on the field reports no room clash.
+        val editClashes = RoutineGeneratorEngine.validateSlotEdit(
+            allEntries = listOf(
+                fieldEntry("f1", "Group A", "pe1@mpi.edu.bd"),
+                fieldEntry("f2", "Group B", "pe2@mpi.edu.bd"),
+            ),
+            editingEntryId = "f2",
+            targetShift = RoutineRules.SHIFT_1,
+            targetDay = "Sunday",
+            targetPeriod = 0,
+            targetDepartment = "CST",
+            targetSemester = "১ম সেমিস্টার",
+            targetGroup = "Group B",
+            targetTeacherEmail = "pe2@mpi.edu.bd",
+            targetRoomNumber = RoutineGeneratorEngine.FIELD_VENUE_ROOM_NUMBER,
+        )
+        assertEquals(emptyList<String>(), editClashes, "Field venue must never report a room overlap: $editClashes")
+    }
+
+    @Test
+    fun physicalEducationPlacesWithNoLabsConfigured() {
+        // PE needs no room at all: with ZERO labs configured it must still
+        // place fully and produce no "No LAB room" error.
+        val books = listOf(
+            LibraryBook(
+                id = "bteb_25812",
+                title = "Physical Education & Life skills Development",
+                subjectCode = "25812",
+                departmentSemesters = mapOf("CST" to listOf("১ম সেমিস্টার")),
+                theoryClassesPerWeek = 0,
+                practicalClassesPerWeek = 3,
+                credit = "1",
+            ),
+        )
+        val teachers = listOf(
+            TeacherSchedulingPref(
+                email = "pe@mpi.edu.bd",
+                name = "PE Teacher",
+                department = "Non-Tech",
+                shift = RoutineRules.SHIFT_1,
+                timePreference = TeacherTimePreference.ANY,
+                semesterSubjects = mapOf("১ম সেমিস্টার" to listOf("25812")),
+                schedulingSetupComplete = true,
+            ),
+        )
+        val classrooms = listOf(
+            ClassroomItem(id = "r1", roomNumber = "101", roomType = ClassroomType.THEORY, department = "ALL"),
+        )
+        val config = RoutineConfig(
+            shift1StartTime = "08:00",
+            shift2StartTime = "13:30",
+            periodDurationMinutes = 45,
+            periodsPerDay = 7,
+            activeSemesters = listOf("১ম সেমিস্টার"),
+        )
+        val plan = RoutineGeneratorEngine.generateRoutine(
+            config = config,
+            books = books,
+            teachers = teachers,
+            classrooms = classrooms,
+            generatedBy = "admin@mpi.edu.bd",
+            nowMillis = 1000L,
+        )
+        val peEntries = plan.entries.filter { it.subjectCode == "25812" }
+        assertEquals(6, peEntries.size, "Expected PE to place fully with no labs at all, got: $peEntries")
+        assertTrue(
+            peEntries.all { it.roomNumber == RoutineGeneratorEngine.FIELD_VENUE_ROOM_NUMBER },
+            "PE must use the Field venue, got: ${peEntries.map { it.roomNumber }.toSet()}",
+        )
+        // (2nd Shift has no teachers in this fixture, so its "No teacher has
+        // selected ..." conflicts are expected fixture noise, not PE failures.)
+        val shift1Conflicts = plan.conflicts.filter { it.shift == RoutineRules.SHIFT_1 }
+        assertTrue(
+            shift1Conflicts.none { it.severity.equals("ERROR", ignoreCase = true) },
+            "Expected no ERROR conflicts with zero labs: ${shift1Conflicts.map { it.reason }}",
+        )
+        assertEquals(emptyList<String>(), RoutineGeneratorEngine.validatePlan(plan.entries))
+    }
 }

@@ -289,7 +289,19 @@ class SharedLogicAndroidHostTest {
             // 1. Physics practicals ONLY in Physics Labs; Chemistry practicals ONLY in Chemistry Labs; 21011 ONLY in Drawing Labs
             val practicalEntries = plan.entries.filter { it.isPractical }
             assertTrue(practicalEntries.isNotEmpty(), "Expected practical sessions")
+            // Field-venue rule (user, 2026-12-04): Physical Education (25812)
+            // is taught on the campus field and takes NO room — every one of
+            // its practicals must carry the Field venue instead of a lab.
+            val peEntries = practicalEntries.filter { it.subjectCode == "25812" }
+            assertTrue(peEntries.isNotEmpty(), "Expected Physical Education practicals for semesters $semSet")
+            assertTrue(
+                peEntries.all { it.roomNumber == RoutineGeneratorEngine.FIELD_VENUE_ROOM_NUMBER },
+                "Physical Education (25812) must use the Field venue, got: ${peEntries.map { it.roomNumber }.toSet()}",
+            )
             practicalEntries.forEach { entry ->
+                // Field-venue practicals have no room by design — exempt from
+                // the LAB-room check below.
+                if (entry.roomNumber == RoutineGeneratorEngine.FIELD_VENUE_ROOM_NUMBER) return@forEach
                 val room = roomsByNumber[entry.roomNumber]
                 assertTrue(room != null, "Expected valid room for ${entry.roomNumber}")
                 assertEquals(ClassroomType.LAB, room.roomType, "Practical ${entry.subjectCode} assigned to non-LAB ${entry.roomNumber}")
@@ -323,10 +335,14 @@ class SharedLogicAndroidHostTest {
                     teacherSlots.add("${e.shift}|${e.day}|${e.periodIndex}|${e.teacherEmail.lowercase()}"),
                     "Teacher double-booked: ${e.teacherName} at ${e.shift} ${e.day} P${e.periodIndex + 1}",
                 )
-                assertTrue(
-                    roomSlots.add("${e.shift}|${e.day}|${e.periodIndex}|${e.roomNumber}"),
-                    "Room double-booked: ${e.roomNumber} at ${e.shift} ${e.day} P${e.periodIndex + 1}",
-                )
+                // The field venue is not a room: any number of field classes
+                // may share a slot on different fields.
+                if (!RoutineGeneratorEngine.isFieldVenue(e.roomNumber)) {
+                    assertTrue(
+                        roomSlots.add("${e.shift}|${e.day}|${e.periodIndex}|${e.roomNumber}"),
+                        "Room double-booked: ${e.roomNumber} at ${e.shift} ${e.day} P${e.periodIndex + 1}",
+                    )
+                }
                 assertTrue(
                     groupSlots.add("${e.shift}|${e.department}|${e.semester}|${e.group}|${e.day}|${e.periodIndex}"),
                     "Student group double-booked: ${e.department} ${e.semester} ${e.group} at ${e.day} P${e.periodIndex + 1}",
