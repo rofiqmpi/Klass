@@ -227,10 +227,35 @@ class SharedLogicAndroidHostTest {
                 errors,
                 "Expected zero ERROR conflicts for semesters $semSet, got: ${errors.joinToString { it.reason }}",
             )
-            assertEquals(
-                emptyList(),
-                plan.conflicts,
-                "Expected zero conflicts for semesters $semSet, got: ${plan.conflicts.joinToString { "${it.severity}: ${it.reason}" }}",
+            // Day model (user rule, 2026-12-04): at most 5 classes per group per
+            // day on the 7-period grid. The demo fixture's slot demand is ~97% of
+            // the grid, so the old engine only reached zero conflicts by placing
+            // 6-7 classes on some group-days — which the rule forbids. Under the
+            // cap a handful of lectures cannot be packed and are reported as
+            // unplaced-lecture WARNINGs (never hidden, never an ERROR, never an
+            // overlap). The test therefore asserts the shape of the residue
+            // instead of zero conflicts: only "Could not fit" WARNINGs, and the
+            // unplaced periods stay under 1% of placed entries.
+            assertTrue(
+                plan.conflicts.all {
+                    it.severity.equals("WARNING", ignoreCase = true) &&
+                        it.reason.startsWith("Could not fit")
+                },
+                "Expected only unplaced-lecture WARNING conflicts for semesters $semSet, got: ${plan.conflicts.joinToString { "${it.severity}: ${it.reason}" }}",
+            )
+            val unplacedPeriods = plan.conflicts.sumOf { conflict ->
+                Regex("""Could not fit (\d+) theory period""").find(conflict.reason)
+                    ?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
+            }
+            assertTrue(
+                unplacedPeriods * 100 < plan.entries.size,
+                "Expected unplaced theory periods ($unplacedPeriods) under 1% of placed entries (${plan.entries.size}) for semesters $semSet",
+            )
+            // The user's hard cap: no group-day may exceed 5 classes.
+            val dayClassCounts = RoutineGeneratorEngine.countClassesPerGroupDay(plan.entries)
+            assertTrue(
+                dayClassCounts.values.all { it <= RoutineGeneratorEngine.MAX_CLASSES_PER_GROUP_PER_DAY },
+                "Expected at most ${RoutineGeneratorEngine.MAX_CLASSES_PER_GROUP_PER_DAY} classes per group per day for semesters $semSet, got: ${dayClassCounts.filter { it.value > RoutineGeneratorEngine.MAX_CLASSES_PER_GROUP_PER_DAY }}",
             )
 
             // 1. Physics practicals ONLY in Physics Labs; Chemistry practicals ONLY in Chemistry Labs; 21011 ONLY in Drawing Labs
