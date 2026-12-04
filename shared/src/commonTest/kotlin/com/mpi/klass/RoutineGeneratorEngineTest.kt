@@ -464,6 +464,200 @@ class RoutineGeneratorEngineTest {
     }
 
     @Test
+    fun dedupeClassroomsByRoomNumberCollapsesSameLabAndUnionsShifts() {
+        // User report (2026-12-04): the same lab appeared twice — once per shift.
+        // One physical room is one shared entry: duplicate documents for one
+        // room number collapse into one, with the shifts unioned.
+        val rooms = listOf(
+            ClassroomItem(
+                id = "room_physics_lab_1_1000",
+                roomNumber = "Physics-Lab-1",
+                roomType = ClassroomType.LAB,
+                department = "ALL",
+                shifts = listOf(RoutineRules.SHIFT_1),
+                labSpecialty = LabSpecialty.PHYSICS.key,
+                updatedAt = 1000L,
+            ),
+            ClassroomItem(
+                id = "room_physics_lab_1_2000",
+                roomNumber = " physics-lab-1 ",
+                roomType = ClassroomType.LAB,
+                department = "ALL",
+                shifts = listOf(RoutineRules.SHIFT_2),
+                labSpecialty = LabSpecialty.PHYSICS.key,
+                updatedAt = 2000L,
+            ),
+            ClassroomItem(
+                id = "demo_lab_physics_2",
+                roomNumber = "Physics-Lab-2",
+                roomType = ClassroomType.LAB,
+                department = "ALL",
+                shifts = listOf(RoutineRules.SHIFT_1, RoutineRules.SHIFT_2),
+                labSpecialty = LabSpecialty.PHYSICS.key,
+                updatedAt = 1500L,
+            ),
+        )
+        val deduped = dedupeClassroomsByRoomNumber(rooms)
+        assertEquals(2, deduped.size, "Expected one entry per physical lab, got: ${deduped.map { it.roomNumber }}")
+
+        // The two Physics-Lab-1 copies merge into one entry, shared by both shifts.
+        val merged = deduped.first { it.roomNumber.trim().equals("Physics-Lab-1", ignoreCase = true) }
+        assertEquals(setOf(RoutineRules.SHIFT_1, RoutineRules.SHIFT_2), merged.shifts.toSet())
+        // The newest copy wins as the surviving entry.
+        assertEquals("room_physics_lab_1_2000", merged.id)
+
+        // A genuinely different lab is untouched.
+        val other = deduped.first { it.roomNumber == "Physics-Lab-2" }
+        assertEquals("demo_lab_physics_2", other.id)
+
+        // Blank room numbers cannot be identified as the same room: kept as-is.
+        val blanks = dedupeClassroomsByRoomNumber(
+            listOf(
+                ClassroomItem(id = "x1", roomNumber = "", roomType = ClassroomType.THEORY),
+                ClassroomItem(id = "x2", roomNumber = "   ", roomType = ClassroomType.THEORY),
+            ),
+        )
+        assertEquals(2, blanks.size)
+    }
+
+    @Test
+    fun oneSharedLabServesBothShiftsButNeverDoubleBooksWithinAShift() {
+        // User rule (2026-12-04): one lab per subject, shared by the morning and
+        // day shifts — the shifts never run at the same time, so sharing is safe.
+        // The room pool below deliberately contains the same lab twice under two
+        // different ids (once per shift), as the app's data did: the engine must
+        // treat it as one shared lab.
+        fun physicsPractical(
+            id: String,
+            shift: String,
+            group: String,
+            teacherEmail: String,
+        ) = RoutineEntry(
+            id = id,
+            day = "Sunday",
+            periodIndex = 0,
+            shift = shift,
+            department = "CST",
+            semester = "১ম সেমিস্টার",
+            group = group,
+            subjectCode = "25912",
+            subjectTitle = "Physics-I",
+            isPractical = true,
+            teacherEmail = teacherEmail,
+            teacherName = "Physics Teacher",
+            roomNumber = "Physics-Lab-1",
+        )
+
+        // Same lab, same day+period, morning + day shift: sharing is allowed.
+        val crossShift = RoutineGeneratorEngine.validatePlan(
+            listOf(
+                physicsPractical("m1", RoutineRules.SHIFT_1, "Group A", "phys1@mpi.edu.bd"),
+                physicsPractical("d1", RoutineRules.SHIFT_2, "Group A", "phys2@mpi.edu.bd"),
+            ),
+        )
+        assertEquals(emptyList<String>(), crossShift, "One lab must serve both shifts at the same slot")
+
+        // Same lab, same day+period, same shift, different groups (and different
+        // teachers, so only the room clashes): a room overlap.
+        val sameShift = RoutineGeneratorEngine.validatePlan(
+            listOf(
+                physicsPractical("m1", RoutineRules.SHIFT_1, "Group A", "phys1@mpi.edu.bd"),
+                physicsPractical("m2", RoutineRules.SHIFT_1, "Group B", "phys2@mpi.edu.bd"),
+            ),
+        )
+        assertEquals(1, sameShift.size, "Expected exactly one room overlap: $sameShift")
+        assertTrue(sameShift[0].contains("Room overlap"))
+
+        // End to end: the generator receives the duplicated pool and still uses
+        // the single shared lab for both shifts, with no double-booking.
+        val books = listOf(
+            LibraryBook(
+                id = "b_phys",
+                title = "Physics-I",
+                subjectCode = "25912",
+                departmentSemesters = mapOf("CST" to listOf("১ম সেমিস্টার")),
+                theoryClassesPerWeek = 2,
+                practicalClassesPerWeek = 3,
+                credit = "3",
+            ),
+        )
+        val teachers = listOf(
+            TeacherSchedulingPref(
+                email = "phys1@mpi.edu.bd",
+                name = "Physics Teacher (Morning)",
+                department = "Non-Tech",
+                shift = RoutineRules.SHIFT_1,
+                timePreference = TeacherTimePreference.ANY,
+                semesterSubjects = mapOf("১ম সেমিস্টার" to listOf("25912")),
+                schedulingSetupComplete = true,
+            ),
+            TeacherSchedulingPref(
+                email = "phys2@mpi.edu.bd",
+                name = "Physics Teacher (Day)",
+                department = "Non-Tech",
+                shift = RoutineRules.SHIFT_2,
+                timePreference = TeacherTimePreference.ANY,
+                semesterSubjects = mapOf("১ম সেমিস্টার" to listOf("25912")),
+                schedulingSetupComplete = true,
+            ),
+        )
+        val classrooms = listOf(
+            ClassroomItem(
+                id = "room_physics_lab_1_1000",
+                roomNumber = "Physics-Lab-1",
+                roomType = ClassroomType.LAB,
+                department = "ALL",
+                shifts = listOf(RoutineRules.SHIFT_1),
+                labSpecialty = LabSpecialty.PHYSICS.key,
+                updatedAt = 1000L,
+            ),
+            ClassroomItem(
+                id = "room_physics_lab_1_2000",
+                roomNumber = "Physics-Lab-1",
+                roomType = ClassroomType.LAB,
+                department = "ALL",
+                shifts = listOf(RoutineRules.SHIFT_2),
+                labSpecialty = LabSpecialty.PHYSICS.key,
+                updatedAt = 2000L,
+            ),
+            ClassroomItem(id = "r1", roomNumber = "101", roomType = ClassroomType.THEORY, department = "ALL"),
+            ClassroomItem(id = "r2", roomNumber = "102", roomType = ClassroomType.THEORY, department = "ALL"),
+        )
+        val config = RoutineConfig(
+            shift1StartTime = "08:00",
+            shift2StartTime = "13:30",
+            periodDurationMinutes = 45,
+            periodsPerDay = 7,
+            activeSemesters = listOf("১ম সেমিস্টার"),
+        )
+        val plan = RoutineGeneratorEngine.generateRoutine(
+            config = config,
+            books = books,
+            teachers = teachers,
+            classrooms = classrooms,
+            generatedBy = "admin@mpi.edu.bd",
+            nowMillis = 1000L,
+        )
+        val practicals = plan.entries.filter { it.isPractical }
+        assertTrue(practicals.isNotEmpty(), "Expected physics practicals to be placed")
+        // Both shifts' practicals land in the single shared lab.
+        assertTrue(
+            practicals.any { it.shift == RoutineRules.SHIFT_1 } &&
+                practicals.any { it.shift == RoutineRules.SHIFT_2 },
+            "Expected practicals in both shifts, got: ${practicals.map { it.shift }.toSet()}",
+        )
+        assertEquals(
+            setOf("Physics-Lab-1"),
+            practicals.map { it.roomNumber }.toSet(),
+            "Expected every practical in the one shared lab",
+        )
+        // The lab is never double-booked within one shift+day+period.
+        val roomSlotKeys = plan.entries.map { "${it.shift}|${it.day}|${it.periodIndex}|${it.roomNumber}" }
+        assertEquals(roomSlotKeys.size, roomSlotKeys.distinct().size, "Room overlap detected!")
+        assertEquals(emptyList<String>(), RoutineGeneratorEngine.validatePlan(plan.entries))
+    }
+
+    @Test
     fun splitPracticalIntoBlocksNeverYieldsSinglePeriod() {
         // Period model (user rule, 2026-12-04): practicals are 2-period blocks,
         // 3-period blocks where the subject needs 3 — never 1 period. A 1-hour

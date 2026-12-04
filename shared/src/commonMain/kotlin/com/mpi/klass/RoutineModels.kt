@@ -104,6 +104,44 @@ data class ClassroomItem(
     }
 }
 
+/**
+ * Collapse duplicate entries for the same physical room into one shared entry.
+ *
+ * Two entries are the same physical room when their room numbers match
+ * (trimmed, case-insensitive) — e.g. the same lab saved twice, once per
+ * shift, or seeded into Firestore under two different document ids. The
+ * surviving entry keeps the newest updatedAt, unions the shifts (so a
+ * morning-only copy plus a day-only copy becomes one lab shared by both
+ * shifts — the shifts never run at the same time, so sharing is safe), and
+ * fills blank building/floor, specialty and department from the older copy.
+ * Entries with a blank room number pass through untouched (they cannot be
+ * identified as the same room).
+ */
+fun dedupeClassroomsByRoomNumber(rooms: List<ClassroomItem>): List<ClassroomItem> {
+    val byNumber = linkedMapOf<String, ClassroomItem>()
+    for (room in rooms) {
+        val key = room.roomNumber.trim().lowercase()
+        // Blank room numbers have no identity to dedupe on; keep each as-is.
+        val dedupeKey = key.ifBlank { "\u0000${room.id}" }
+        val prev = byNumber[dedupeKey]
+        if (prev == null) {
+            byNumber[dedupeKey] = room
+        } else {
+            val (newer, older) = if (room.updatedAt >= prev.updatedAt) room to prev else prev to room
+            byNumber[dedupeKey] = newer.copy(
+                shifts = (newer.shifts + older.shifts).distinct(),
+                buildingOrFloor = newer.buildingOrFloor.ifBlank { older.buildingOrFloor },
+                labSpecialty = newer.labSpecialty.ifBlank { older.labSpecialty },
+                nearestDepartments = (newer.nearestDepartments + older.nearestDepartments).distinct(),
+                nearestDepartment = (newer.nearestDepartments + older.nearestDepartments).distinct().joinToString(", "),
+                department = newer.department.ifBlank { older.department },
+                capacity = if (newer.capacity > 0) newer.capacity else older.capacity,
+            )
+        }
+    }
+    return byNumber.values.toList()
+}
+
 data class RoutineConfig(
     val shift1StartTime: String = "08:00",
     val shift2StartTime: String = "13:30",
