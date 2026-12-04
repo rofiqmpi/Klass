@@ -37,99 +37,73 @@ object CampusDemoCatalog {
             )
         }
 
-        // Dedicated Science Labs (Physics & Chemistry strictly isolated)
-        (1..4).forEach { i ->
-            addLab("demo_lab_physics_$i", "Physics-Lab-$i", "Science Building, ${(i + 1) / 2}F", LabSpecialty.PHYSICS)
-        }
-        (1..3).forEach { i ->
-            addLab("demo_lab_chemistry_$i", "Chemistry-Lab-$i", "Science Building, ${(i + 2) / 2}F", LabSpecialty.CHEMISTRY)
-        }
+        // Non-Tech labs (official site, Non-Tech page: "3 labs: Physics,
+        // Chemistry, Mathematics"). One lab per subject, shared by both shifts.
+        addLab("demo_lab_physics", "Physics Lab", "Science Building, 1F", LabSpecialty.PHYSICS)
+        addLab("demo_lab_chemistry", "Chemistry Lab", "Science Building, 1F", LabSpecialty.CHEMISTRY)
+        addLab("demo_lab_math", "Mathematics Lab", "Science Building, 1F", LabSpecialty.GENERAL)
 
-        // Dedicated Drawing & CAD Labs
-        val drawingNear = listOf(
-            listOf("CT", "MT"), listOf("CST", "ET"), listOf("PT", "ENT"),
-            listOf("CT", "EMT"), listOf("MT", "PT"), listOf("ET", "ENT"), listOf("CST", "CT"),
-        )
-        drawingNear.forEachIndexed { idx, near ->
-            val i = idx + 1
-            addLab("demo_lab_drawing_$i", "Drawing-Lab-$i", "Academic Bldg 1, ${(idx % 3) + 1}F", LabSpecialty.DRAWING, near, 45)
-        }
+        // No standalone Drawing Lab exists at the institute (no Drawing Lab
+        // found on the official site). Engineering Drawing (21011) and CAD
+        // subjects use the Civil AutoCAD Lab below, whose specialty is
+        // DRAWING (the engine itself maps "cad" to DRAWING).
 
-        // Computer Labs (9)
-        listOf(
-            "CST-Software-Lab-1" to listOf("CST"),
-            "CST-Software-Lab-2" to listOf("CST"),
-            "CST-Software-Lab-3" to listOf("CST"),
-            "CST-Software-Lab-4" to listOf("CST"),
-            "CST-Web-DB-Lab" to listOf("CST"),
-            "CST-IoT-Micro-Lab" to listOf("CST", "ENT"),
-            "CST-Network-Lab-1" to listOf("CST", "ENT"),
-            "CST-Network-Lab-2" to listOf("CST"),
-            "CST-Office-Apps-Lab" to listOf("CT", "MT", "PT", "ENT", "EMT"),
-        ).forEachIndexed { idx, (name, near) ->
-            addLab("demo_lab_cst_${idx + 1}", name, "IT & Academic Bldg, ${(idx % 4) + 1}F", LabSpecialty.COMPUTER, near)
-        }
+        // CST: the official site has no CST department page; the only
+        // evidenced lab is the generic "Computer Lab" (Wikipedia + a 2024
+        // e-GP tender for the Basic Computer Lab). No Software, Network or
+        // Hardware lab was found by name — none is invented here. All CST
+        // practicals therefore share this one lab.
+        addLab("demo_lab_cst_computer", "Computer Lab", "IT & Academic Bldg, 1F", LabSpecialty.COMPUTER, listOf("CST"))
 
-        // Electrical Labs (11)
-        (1..4).forEach { i ->
-            addLab("demo_lab_et_m$i", "ET-Machine-Lab-$i", "Electrical Block, 1F", LabSpecialty.ELECTRICAL, listOf("ET"))
-            addLab("demo_lab_et_c$i", "ET-Circuit-Lab-$i", "Electrical Block, 2F", LabSpecialty.ELECTRICAL, listOf("ET", "ENT", "CST", "CT"))
-        }
-        (1..3).forEach { i ->
-            addLab("demo_lab_et_p$i", "ET-Power-Wiring-Lab-$i", "Electrical Block, 3F", LabSpecialty.ELECTRICAL, listOf("ET", "PT", "EMT"))
-        }
+        // Electrical labs (official site, Electrical page: 3 workshops + 3 labs).
+        addLab("demo_lab_et_power", "Electrical Power Shop", "Electrical Block, 1F", LabSpecialty.ELECTRICAL, listOf("ET"))
+        addLab("demo_lab_et_wiring", "Electrical Wiring Shop", "Electrical Block, 1F", LabSpecialty.ELECTRICAL, listOf("ET"))
+        addLab("demo_lab_et_machine", "Electrical Machine Shop", "Electrical Block, 2F", LabSpecialty.ELECTRICAL, listOf("ET"))
+        addLab("demo_lab_et_basic", "Basic Electrical Lab", "Electrical Block, 2F", LabSpecialty.ELECTRICAL, listOf("ET"))
+        addLab("demo_lab_et_av", "Audio Visual Lab", "Electrical Block, 3F", LabSpecialty.ELECTRICAL, listOf("ET"))
+        // Multimedia Lab is shared with Mechanical & Power (official site).
+        addLab("demo_lab_et_multimedia", "Multimedia Lab", "Electrical Block, 3F", LabSpecialty.ELECTRICAL, listOf("ET", "MT", "PT"))
 
-        // Electronics Labs (8)
-        (1..4).forEach { i ->
-            addLab("demo_lab_ent_e$i", "ENT-Electronics-Lab-$i", "Academic Bldg 3, 2F", LabSpecialty.ELECTRONICS, listOf("ENT", "EMT", "CST", "CT", "ET"))
-        }
-        (1..3).forEach { i ->
-            addLab("demo_lab_ent_d$i", "ENT-Digital-Lab-$i", "Academic Bldg 3, 3F", LabSpecialty.ELECTRONICS, listOf("ENT", "CST"))
-        }
-        addLab("demo_lab_ent_c1", "ENT-Communication-Lab", "Academic Bldg 3, 3F", LabSpecialty.ELECTRONICS, listOf("ENT"))
+        // Electronics labs (official site, Electronics page: 4 named labs).
+        addLab("demo_lab_ent_circuit", "Electronics Circuit Lab", "Academic Bldg 3, 2F", LabSpecialty.ELECTRONICS, listOf("ENT"))
+        addLab("demo_lab_ent_advanced", "Advanced Electronics Lab", "Academic Bldg 3, 2F", LabSpecialty.ELECTRONICS, listOf("ENT"))
+        addLab("demo_lab_ent_microprocessor", "Microprocessor & Digital Electronics Lab", "Academic Bldg 3, 3F", LabSpecialty.ELECTRONICS, listOf("ENT"))
+        addLab("demo_lab_ent_microcontroller", "Microcontroller & Digital Electronics Lab", "Academic Bldg 3, 3F", LabSpecialty.ELECTRONICS, listOf("ENT"))
 
-        // Civil Labs (8)
-        listOf(
-            "CT-Survey-Lab-1", "CT-Survey-Lab-2", "CT-Material-Lab-1", "CT-Material-Lab-2",
-            "CT-Hydraulics-Lab-1", "CT-Hydraulics-Lab-2", "CT-Geotech-Lab", "CT-Sanitary-Concrete-Lab",
-        ).forEachIndexed { idx, name ->
-            addLab("demo_lab_ct_${idx + 1}", name, "Civil Block, ${(idx % 3) + 1}F", LabSpecialty.CIVIL, listOf("CT"), 45)
-        }
+        // Civil labs (official site, Civil page: 4 shops + 2 labs).
+        // The AutoCAD Lab carries the DRAWING specialty: it is the room
+        // where Engineering Drawing (21011) and CAD subjects are taught.
+        addLab("demo_lab_civil_masonry", "Masonry Shop", "Civil Block, 1F", LabSpecialty.CIVIL, listOf("CT"))
+        addLab("demo_lab_civil_survey", "Survey Shop", "Civil Block, 1F", LabSpecialty.CIVIL, listOf("CT"))
+        addLab("demo_lab_civil_plumbing", "Plumbing Shop", "Civil Block, 2F", LabSpecialty.CIVIL, listOf("CT"))
+        addLab("demo_lab_civil_wood", "Wood Shop", "Civil Block, 2F", LabSpecialty.CIVIL, listOf("CT"))
+        addLab("demo_lab_civil_soil", "Soil Lab", "Civil Block, 3F", LabSpecialty.CIVIL, listOf("CT"))
+        addLab("demo_lab_civil_autocad", "AutoCAD Lab", "Civil Block, 3F", LabSpecialty.DRAWING, listOf("CT"))
 
-        // Mechanical Workshops (7)
-        listOf(
-            "MT-Machine-Shop-1" to listOf("MT"),
-            "MT-Machine-Shop-2" to listOf("MT"),
-            "MT-Machine-Shop-3" to listOf("MT"),
-            "MT-Welding-Foundry-1" to listOf("MT", "PT"),
-            "MT-Welding-Foundry-2" to listOf("MT", "CT"),
-            "MT-Wood-SheetMetal-Shop" to listOf("CT", "MT", "ET"),
-            "MT-Metrology-Fluid-Lab" to listOf("MT", "PT"),
-        ).forEachIndexed { idx, (name, near) ->
-            addLab("demo_lab_mt_${idx + 1}", name, "Workshop Complex, G/1F", LabSpecialty.MECHANICAL_WORKSHOP, near)
-        }
+        // Mechanical labs (official site, Mechanical page: 5 distinct rooms).
+        addLab("demo_lab_mt_material", "Material Testing Lab", "Workshop Complex, G/1F", LabSpecialty.MECHANICAL_WORKSHOP, listOf("MT"))
+        addLab("demo_lab_mt_machine", "Machine Shop", "Workshop Complex, G/1F", LabSpecialty.MECHANICAL_WORKSHOP, listOf("MT"))
+        addLab("demo_lab_mt_metal", "Metal Shop", "Workshop Complex, G/1F", LabSpecialty.MECHANICAL_WORKSHOP, listOf("MT"))
+        addLab("demo_lab_mt_welding", "Welding Shop", "Workshop Complex, 1F", LabSpecialty.MECHANICAL_WORKSHOP, listOf("MT"))
+        addLab("demo_lab_mt_foundry", "Foundry Shop", "Workshop Complex, 1F", LabSpecialty.MECHANICAL_WORKSHOP, listOf("MT"))
 
-        // Power & Automobile Labs (6)
-        listOf(
-            "PT-Auto-Engine-Lab-1" to listOf("PT"),
-            "PT-Auto-Engine-Lab-2" to listOf("PT"),
-            "PT-Heat-RAC-Lab-1" to listOf("PT", "MT"),
-            "PT-Heat-RAC-Lab-2" to listOf("PT", "MT"),
-            "PT-Transmission-Chassis-Lab" to listOf("PT"),
-            "PT-PowerPlant-Lab" to listOf("PT"),
-        ).forEachIndexed { idx, (name, near) ->
-            addLab("demo_lab_pt_${idx + 1}", name, "Power Workshop, ${(idx % 2) + 1}F", LabSpecialty.POWER_AUTO, near)
-        }
+        // Power labs (official site, Power page: 4 shops/labs).
+        addLab("demo_lab_pt_heat", "Heat Engine Lab", "Power Workshop, 1F", LabSpecialty.POWER_AUTO, listOf("PT"))
+        addLab("demo_lab_pt_auto", "Automobile Shop", "Power Workshop, 1F", LabSpecialty.POWER_AUTO, listOf("PT"))
+        addLab("demo_lab_pt_rac", "RAC Shop", "Power Workshop, 2F", LabSpecialty.POWER_AUTO, listOf("PT"))
+        addLab("demo_lab_pt_hydraulics", "Hydraulics Lab", "Power Workshop, 2F", LabSpecialty.POWER_AUTO, listOf("PT"))
 
-        // Electro-Medical / Biomedical Labs (5)
-        (1..5).forEach { i ->
-            addLab("demo_lab_emt_$i", "EMT-Biomedical-Lab-$i", "Medical Tech Wing, ${(i + 1) / 2}F", LabSpecialty.BIOMEDICAL, listOf("EMT"), 35)
-        }
+        // Electro-Medical: UNVERIFIED placeholder. The official EMT page is
+        // empty and no EMT lab name was found in any source — but EMT is a
+        // running department (200 seats/shift) whose practicals must happen
+        // somewhere. Keep exactly one biomedical lab and rename it when the
+        // real name is confirmed; without it, EMT practicals would be routed
+        // into Electronics labs.
+        addLab("demo_lab_emt_biomedical", "EMT-Biomedical-Lab", "Medical Tech Wing, 1F", LabSpecialty.BIOMEDICAL, listOf("EMT"), 35)
 
-        // Shared Math, PE & Environmental Practical Rooms (9)
-        (1..9).forEach { i ->
-            addLab("demo_lab_general_$i", "Shared-Math-PE-Lab-$i", "Academic Annex, ${(i + 1) / 2}F", LabSpecialty.GENERAL, emptyList(), 50)
-        }
+        // No separate general-purpose practical room is listed by the
+        // institute; the Non-Tech Mathematics Lab above carries the GENERAL
+        // specialty for any unmatched practical subject.
 
         // Theory Classrooms across Buildings 1-4 (91 rooms for full 7-semester 112-group capacity)
         val theoryAllocation = listOf(
@@ -243,6 +217,10 @@ object CampusDemoCatalog {
             Triple("hum13", "Maksudur Rahman (Non-Tech)", langHumCodes),
         )
 
+        // Full semester->subject map per tech dept (identical for both shifts);
+        // kept so the both-shift part-timers below can reuse it.
+        val deptFullSemMaps = mutableMapOf<String, Map<String, List<String>>>()
+
         for (shift in listOf(RoutineRules.SHIFT_1, RoutineRules.SHIFT_2)) {
             val shiftKey = if (shift == RoutineRules.SHIFT_1) "s1" else "s2"
             nonTechSpecs.forEachIndexed { idx, (slug, name, codes) ->
@@ -321,6 +299,7 @@ object CampusDemoCatalog {
                     }
                 }
                 val fullSemMap = semMap.mapValues { it.value.toList() }
+                deptFullSemMaps[dept] = fullSemMap
                 faculty.forEachIndexed { idx, fname ->
                     teachers.add(
                         TeacherSchedulingPref(
@@ -335,6 +314,54 @@ object CampusDemoCatalog {
                     )
                 }
             }
+        }
+
+        // Part-time teachers who teach BOTH shifts: a blank shift means the
+        // engine matches them for either shift (see findMatchingTeachers).
+        // Real staffing has part-timers who are not shift-locked.
+        val partTimerNames = mapOf(
+            "CST" to listOf("Mominul Haque", "Shahana Akter", "Abu Sayed"),
+            "CT" to listOf("Fazlul Karim", "Rina Akter", "Abdul Motaleb"),
+            "ET" to listOf("Sahab Uddin", "Lubna Yasmin", "Mahmudul Karim"),
+            "MT" to listOf("Abdus Salam", "Nasima Begum", "Enamul Kabir"),
+            "PT" to listOf("Abdul Aziz", "Farhana Sultana", "Kamal Pasha"),
+            "ENT" to listOf("Toufiq Ahmed", "Shahnaz Parvin", "Imran Chowdhury"),
+            "EMT" to listOf("Dr. Selim Reza", "Jahanara Begum", "Aminul Haque"),
+        )
+        for (dept in RoutineRules.TECH_DEPARTMENTS) {
+            val fullSemMap = deptFullSemMaps[dept].orEmpty()
+            partTimerNames[dept].orEmpty().forEachIndexed { idx, fname ->
+                teachers.add(
+                    TeacherSchedulingPref(
+                        email = "demo_${dept.lowercase()}_pt${idx + 1}@mpi.edu.bd",
+                        name = "$fname ($dept, Part-time)",
+                        department = dept,
+                        shift = "",
+                        timePreference = TeacherTimePreference.ANY,
+                        semesterSubjects = fullSemMap,
+                        schedulingSetupComplete = true,
+                    )
+                )
+            }
+        }
+        // Non-Tech part-timers (blank shift): one each for Math, Physics and
+        // Humanities — they teach only non-tech subjects (BTEB 257/258/259).
+        listOf(
+            Triple("demo_nt_math_pt@mpi.edu.bd", "Abdul Mannan (Math)", mathCodes),
+            Triple("demo_nt_physics_pt@mpi.edu.bd", "Shamsun Nahar (Physics)", physicsCodes),
+            Triple("demo_nt_hum_pt@mpi.edu.bd", "Rokeya Begum (Non-Tech)", langHumCodes),
+        ).forEach { (email, name, codes) ->
+            teachers.add(
+                TeacherSchedulingPref(
+                    email = email,
+                    name = "$name (Part-time)",
+                    department = "Non-Tech",
+                    shift = "",
+                    timePreference = TeacherTimePreference.ANY,
+                    semesterSubjects = buildSemMapForCodes(codes),
+                    schedulingSetupComplete = true,
+                )
+            )
         }
         teachers
     }

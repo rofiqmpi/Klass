@@ -679,4 +679,33 @@ class RoutineGeneratorEngineTest {
         assertEquals(listOf(3, 2), RoutineGeneratorEngine.splitPracticalIntoBlocks(5, "AUTO_2_3"))
         assertEquals(listOf(3, 3), RoutineGeneratorEngine.splitPracticalIntoBlocks(6, "AUTO_2_3"))
     }
+
+    @Test
+    fun demoTeachersPartTimersTeachBothShifts() {
+        // Part-timers are not shift-locked: a blank shift means the engine
+        // matches them for either shift (see findMatchingTeachers).
+        val teachers = CampusDemoCatalog.demoTeachers
+        // 306 shift-locked teachers (109 tech + 44 Non-Tech per shift, x2)
+        // + 24 part-timers (3 per tech dept + 3 Non-Tech).
+        assertEquals(330, teachers.size, "Demo teacher count changed — update the fixture guard")
+        assertEquals(
+            teachers.size,
+            teachers.map { it.email.trim().lowercase() }.distinct().size,
+            "Demo teacher emails must be unique",
+        )
+        for (dept in RoutineRules.TECH_DEPARTMENTS) {
+            val partTimers = teachers.filter { it.department == dept && it.shift.isBlank() }
+            assertTrue(partTimers.size >= 3, "$dept has no blank-shift part-timers")
+            assertTrue(
+                partTimers.all { it.schedulingSetupComplete && it.semesterSubjects.isNotEmpty() },
+                "$dept part-timers must be setup-complete with subjects",
+            )
+        }
+        val nonTechPartTimers = teachers.filter { it.department == "Non-Tech" && it.shift.isBlank() }
+        assertEquals(3, nonTechPartTimers.size, "Expected one Math, one Physics, one Humanities part-timer")
+        assertTrue(
+            nonTechPartTimers.all { it.schedulingSetupComplete && it.semesterSubjects.isNotEmpty() },
+            "Non-Tech part-timers must be setup-complete with subjects",
+        )
+    }
 }
