@@ -43,11 +43,11 @@ internal external fun jsHasFirebaseBridge(): Boolean
 @JsFun("(msg) => { if (window.__klassFirebase && window.__klassFirebase.showToast) window.__klassFirebase.showToast(msg); else console.log(msg); }")
 internal external fun jsShowToast(msg: String)
 
-@JsFun("() => (window.__klassFirebase && window.__klassFirebase.randomSaltHex) ? window.__klassFirebase.randomSaltHex() : '0123456789abcdef0123456789abcdef'")
-internal external fun jsRandomSaltHex(): String
+@JsFun("(cb) => window.__klassFirebase.hasPasswordProvider(cb)")
+internal external fun jsHasPasswordProvider(cb: (String) -> Unit)
 
-@JsFun("(saltHex, password, cb) => window.__klassFirebase.pbkdf2Hash(saltHex, password, cb)")
-internal external fun jsPbkdf2Hash(saltHex: String, password: String, cb: (String) -> Unit)
+@JsFun("(email, cb) => window.__klassFirebase.sendPasswordResetEmail(email, cb)")
+internal external fun jsSendPasswordResetEmail(email: String, cb: (String) -> Unit)
 
 @JsFun("(cb) => window.__klassFirebase.authStatus(cb)")
 internal external fun jsAuthStatus(cb: (String) -> Unit)
@@ -203,10 +203,14 @@ internal object WebFirebaseBridge {
     suspend fun deleteCurrentAuthUser(): Boolean =
         callJson(8_000L) { cb -> jsDeleteCurrentAuthUser(cb) }?.optBool("ok", false) == true
 
-    suspend fun hashPbkdf2(saltHex: String, password: String): String? =
-        callJson(5_000L) { cb -> jsPbkdf2Hash(saltHex, password, cb) }
+    suspend fun hasPasswordProvider(): Boolean =
+        callJson(10_000L) { cb -> jsHasPasswordProvider(cb) }
             ?.takeIf { it.optBool("ok", false) }
-            ?.optNullableStr("hash")
+            ?.optBool("hasPassword", false) == true
+
+        suspend fun sendPasswordResetEmail(email: String): Boolean =
+            callJson(10_000L) { cb -> jsSendPasswordResetEmail(email, cb) }
+                        ?.optBool("ok", false) == true
 
     suspend fun getDoc(collection: String, docId: String, tryAllDbs: Boolean = true): JValue.JObj? {
         val res = callJson(8_000L) { cb -> jsGetDoc(collection, docId, tryAllDbs, cb) } ?: return null

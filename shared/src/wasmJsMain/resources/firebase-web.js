@@ -9,6 +9,7 @@ import {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   reauthenticateWithCredential,
+      sendPasswordResetEmail,
   updatePassword,
   linkWithCredential,
   signOut,
@@ -215,49 +216,33 @@ window.__klassFirebase = {
     showWebToast(message);
   },
 
-  randomSaltHex() {
-    const arr = new Uint8Array(16);
-    if (window.crypto && typeof window.crypto.getRandomValues === "function") {
-      window.crypto.getRandomValues(arr);
-    } else {
-      for (let i = 0; i < arr.length; i++) arr[i] = Math.floor(Math.random() * 256);
-    }
-    return Array.from(arr, (b) => b.toString(16).padStart(2, "0")).join("");
-  },
+  
+  
+      async hasPasswordProvider(onDone) {
+        try {
+          const user = await ensureAuthReady();
+          const hasPassword = !!user && Array.isArray(user.providerData) &&
+                user.providerData.some((p) => p.providerId === EmailAuthProvider.PROVIDER_ID);
+              onDone(JSON.stringify({ ok: true, hasPassword }));
+        } catch (e) {
+          onDone(JSON.stringify({ ok: false, error: String(e) }));
+        }
+      },
 
-  async pbkdf2Hash(saltHex, password, onDone) {
-    try {
-      const cleanHex = String(saltHex || "").trim();
-      const saltBytes = new Uint8Array(cleanHex.length / 2);
-      for (let i = 0; i < saltBytes.length; i++) {
-        saltBytes[i] = parseInt(cleanHex.substring(i * 2, i * 2 + 2), 16) || 0;
-      }
-      const enc = new TextEncoder();
-      const keyMaterial = await window.crypto.subtle.importKey(
-        "raw",
-        enc.encode(password),
-        "PBKDF2",
-        false,
-        ["deriveBits"]
-      );
-      const bits = await window.crypto.subtle.deriveBits(
-        {
-          name: "PBKDF2",
-          salt: saltBytes,
-          iterations: 120000,
-          hash: "SHA-256"
-        },
-        keyMaterial,
-        256
-      );
-      const hex = Array.from(new Uint8Array(bits), (b) => b.toString(16).padStart(2, "0")).join("");
-      onDone(JSON.stringify({ ok: true, hash: hex }));
-    } catch (e) {
-      onDone(JSON.stringify({ ok: false, error: String(e) }));
-    }
-  },
-
-  async authStatus(onDone) {
+      async sendPasswordResetEmail(email, onDone) {
+        if (!hasConfig || !auth) {
+          onDone(JSON.stringify({ ok: false, error: "WEB_FIREBASE_CONFIG_MISSING" }));
+          return;
+        }
+        try {
+          await sendPasswordResetEmail(auth, email.trim().toLowerCase());
+          onDone(JSON.stringify({ ok: true }));
+        } catch (e) {
+          onDone(JSON.stringify({ ok: false, error: mapAuthError(e) }));
+        }
+          },
+          
+        async authStatus(onDone) {
     try {
       const user = await ensureAuthReady();
       if (!user) {

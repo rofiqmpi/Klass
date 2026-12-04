@@ -3,7 +3,6 @@ package com.mpi.klass
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-private const val PW_ALGO_PBKDF2 = "pbkdf2_hmac_sha256_120k"
 private const val PW_MAX_FAILED_ATTEMPTS = 5
 private const val PW_LOCKOUT_DURATION_MS = 60_000L
 
@@ -179,28 +178,7 @@ actual fun updateLocalCategory(email: String, category: String) {
     jsStorageSet(localDbKey(cleanEmail, "category"), category)
 }
 
-// ─── Password Hashing & Auth Helpers ─────────────────────────────────────────
-
-private suspend fun saveLocalPasswordHash(cleanEmail: String, password: String): Pair<String, String> {
-    val salt = jsRandomSaltHex()
-    val hash = WebFirebaseBridge.hashPbkdf2(salt, password) ?: ""
-    if (hash.isNotBlank()) {
-        jsStorageSet(localDbKey(cleanEmail, "pw_salt"), salt)
-        jsStorageSet(localDbKey(cleanEmail, "pw_hash"), hash)
-        jsStorageSet(localDbKey(cleanEmail, "pw_algo"), PW_ALGO_PBKDF2)
-        jsStorageSet(localDbKey(cleanEmail, "has_pw"), "true")
-        jsStorageRemove(localDbKey(cleanEmail, "pw_fail_count"))
-        jsStorageRemove(localDbKey(cleanEmail, "pw_lock_until"))
-    }
-    return salt to hash
-}
-
-private fun hasLocalPasswordRecord(cleanEmail: String): Boolean {
-    val hasPw = jsStorageGet(localDbKey(cleanEmail, "has_pw")) == "true"
-    val salt = jsStorageGet(localDbKey(cleanEmail, "pw_salt")).orEmpty()
-    val hash = jsStorageGet(localDbKey(cleanEmail, "pw_hash")).orEmpty()
-    return hasPw && salt.isNotBlank() && hash.isNotBlank()
-}
+// ─── Password Auth Helpers ─────────────────────────────────────────
 
 private fun getLockoutRemainingSeconds(cleanEmail: String): Long {
     val lockUntil = jsStorageGet(localDbKey(cleanEmail, "pw_lock_until"))?.toLongOrNull() ?: 0L
@@ -226,18 +204,6 @@ private fun resetPasswordAttemptCounter(cleanEmail: String) {
     jsStorageRemove(localDbKey(cleanEmail, "pw_lock_until"))
 }
 
-private suspend fun verifyLocalPasswordHash(cleanEmail: String, password: String): Boolean {
-    val salt = jsStorageGet(localDbKey(cleanEmail, "pw_salt"))?.takeIf { it.isNotBlank() } ?: return false
-    val expectedHash = jsStorageGet(localDbKey(cleanEmail, "pw_hash"))?.takeIf { it.isNotBlank() } ?: return false
-    val actualHash = WebFirebaseBridge.hashPbkdf2(salt, password) ?: return false
-    if (actualHash.length != expectedHash.length) return false
-    var diff = 0
-    for (i in expectedHash.indices) {
-        diff = diff or (expectedHash[i].code xor actualHash[i].code)
-    }
-    return diff == 0
-}
-
 actual suspend fun setOrUpdateLoginPassword(
     email: String,
     newPassword: String,
@@ -259,12 +225,8 @@ actual suspend fun setOrUpdateLoginPassword(
         if (currentPassword == newPassword) {
             return Result.failure(Exception("নতুন পাসওয়ার্ডটি বর্তমান পাসওয়ার্ড থেকে ভিন্ন হতে হবে"))
         }
-        var currentVerified = if (hasLocalPasswordRecord(cleanEmail)) {
-            verifyLocalPasswordHash(cleanEmail, currentPassword)
-        } else {
-            false
-        }
-        if (!currentVerified) {
+        var currentVerified = false
+                    if (!currentVerified) {
             val authRes = WebFirebaseBridge.setOrUpdateAuthPassword(cleanEmail, newPassword, currentPassword)
             if (authRes?.optBool("ok", false) == true) {
                 currentVerified = true
@@ -283,46 +245,16 @@ actual suspend fun setOrUpdateLoginPassword(
         return Result.failure(Exception("বর্তমান পাসওয়ার্ডটি লিখুন"))
     }
 
-    val (salt, hash) = saveLocalPasswordHash(cleanEmail, newPassword)
-    val now = jsNowMillis().toLong()
-
     // Link / update Firebase Auth Email+Password credential if signed in as this email
-    WebFirebaseBridge.setOrUpdateAuthPassword(cleanEmail, newPassword, currentPassword)
-
-    if (hash.isNotBlank()) {
-        val pwPatch = jObj {
-            put("email", cleanEmail)
-            put("password_salt", salt)
-            put("password_hash", hash)
-            put("password_algo", PW_ALGO_PBKDF2)
-            put("has_password", true)
-            put("password_updated_at", now)
-            put("updated_at", now)
-        }
-        WebFirebaseBridge.setDoc("users", cleanEmail, pwPatch, merge = true, writeAllDbs = true)
-    }
-
-    return Result.success(Unit)
+    val authUpdateRes = WebFirebaseBridge.setOrUpdateAuthPassword(cleanEmail, newPassword, currentPassword)
+    if (authUpdateRes?.optBool("ok", false) == true) return Result.success(Unit)
+    return Result.failure(Exception("পাসওয়ার্ড পরিবর্তন করা যায়নি। আবার চেষ্টা করুন।"))
 }
 
 actual suspend fun checkHasLoginPassword(email: String): Boolean {
     val cleanEmail = email.trim().lowercase()
     if (cleanEmail.isBlank()) return false
-    if (hasLocalPasswordRecord(cleanEmail)) return true
-
-    val doc = WebFirebaseBridge.getDoc("users", cleanEmail, tryAllDbs = true) ?: return false
-    val hasPw = doc.optBool("has_password", false)
-    val salt = doc.optStr("password_salt").trim()
-    val hash = doc.optStr("password_hash").trim()
-    if (hasPw || (salt.isNotBlank() && hash.isNotBlank())) {
-        if (salt.isNotBlank() && hash.isNotBlank()) {
-            jsStorageSet(localDbKey(cleanEmail, "pw_salt"), salt)
-            jsStorageSet(localDbKey(cleanEmail, "pw_hash"), hash)
-            jsStorageSet(localDbKey(cleanEmail, "has_pw"), "true")
-        }
-        return true
-    }
-    return false
+    return WebFirebaseBridge.hasPasswordProvider()
 }
 
 actual suspend fun signInWithEmailAndPasswordAccount(
@@ -360,7 +292,6 @@ actual suspend fun signInWithEmailAndPasswordAccount(
         if (authRes?.optBool("ok", false) == true) {
             firebaseAuthSucceeded = true
             resetPasswordAttemptCounter(cleanEmail)
-            saveLocalPasswordHash(cleanEmail, password)
         } else {
             val err = authRes?.optStr("error").orEmpty()
             val code = authRes?.optStr("errorCode").orEmpty()
@@ -374,26 +305,7 @@ actual suspend fun signInWithEmailAndPasswordAccount(
         }
     }
 
-    val hasLocalRecord = hasLocalPasswordRecord(cleanEmail)
     if (!firebaseAuthSucceeded) {
-        if (hasLocalRecord) {
-            if (!verifyLocalPasswordHash(cleanEmail, password)) {
-                val lockedFor = recordFailedPasswordAttempt(cleanEmail)
-                val msg = if (lockedFor > 0L) {
-                    "অনেকবার ভুল পাসওয়ার্ড দেওয়া হয়েছে। $lockedFor সেকেন্ড পর আবার চেষ্টা করুন।"
-                } else {
-                    "ইমেইল অথবা পাসওয়ার্ড সঠিক নয়। দয়া করে আবার চেষ্টা করুন।"
-                }
-                return EmailPasswordLoginResult.Error(ErrorImageType.GENERAL_ERROR, msg)
-            }
-            resetPasswordAttemptCounter(cleanEmail)
-            if (jsIsOnline() && !WebFirebaseBridge.isSignedIn()) {
-                val created = WebFirebaseBridge.createUserWithEmail(cleanEmail, password)
-                if (created?.optBool("ok", false) == true) {
-                    firebaseAuthSucceeded = true
-                }
-            }
-        } else {
             if (!networkFailed && jsIsOnline() && !emailProviderDisabled) {
                 recordFailedPasswordAttempt(cleanEmail)
             }
@@ -411,7 +323,6 @@ actual suspend fun signInWithEmailAndPasswordAccount(
                         "ইমেইল অথবা পাসওয়ার্ড সঠিক নয়। নতুন ব্যবহারকারী হলে 'শুরু করুন' থেকে Google দিয়ে সাইন-ইন করে প্রোফাইলে পাসওয়ার্ড সেট করুন।",
                     )
             }
-        }
     }
 
     val localProf = fetchLocalProfile(cleanEmail)
@@ -471,6 +382,13 @@ actual suspend fun signInWithEmailAndPasswordAccount(
     )
 }
 
+actual suspend fun sendLoginPasswordResetEmail(email: String): Result<Unit> {
+    val cleanEmail = email.trim().lowercase()
+    if (cleanEmail.isBlank()) return Result.failure(Exception("সঠিক ইমেইল পাওয়া যায়নি"))
+    val sent = WebFirebaseBridge.sendPasswordResetEmail(cleanEmail)
+    return if (sent) Result.success(Unit) else Result.failure(Exception("পাসওয়ার্ড রিসেট ইমেইল পাঠানো যায়নি। আবার চেষ্টা করুন"))
+}
+    
 // ─── Admin Authorization & User Collections ──────────────────────────────────
 
 actual suspend fun saveStudentProfileDataInFirestore(profile: StudentProfile): Result<Unit> {

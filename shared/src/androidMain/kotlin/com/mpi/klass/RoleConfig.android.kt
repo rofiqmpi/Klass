@@ -11,10 +11,6 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import com.mpi.klass.theme.getAppContext
-import java.security.MessageDigest
-import java.security.SecureRandom
-import javax.crypto.SecretKeyFactory
-import javax.crypto.spec.PBEKeySpec
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.time.Duration.Companion.seconds
@@ -223,66 +219,8 @@ actual fun updateLocalCategory(email: String, category: String) {
         .apply()
 }
 
-private const val PW_ALGO_PBKDF2 = "pbkdf2_hmac_sha256_120k"
-private const val PW_PBKDF2_ITERATIONS = 120_000
-private const val PW_PBKDF2_KEY_BITS = 256
 private const val PW_MAX_FAILED_ATTEMPTS = 5
 private const val PW_LOCKOUT_DURATION_MS = 60_000L
-
-private fun generatePasswordSaltHex(): String {
-    val bytes = ByteArray(16)
-    SecureRandom().nextBytes(bytes)
-    return bytes.joinToString("") { "%02x".format(it) }
-}
-
-private fun hexToBytes(hex: String): ByteArray {
-    val clean = hex.trim()
-    if (clean.length % 2 != 0) return ByteArray(0)
-    return ByteArray(clean.length / 2) { idx ->
-        clean.substring(idx * 2, idx * 2 + 2).toInt(16).toByte()
-    }
-}
-
-private fun hashPasswordPbkdf2(saltHex: String, password: String): String {
-    return try {
-        val saltBytes = hexToBytes(saltHex).takeIf { it.isNotEmpty() } ?: saltHex.toByteArray(Charsets.UTF_8)
-        val spec = PBEKeySpec(password.toCharArray(), saltBytes, PW_PBKDF2_ITERATIONS, PW_PBKDF2_KEY_BITS)
-        val factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
-        val derived = factory.generateSecret(spec).encoded
-        spec.clearPassword()
-        derived.joinToString("") { "%02x".format(it) }
-    } catch (_: Exception) {
-        hashPasswordLegacySha256(saltHex, password)
-    }
-}
-
-private fun hashPasswordLegacySha256(saltHex: String, password: String): String {
-    val md = MessageDigest.getInstance("SHA-256")
-    val digest = md.digest("$saltHex:$password".toByteArray(Charsets.UTF_8))
-    return digest.joinToString("") { "%02x".format(it) }
-}
-
-private fun saveLocalPasswordHash(cleanEmail: String, password: String): Pair<String, String> {
-    val salt = generatePasswordSaltHex()
-    val hash = hashPasswordPbkdf2(salt, password)
-    val prefs = getAppContext()?.getSharedPreferences("klass_local_db", Context.MODE_PRIVATE)
-    prefs?.edit()
-        ?.putString("${cleanEmail}_pw_salt", salt)
-        ?.putString("${cleanEmail}_pw_hash", hash)
-        ?.putString("${cleanEmail}_pw_algo", PW_ALGO_PBKDF2)
-        ?.putBoolean("${cleanEmail}_has_pw", true)
-        ?.remove("${cleanEmail}_pw_fail_count")
-        ?.remove("${cleanEmail}_pw_lock_until")
-        ?.apply()
-    return salt to hash
-}
-
-private fun hasLocalPasswordRecord(cleanEmail: String): Boolean {
-    val prefs = getAppContext()?.getSharedPreferences("klass_local_db", Context.MODE_PRIVATE) ?: return false
-    val salt = prefs.getString("${cleanEmail}_pw_salt", "") ?: ""
-    val hash = prefs.getString("${cleanEmail}_pw_hash", "") ?: ""
-    return prefs.getBoolean("${cleanEmail}_has_pw", false) && salt.isNotBlank() && hash.isNotBlank()
-}
 
 private fun getLockoutRemainingSeconds(cleanEmail: String): Long {
     val prefs = getAppContext()?.getSharedPreferences("klass_local_db", Context.MODE_PRIVATE) ?: return 0L
@@ -315,38 +253,6 @@ private fun resetPasswordAttemptCounter(cleanEmail: String) {
         .apply()
 }
 
-private fun verifyLocalPasswordHash(cleanEmail: String, password: String): Boolean {
-    val prefs = getAppContext()?.getSharedPreferences("klass_local_db", Context.MODE_PRIVATE) ?: return false
-    val salt = prefs.getString("${cleanEmail}_pw_salt", null)?.takeIf { it.isNotBlank() } ?: return false
-    val expectedHash = prefs.getString("${cleanEmail}_pw_hash", null)?.takeIf { it.isNotBlank() } ?: return false
-    val algo = prefs.getString("${cleanEmail}_pw_algo", null)
-
-    val matched = if (algo == PW_ALGO_PBKDF2) {
-        val actualHash = hashPasswordPbkdf2(salt, password)
-        MessageDigest.isEqual(
-            expectedHash.toByteArray(Charsets.UTF_8),
-            actualHash.toByteArray(Charsets.UTF_8),
-        )
-    } else {
-        val pbkdf2Attempt = hashPasswordPbkdf2(salt, password)
-        val legacyAttempt = hashPasswordLegacySha256(salt, password)
-        val matchedPbkdf2 = MessageDigest.isEqual(
-            expectedHash.toByteArray(Charsets.UTF_8),
-            pbkdf2Attempt.toByteArray(Charsets.UTF_8),
-        )
-        val matchedLegacy = MessageDigest.isEqual(
-            expectedHash.toByteArray(Charsets.UTF_8),
-            legacyAttempt.toByteArray(Charsets.UTF_8),
-        )
-        if (matchedLegacy) {
-            // Silently upgrade legacy hash to PBKDF2
-            saveLocalPasswordHash(cleanEmail, password)
-        }
-        matchedPbkdf2 || matchedLegacy
-    }
-    return matched
-}
-
 actual suspend fun setOrUpdateLoginPassword(
     email: String,
     newPassword: String,
@@ -368,11 +274,7 @@ actual suspend fun setOrUpdateLoginPassword(
         if (currentPassword == newPassword) {
             return Result.failure(Exception("নতুন পাসওয়ার্ডটি বর্তমান পাসওয়ার্ড থেকে ভিন্ন হতে হবে"))
         }
-        var currentVerified = if (hasLocalPasswordRecord(cleanEmail)) {
-            verifyLocalPasswordHash(cleanEmail, currentPassword)
-        } else {
-            false
-        }
+        var currentVerified = false
         val fbUser = FirebaseAuth.getInstance().currentUser
         if (!currentVerified && fbUser != null && fbUser.email?.trim()?.lowercase() == cleanEmail) {
             val reauthOk = try {
@@ -399,9 +301,6 @@ actual suspend fun setOrUpdateLoginPassword(
         return Result.failure(Exception("বর্তমান পাসওয়ার্ডটি লিখুন"))
     }
 
-    val (salt, hash) = saveLocalPasswordHash(cleanEmail, newPassword)
-    val now = System.currentTimeMillis()
-
     try {
         val currentUser = FirebaseAuth.getInstance().currentUser
         if (currentUser != null && currentUser.email?.trim()?.lowercase() == cleanEmail) {
@@ -416,71 +315,29 @@ actual suspend fun setOrUpdateLoginPassword(
                 }
                 withTimeoutOrNull(6.seconds) {
                     currentUser.updatePassword(newPassword).awaitTask()
-                }
+                    true
+                } ?: return Result.failure(Exception("পাসওয়ার্ড পরিবর্তন করা যায়নি। আবার চেষ্টা করুন।"))
             } else {
                 val credential = EmailAuthProvider.getCredential(cleanEmail, newPassword)
                 withTimeoutOrNull(6.seconds) {
                     currentUser.linkWithCredential(credential).awaitTask()
-                }
+                    true
+                } ?: return Result.failure(Exception("পাসওয়ার্ড পরিবর্তন করা যায়নি। আবার চেষ্টা করুন।"))
             }
+            return Result.success(Unit)
         }
     } catch (e: Exception) {
-        Log.w(TAG, "Firebase Auth password link/update deferred to salted Firestore store: ${e.message}")
+        Log.w(TAG, "Firebase Auth password link/update failed: ${e.message}")
+        return Result.failure(e)
     }
 
-    val pwPatch = mapOf<String, Any>(
-        "email" to cleanEmail,
-        "password_salt" to salt,
-        "password_hash" to hash,
-        "password_algo" to PW_ALGO_PBKDF2,
-        "has_password" to true,
-        "password_updated_at" to now,
-        "updated_at" to now,
-    )
-    withTimeoutOrNull(6.seconds) {
-        for ((db, dbLabel) in getFirestoreInstances()) {
-            try {
-                db.collection("users").document(cleanEmail).set(pwPatch, SetOptions.merge()).awaitTask()
-            } catch (e: Exception) {
-                Log.w(TAG, "[$dbLabel] Password metadata save warning: ${e.message}")
-            }
-        }
-    }
-
-    return Result.success(Unit)
+    return Result.failure(Exception("পাসওয়ার্ড পরিবর্তন করা যায়নি। আবার চেষ্টা করুন।"))
 }
 
 actual suspend fun checkHasLoginPassword(email: String): Boolean {
     val cleanEmail = email.trim().lowercase()
     if (cleanEmail.isBlank()) return false
-    if (hasLocalPasswordRecord(cleanEmail)) return true
-
-    val remoteHasPw = withTimeoutOrNull(5.seconds) {
-        for ((db, _) in getFirestoreInstances()) {
-            try {
-                val doc = db.collection("users").document(cleanEmail).get().awaitTask()
-                if (doc.exists()) {
-                    val hasPw = doc.getBoolean("has_password") == true
-                    val salt = (doc.getString("password_salt") ?: "").trim()
-                    val hash = (doc.getString("password_hash") ?: "").trim()
-                    if (hasPw || (salt.isNotBlank() && hash.isNotBlank())) {
-                        if (salt.isNotBlank() && hash.isNotBlank()) {
-                            val prefs = getAppContext()?.getSharedPreferences("klass_local_db", Context.MODE_PRIVATE)
-                            prefs?.edit()
-                                ?.putString("${cleanEmail}_pw_salt", salt)
-                                ?.putString("${cleanEmail}_pw_hash", hash)
-                                ?.putBoolean("${cleanEmail}_has_pw", true)
-                                ?.apply()
-                        }
-                        return@withTimeoutOrNull true
-                    }
-                }
-            } catch (_: Exception) {}
-        }
-        false
-    } ?: false
-
-    return remoteHasPw
+    return FirebaseAuth.getInstance().currentUser?.providerData?.any { it.providerId == EmailAuthProvider.PROVIDER_ID } == true
 }
 
 actual suspend fun signInWithEmailAndPasswordAccount(email: String, password: String): EmailPasswordLoginResult {
@@ -517,7 +374,6 @@ actual suspend fun signInWithEmailAndPasswordAccount(email: String, password: St
                 if (authResult?.user != null) {
                     firebaseAuthSucceeded = true
                     resetPasswordAttemptCounter(cleanEmail)
-                    saveLocalPasswordHash(cleanEmail, password)
                 }
             } else {
                 networkFailed = true
@@ -534,35 +390,8 @@ actual suspend fun signInWithEmailAndPasswordAccount(email: String, password: St
             Log.w(TAG, "Firebase signInWithEmailAndPassword fallback check: ${e.message}")
         }
 
-        val hasLocalRecord = hasLocalPasswordRecord(cleanEmail)
-        if (!firebaseAuthSucceeded) {
-            if (hasLocalRecord) {
-                if (!verifyLocalPasswordHash(cleanEmail, password)) {
-                    val lockedFor = recordFailedPasswordAttempt(cleanEmail)
-                    val msg = if (lockedFor > 0L) {
-                        "অনেকবার ভুল পাসওয়ার্ড দেওয়া হয়েছে। $lockedFor সেকেন্ড পর আবার চেষ্টা করুন।"
-                    } else {
-                        "ইমেইল অথবা পাসওয়ার্ড সঠিক নয়। দয়া করে আবার চেষ্টা করুন।"
-                    }
-                    return EmailPasswordLoginResult.Error(
-                        ErrorImageType.GENERAL_ERROR,
-                        msg,
-                    )
-                }
-                resetPasswordAttemptCounter(cleanEmail)
-                // If local PBKDF2 verified while online and no FirebaseAuth session exists, try linking/creating email session
-                if (isNetworkAvailable() && FirebaseAuth.getInstance().currentUser == null) {
-                    try {
-                        val created = withTimeoutOrNull(8.seconds) {
-                            FirebaseAuth.getInstance().createUserWithEmailAndPassword(cleanEmail, password).awaitTask()
-                        }
-                        if (created?.user != null) {
-                            firebaseAuthSucceeded = true
-                        }
-                    } catch (_: Exception) {}
-                }
-            } else {
-                if (!networkFailed && isNetworkAvailable() && !emailProviderDisabled) {
+    if (!firebaseAuthSucceeded) {
+        if (!networkFailed && isNetworkAvailable() && !emailProviderDisabled) {
                     recordFailedPasswordAttempt(cleanEmail)
                 }
                 return if (networkFailed || !isNetworkAvailable()) {
@@ -578,9 +407,8 @@ actual suspend fun signInWithEmailAndPasswordAccount(email: String, password: St
                         "ইমেইল অথবা পাসওয়ার্ড সঠিক নয়। নতুন ব্যবহারকারী হলে 'শুরু করুন' থেকে Google দিয়ে সাইন-ইন করে প্রোফাইলে পাসওয়ার্ড সেট করুন।",
                     )
                 }
-            }
         }
-
+    
     // Resolve saved role, admin status, and profile details (strict 1-Email = 1-Role)
     val localProf = fetchLocalProfile(cleanEmail)
     val remoteRegisteredRole = if (isNetworkAvailable()) resolveRegisteredRoleFromFirestore(cleanEmail) else null
@@ -638,7 +466,21 @@ actual suspend fun signInWithEmailAndPasswordAccount(email: String, password: St
     )
 }
 
-actual suspend fun saveStudentProfileDataInFirestore(profile: StudentProfile): Result<Unit> {
+actual suspend fun sendLoginPasswordResetEmail(email: String): Result<Unit> {    
+        val cleanEmail = email.trim().lowercase()
+        if (cleanEmail.isBlank()) return Result.failure(Exception("সঠিক ইমেইল পাওয়া যায়নি"))
+        return try {
+            val sent = withTimeoutOrNull(10.seconds) {
+                FirebaseAuth.getInstance().sendPasswordResetEmail(cleanEmail).awaitTask()
+                true
+            } ?: false
+            if (sent) Result.success(Unit) else Result.failure(Exception("পাসওয়ার্ড রিসেট ইমেইল পাঠানো যায়নি। আবার চেষ্টা করুন"))
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+}
+
+    actual suspend fun saveStudentProfileDataInFirestore(profile: StudentProfile): Result<Unit> {
     if (profile.email.isBlank()) return Result.failure(Exception("Invalid email"))
     val cleanEmail = profile.email.trim().lowercase()
     val ctx = getAppContext()
