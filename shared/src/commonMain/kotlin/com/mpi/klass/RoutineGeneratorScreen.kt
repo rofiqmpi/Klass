@@ -186,7 +186,7 @@ fun RoutineGeneratorScreen(
             isLoading = true
             try {
                 books = RoleConfig.fetchLibraryBooks().ifEmpty { BtebBooksCatalog.books }
-                teachers = fetchAllTeacherSchedulingPrefsFromFirestore()
+                teachers = fetchAllTeacherSchedulingPrefsFromFirestore().ifEmpty { CampusDemoCatalog.demoTeachers }
                 classrooms = fetchClassroomsFromFirestore()
 
                 val allTeacherKeys = teachers.map { it.email.trim().lowercase() }.toSet()

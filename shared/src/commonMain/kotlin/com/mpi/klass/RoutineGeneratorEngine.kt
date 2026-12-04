@@ -370,8 +370,16 @@ object RoutineGeneratorEngine {
                 sp != LabSpecialty.PHYSICS && sp != LabSpecialty.CHEMISTRY
             }
 
+            // Physics, Chemistry and Drawing practicals are strictly isolated:
+            // they may ONLY use a lab of their own specialty, never a
+            // "compatible" lab. (Drawing: the institute has a single drawing
+            // room, the Civil AutoCAD Lab; overflow Drawing practicals are
+            // reported unplaced instead of being taught in a wrong lab.)
+            // When no dedicated lab exists at all, the pool below falls back
+            // to compatible labs, as before.
             val candidatesPool = when {
-                (neededSpec == LabSpecialty.PHYSICS || neededSpec == LabSpecialty.CHEMISTRY) && hasDedicated ->
+                (neededSpec == LabSpecialty.PHYSICS || neededSpec == LabSpecialty.CHEMISTRY ||
+                    neededSpec == LabSpecialty.DRAWING) && hasDedicated ->
                     matching.filter { it.effectiveLabSpecialty() == neededSpec }
                 neededSpec != LabSpecialty.PHYSICS && neededSpec != LabSpecialty.CHEMISTRY && nonScienceLabs.isNotEmpty() ->
                     nonScienceLabs
