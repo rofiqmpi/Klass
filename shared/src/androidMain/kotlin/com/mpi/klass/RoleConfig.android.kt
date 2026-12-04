@@ -340,7 +340,7 @@ private fun verifyLocalPasswordHash(cleanEmail: String, password: String): Boole
         )
         if (matchedLegacy) {
             // Silently upgrade legacy hash to PBKDF2
-            saveLocalPasswordHash(cleanEmail, password)
+            
         }
         matchedPbkdf2 || matchedLegacy
     }
@@ -517,7 +517,7 @@ actual suspend fun signInWithEmailAndPasswordAccount(email: String, password: St
                 if (authResult?.user != null) {
                     firebaseAuthSucceeded = true
                     resetPasswordAttemptCounter(cleanEmail)
-                    saveLocalPasswordHash(cleanEmail, password)
+                    
                 }
             } else {
                 networkFailed = true
@@ -534,35 +534,8 @@ actual suspend fun signInWithEmailAndPasswordAccount(email: String, password: St
             Log.w(TAG, "Firebase signInWithEmailAndPassword fallback check: ${e.message}")
         }
 
-        val hasLocalRecord = hasLocalPasswordRecord(cleanEmail)
-        if (!firebaseAuthSucceeded) {
-            if (hasLocalRecord) {
-                if (!verifyLocalPasswordHash(cleanEmail, password)) {
-                    val lockedFor = recordFailedPasswordAttempt(cleanEmail)
-                    val msg = if (lockedFor > 0L) {
-                        "অনেকবার ভুল পাসওয়ার্ড দেওয়া হয়েছে। $lockedFor সেকেন্ড পর আবার চেষ্টা করুন।"
-                    } else {
-                        "ইমেইল অথবা পাসওয়ার্ড সঠিক নয়। দয়া করে আবার চেষ্টা করুন।"
-                    }
-                    return EmailPasswordLoginResult.Error(
-                        ErrorImageType.GENERAL_ERROR,
-                        msg,
-                    )
-                }
-                resetPasswordAttemptCounter(cleanEmail)
-                // If local PBKDF2 verified while online and no FirebaseAuth session exists, try linking/creating email session
-                if (isNetworkAvailable() && FirebaseAuth.getInstance().currentUser == null) {
-                    try {
-                        val created = withTimeoutOrNull(8.seconds) {
-                            FirebaseAuth.getInstance().createUserWithEmailAndPassword(cleanEmail, password).awaitTask()
-                        }
-                        if (created?.user != null) {
-                            firebaseAuthSucceeded = true
-                        }
-                    } catch (_: Exception) {}
-                }
-            } else {
-                if (!networkFailed && isNetworkAvailable() && !emailProviderDisabled) {
+    if (!firebaseAuthSucceeded) {
+        if (!networkFailed && isNetworkAvailable() && !emailProviderDisabled) {
                     recordFailedPasswordAttempt(cleanEmail)
                 }
                 return if (networkFailed || !isNetworkAvailable()) {
@@ -578,9 +551,8 @@ actual suspend fun signInWithEmailAndPasswordAccount(email: String, password: St
                         "ইমেইল অথবা পাসওয়ার্ড সঠিক নয়। নতুন ব্যবহারকারী হলে 'শুরু করুন' থেকে Google দিয়ে সাইন-ইন করে প্রোফাইলে পাসওয়ার্ড সেট করুন।",
                     )
                 }
-            }
         }
-
+    
     // Resolve saved role, admin status, and profile details (strict 1-Email = 1-Role)
     val localProf = fetchLocalProfile(cleanEmail)
     val remoteRegisteredRole = if (isNetworkAvailable()) resolveRegisteredRoleFromFirestore(cleanEmail) else null
