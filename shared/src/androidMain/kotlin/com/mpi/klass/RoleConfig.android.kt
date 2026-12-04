@@ -301,7 +301,6 @@ actual suspend fun setOrUpdateLoginPassword(
         return Result.failure(Exception("বর্তমান পাসওয়ার্ডটি লিখুন"))
     }
 
-
     try {
         val currentUser = FirebaseAuth.getInstance().currentUser
         if (currentUser != null && currentUser.email?.trim()?.lowercase() == cleanEmail) {
@@ -316,20 +315,23 @@ actual suspend fun setOrUpdateLoginPassword(
                 }
                 withTimeoutOrNull(6.seconds) {
                     currentUser.updatePassword(newPassword).awaitTask()
-                }
+                    true
+                } ?: return Result.failure(Exception("পাসওয়ার্ড পরিবর্তন করা যায়নি। আবার চেষ্টা করুন।"))
             } else {
                 val credential = EmailAuthProvider.getCredential(cleanEmail, newPassword)
                 withTimeoutOrNull(6.seconds) {
                     currentUser.linkWithCredential(credential).awaitTask()
-                }
+                    true
+                } ?: return Result.failure(Exception("পাসওয়ার্ড পরিবর্তন করা যায়নি। আবার চেষ্টা করুন।"))
             }
+            return Result.success(Unit)
         }
     } catch (e: Exception) {
         Log.w(TAG, "Firebase Auth password link/update failed: ${e.message}")
         return Result.failure(e)
     }
 
-    return Result.success(Unit)
+    return Result.failure(Exception("পাসওয়ার্ড পরিবর্তন করা যায়নি। আবার চেষ্টা করুন।"))
 }
 
 actual suspend fun checkHasLoginPassword(email: String): Boolean {
@@ -373,7 +375,6 @@ actual suspend fun signInWithEmailAndPasswordAccount(email: String, password: St
                     firebaseAuthSucceeded = true
                     resetPasswordAttemptCounter(cleanEmail)
                     
-                }
             } else {
                 networkFailed = true
             }
