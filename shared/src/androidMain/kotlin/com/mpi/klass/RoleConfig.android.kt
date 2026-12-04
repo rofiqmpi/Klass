@@ -11,10 +11,6 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import com.mpi.klass.theme.getAppContext
-import java.security.MessageDigest
-import java.security.SecureRandom
-import javax.crypto.SecretKeyFactory
-import javax.crypto.spec.PBEKeySpec
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.time.Duration.Companion.seconds
@@ -223,66 +219,8 @@ actual fun updateLocalCategory(email: String, category: String) {
         .apply()
 }
 
-private const val PW_ALGO_PBKDF2 = "pbkdf2_hmac_sha256_120k"
-private const val PW_PBKDF2_ITERATIONS = 120_000
-private const val PW_PBKDF2_KEY_BITS = 256
 private const val PW_MAX_FAILED_ATTEMPTS = 5
 private const val PW_LOCKOUT_DURATION_MS = 60_000L
-
-private fun generatePasswordSaltHex(): String {
-    val bytes = ByteArray(16)
-    SecureRandom().nextBytes(bytes)
-    return bytes.joinToString("") { "%02x".format(it) }
-}
-
-private fun hexToBytes(hex: String): ByteArray {
-    val clean = hex.trim()
-    if (clean.length % 2 != 0) return ByteArray(0)
-    return ByteArray(clean.length / 2) { idx ->
-        clean.substring(idx * 2, idx * 2 + 2).toInt(16).toByte()
-    }
-}
-
-private fun hashPasswordPbkdf2(saltHex: String, password: String): String {
-    return try {
-        val saltBytes = hexToBytes(saltHex).takeIf { it.isNotEmpty() } ?: saltHex.toByteArray(Charsets.UTF_8)
-        val spec = PBEKeySpec(password.toCharArray(), saltBytes, PW_PBKDF2_ITERATIONS, PW_PBKDF2_KEY_BITS)
-        val factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
-        val derived = factory.generateSecret(spec).encoded
-        spec.clearPassword()
-        derived.joinToString("") { "%02x".format(it) }
-    } catch (_: Exception) {
-        hashPasswordLegacySha256(saltHex, password)
-    }
-}
-
-private fun hashPasswordLegacySha256(saltHex: String, password: String): String {
-    val md = MessageDigest.getInstance("SHA-256")
-    val digest = md.digest("$saltHex:$password".toByteArray(Charsets.UTF_8))
-    return digest.joinToString("") { "%02x".format(it) }
-}
-
-private fun saveLocalPasswordHash(cleanEmail: String, password: String): Pair<String, String> {
-    val salt = generatePasswordSaltHex()
-    val hash = hashPasswordPbkdf2(salt, password)
-    val prefs = getAppContext()?.getSharedPreferences("klass_local_db", Context.MODE_PRIVATE)
-    prefs?.edit()
-        ?.putString("${cleanEmail}_pw_salt", salt)
-        ?.putString("${cleanEmail}_pw_hash", hash)
-        ?.putString("${cleanEmail}_pw_algo", PW_ALGO_PBKDF2)
-        ?.putBoolean("${cleanEmail}_has_pw", true)
-        ?.remove("${cleanEmail}_pw_fail_count")
-        ?.remove("${cleanEmail}_pw_lock_until")
-        ?.apply()
-    return salt to hash
-}
-
-private fun hasLocalPasswordRecord(cleanEmail: String): Boolean {
-    val prefs = getAppContext()?.getSharedPreferences("klass_local_db", Context.MODE_PRIVATE) ?: return false
-    val salt = prefs.getString("${cleanEmail}_pw_salt", "") ?: ""
-    val hash = prefs.getString("${cleanEmail}_pw_hash", "") ?: ""
-    return prefs.getBoolean("${cleanEmail}_has_pw", false) && salt.isNotBlank() && hash.isNotBlank()
-}
 
 private fun getLockoutRemainingSeconds(cleanEmail: String): Long {
     val prefs = getAppContext()?.getSharedPreferences("klass_local_db", Context.MODE_PRIVATE) ?: return 0L
@@ -313,38 +251,6 @@ private fun resetPasswordAttemptCounter(cleanEmail: String) {
         .remove("${cleanEmail}_pw_fail_count")
         .remove("${cleanEmail}_pw_lock_until")
         .apply()
-}
-
-private fun verifyLocalPasswordHash(cleanEmail: String, password: String): Boolean {
-    val prefs = getAppContext()?.getSharedPreferences("klass_local_db", Context.MODE_PRIVATE) ?: return false
-    val salt = prefs.getString("${cleanEmail}_pw_salt", null)?.takeIf { it.isNotBlank() } ?: return false
-    val expectedHash = prefs.getString("${cleanEmail}_pw_hash", null)?.takeIf { it.isNotBlank() } ?: return false
-    val algo = prefs.getString("${cleanEmail}_pw_algo", null)
-
-    val matched = if (algo == PW_ALGO_PBKDF2) {
-        val actualHash = hashPasswordPbkdf2(salt, password)
-        MessageDigest.isEqual(
-            expectedHash.toByteArray(Charsets.UTF_8),
-            actualHash.toByteArray(Charsets.UTF_8),
-        )
-    } else {
-        val pbkdf2Attempt = hashPasswordPbkdf2(salt, password)
-        val legacyAttempt = hashPasswordLegacySha256(salt, password)
-        val matchedPbkdf2 = MessageDigest.isEqual(
-            expectedHash.toByteArray(Charsets.UTF_8),
-            pbkdf2Attempt.toByteArray(Charsets.UTF_8),
-        )
-        val matchedLegacy = MessageDigest.isEqual(
-            expectedHash.toByteArray(Charsets.UTF_8),
-            legacyAttempt.toByteArray(Charsets.UTF_8),
-        )
-        if (matchedLegacy) {
-            // Silently upgrade legacy hash to PBKDF2
-            
-        }
-        matchedPbkdf2 || matchedLegacy
-    }
-    return matched
 }
 
 actual suspend fun setOrUpdateLoginPassword(
@@ -559,7 +465,21 @@ actual suspend fun signInWithEmailAndPasswordAccount(email: String, password: St
     )
 }
 
-actual suspend fun saveStudentProfileDataInFirestore(profile: StudentProfile): Result<Unit> {
+actual suspend fun sendLoginPasswordResetEmail(email: String): Result<Unit> {    
+        val cleanEmail = email.trim().lowercase()
+        if (cleanEmail.isBlank()) return Result.failure(Exception("সঠিক ইমেইল পাওয়া যায়নি"))
+        return try {
+            val sent = withTimeoutOrNull(10.seconds) {
+                FirebaseAuth.getInstance().sendPasswordResetEmail(cleanEmail).awaitTask()
+                true
+            } ?: false
+            if (sent) Result.success(Unit) else Result.failure(Exception("পাসওয়ার্ড রিসেট ইমেইল পাঠানো যায়নি। আবার চেষ্টা করুন"))
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+}
+
+    actual suspend fun saveStudentProfileDataInFirestore(profile: StudentProfile): Result<Unit> {
     if (profile.email.isBlank()) return Result.failure(Exception("Invalid email"))
     val cleanEmail = profile.email.trim().lowercase()
     val ctx = getAppContext()
