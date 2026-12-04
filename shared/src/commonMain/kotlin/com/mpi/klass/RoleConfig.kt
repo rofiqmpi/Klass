@@ -299,6 +299,7 @@ expect suspend fun setOrUpdateLoginPassword(
 ): Result<Unit>
 expect suspend fun checkHasLoginPassword(email: String): Boolean
 expect suspend fun signInWithEmailAndPasswordAccount(email: String, password: String): EmailPasswordLoginResult
+expect suspend fun sendLoginPasswordResetEmail(email: String): Result<Unit>
 expect suspend fun saveStudentProfileDataInFirestore(profile: StudentProfile): Result<Unit>
 expect suspend fun fetchStudentProfileDataFromFirestore(email: String): StudentProfile?
 expect suspend fun updateStudentAddressInFirestore(email: String, address: String): Result<Unit>
