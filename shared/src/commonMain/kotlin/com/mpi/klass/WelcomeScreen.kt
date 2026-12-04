@@ -104,6 +104,8 @@ import klass.shared.generated.resources.Res
 import klass.shared.generated.resources.admin
 import klass.shared.generated.resources.imgdk
 import klass.shared.generated.resources.imglt
+import klass.shared.generated.resources.imgwebdk
+import klass.shared.generated.resources.imgweblt
 import klass.shared.generated.resources.policy
 import klass.shared.generated.resources.splash
 import klass.shared.generated.resources.student
@@ -137,10 +139,13 @@ fun WelcomeScreen(
         ThemeMode.DEFAULT -> systemInDark
     }
 
-    val backgroundImage = if (isDark) {
-        Res.drawable.imgdk
-    } else {
-        Res.drawable.imglt
+    // Web uses its own wide welcome backgrounds (built from the institute photo);
+    // Android and iOS keep their existing portrait backgrounds.
+    val backgroundImage = when {
+        isWebPlatform && isDark -> Res.drawable.imgwebdk
+        isWebPlatform -> Res.drawable.imgweblt
+        isDark -> Res.drawable.imgdk
+        else -> Res.drawable.imglt
     }
 
     val hindSiliguri = getHindSiliguriFontFamily()
