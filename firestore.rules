@@ -98,13 +98,15 @@ service cloud.firestore {
     // created with status PENDING and approved by an existing admin).
     match /users/{userId} {
       allow read: if isAuthenticated();
-      allow create: if isApprovedAdmin() ||
+      allow create: if (isApprovedAdmin() ||
         (isOwner(userId) && (
           request.resource.data.get('category', 'STUDENT') != 'ADMIN' ||
           request.resource.data.get('status', 'PENDING') == 'PENDING'
-        ));
-      allow update: if isApprovedAdmin() ||
-        (isOwner(userId) && !isRoleEscalation() && !isStatusEscalation());
+        ))) &&
+        !request.resource.data.keys().hasAny(['password_salt', 'password_hash', 'password_algo', 'has_password', 'password_updated_at']);
+      allow update: if (isApprovedAdmin() ||
+        (isOwner(userId) && !isRoleEscalation() && !isStatusEscalation())) &&
+        !request.resource.data.keys().hasAny(['password_salt', 'password_hash', 'password_algo', 'has_password', 'password_updated_at']);
       allow delete: if isOwner(userId) || isApprovedAdmin();
     }
 
