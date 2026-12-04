@@ -477,11 +477,14 @@ actual suspend fun fetchClassroomsFromFirestore(): List<ClassroomItem> {
     }
 
     return if (anyFetched) {
-        val sorted = map.values.sortedWith(compareBy<ClassroomItem> { it.roomType.key }.thenBy { it.roomNumber.lowercase() })
+        // Same physical room saved under two document ids (e.g. the same lab
+        // added once per shift) must appear once, shared by both shifts.
+        val deduped = dedupeClassroomsByRoomNumber(map.values.toList())
+        val sorted = deduped.sortedWith(compareBy<ClassroomItem> { it.roomType.key }.thenBy { it.roomNumber.lowercase() })
         writeLocalClassroomsCache(sorted)
         sorted
     } else {
-        readLocalClassroomsCache()
+        dedupeClassroomsByRoomNumber(readLocalClassroomsCache())
     }
 }
 
@@ -500,23 +503,40 @@ actual suspend fun saveClassroomInFirestore(room: ClassroomItem): Result<Unit> {
         updatedAt = now,
     )
 
+    // Never mint a second document for the same physical room: if a room with
+    // the same number already exists under a different id (e.g. the same lab
+    // added once per shift), update that document instead and share it across
+    // the shifts of both copies.
+    val existingSameNumber = readLocalClassroomsCache().firstOrNull {
+        it.id != roomId && it.roomNumber.trim().equals(cleanRoom.roomNumber.trim(), ignoreCase = true)
+    }
+    val resolvedRoom = if (existingSameNumber != null) {
+        cleanRoom.copy(
+            id = existingSameNumber.id,
+            shifts = (cleanRoom.shifts + existingSameNumber.shifts).distinct(),
+        )
+    } else {
+        cleanRoom
+    }
+    val resolvedRoomId = resolvedRoom.id
+
     val list = readLocalClassroomsCache().toMutableList()
-    val idx = list.indexOfFirst { it.id == roomId }
-    if (idx >= 0) list[idx] = cleanRoom else list.add(0, cleanRoom)
+    val idx = list.indexOfFirst { it.id == resolvedRoomId }
+    if (idx >= 0) list[idx] = resolvedRoom else list.add(0, resolvedRoom)
     writeLocalClassroomsCache(list)
 
     val data = mapOf(
-        "id" to cleanRoom.id,
-        "room_number" to cleanRoom.roomNumber,
-        "building_or_floor" to cleanRoom.buildingOrFloor,
-        "room_type" to cleanRoom.roomType.key,
-        "department" to cleanRoom.department,
-        "nearest_department" to cleanRoom.nearestDepartment,
-        "nearest_departments" to cleanRoom.nearestDepartments,
-        "shifts" to cleanRoom.shifts,
-        "capacity" to cleanRoom.capacity,
-        "updated_at" to cleanRoom.updatedAt,
-        "lab_specialty" to cleanRoom.labSpecialty,
+        "id" to resolvedRoom.id,
+        "room_number" to resolvedRoom.roomNumber,
+        "building_or_floor" to resolvedRoom.buildingOrFloor,
+        "room_type" to resolvedRoom.roomType.key,
+        "department" to resolvedRoom.department,
+        "nearest_department" to resolvedRoom.nearestDepartment,
+        "nearest_departments" to resolvedRoom.nearestDepartments,
+        "shifts" to resolvedRoom.shifts,
+        "capacity" to resolvedRoom.capacity,
+        "updated_at" to resolvedRoom.updatedAt,
+        "lab_specialty" to resolvedRoom.labSpecialty,
     )
 
     var ok = false
@@ -524,7 +544,7 @@ actual suspend fun saveClassroomInFirestore(room: ClassroomItem): Result<Unit> {
     withTimeoutOrNull(7.seconds) {
         for ((db, _) in getRepoFirestoreInstances()) {
             try {
-                db.collection("classrooms").document(roomId).set(data, SetOptions.merge()).awaitTask()
+                db.collection("classrooms").document(resolvedRoomId).set(data, SetOptions.merge()).awaitTask()
                 ok = true
             } catch (e: Exception) {
                 err = e

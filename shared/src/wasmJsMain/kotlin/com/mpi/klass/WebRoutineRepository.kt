@@ -308,7 +308,7 @@ private fun writeLocalClassroomsCache(items: List<ClassroomItem>) {
 
 actual suspend fun fetchClassroomsFromFirestore(): List<ClassroomItem> {
     val (fetchedAny, docs) = WebFirebaseBridge.getCollection("classrooms", mergeAllDbs = true)
-    if (!fetchedAny) return readLocalClassroomsCache()
+    if (!fetchedAny) return dedupeClassroomsByRoomNumber(readLocalClassroomsCache())
 
     val map = linkedMapOf<String, ClassroomItem>()
     for (doc in docs) {
@@ -319,7 +319,7 @@ actual suspend fun fetchClassroomsFromFirestore(): List<ClassroomItem> {
             map[incoming.id] = incoming
         }
     }
-    val sorted = map.values.sortedWith(
+    val sorted = dedupeClassroomsByRoomNumber(map.values.toList()).sortedWith(
         compareBy<ClassroomItem> { it.roomType.key }.thenBy { it.roomNumber.lowercase() }
     )
     writeLocalClassroomsCache(sorted)
@@ -341,12 +341,28 @@ actual suspend fun saveClassroomInFirestore(room: ClassroomItem): Result<Unit> {
         updatedAt = now,
     )
 
+    // Never mint a second document for the same physical room: if a room with
+    // the same number already exists under a different id (e.g. the same lab
+    // added once per shift), update that document instead and share it across
+    // the shifts of both copies.
+    val existingSameNumber = readLocalClassroomsCache().firstOrNull {
+        it.id != roomId && it.roomNumber.trim().equals(cleanRoom.roomNumber.trim(), ignoreCase = true)
+    }
+    val resolvedRoom = if (existingSameNumber != null) {
+        cleanRoom.copy(
+            id = existingSameNumber.id,
+            shifts = (cleanRoom.shifts + existingSameNumber.shifts).distinct(),
+        )
+    } else {
+        cleanRoom
+    }
+
     val list = readLocalClassroomsCache().toMutableList()
-    val idx = list.indexOfFirst { it.id == roomId }
-    if (idx >= 0) list[idx] = cleanRoom else list.add(0, cleanRoom)
+    val idx = list.indexOfFirst { it.id == resolvedRoom.id }
+    if (idx >= 0) list[idx] = resolvedRoom else list.add(0, resolvedRoom)
     writeLocalClassroomsCache(list)
 
-    return WebFirebaseBridge.setDoc("classrooms", roomId, classroomToJObj(cleanRoom), merge = true, writeAllDbs = true)
+    return WebFirebaseBridge.setDoc("classrooms", resolvedRoom.id, classroomToJObj(resolvedRoom), merge = true, writeAllDbs = true)
 }
 
 actual suspend fun deleteClassroomFromFirestore(roomId: String): Result<Unit> {

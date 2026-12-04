@@ -174,14 +174,23 @@ object RoutineGeneratorEngine {
         }
 
         val normRoomKeys = activeClassroomIds?.map { it.trim().lowercase() }?.toSet()
-        val effectiveClassrooms = if (normRoomKeys == null) {
-            classrooms
-        } else {
-            classrooms.filter { room ->
-                room.id.trim().lowercase() in normRoomKeys ||
-                    room.roomNumber.trim().lowercase() in normRoomKeys
-            }
-        }
+        // One physical lab is a single shared entry: collapse duplicate
+        // documents for the same room number (e.g. the same lab saved once
+        // per shift, or seeded under different document ids) so the room
+        // pool contains each lab once. Labs are shared across shifts — room
+        // occupancy is keyed per (shift, day, period) — so the morning and
+        // day shifts can both use the same lab, while a double-booking
+        // within one shift+day+period stays impossible (see SlotOccupancy).
+        val effectiveClassrooms = dedupeClassroomsByRoomNumber(
+            if (normRoomKeys == null) {
+                classrooms
+            } else {
+                classrooms.filter { room ->
+                    room.id.trim().lowercase() in normRoomKeys ||
+                        room.roomNumber.trim().lowercase() in normRoomKeys
+                }
+            },
+        )
 
         val entries = mutableListOf<RoutineEntry>()
         val conflicts = mutableListOf<RoutineConflict>()
