@@ -374,7 +374,7 @@ actual suspend fun signInWithEmailAndPasswordAccount(email: String, password: St
                 if (authResult?.user != null) {
                     firebaseAuthSucceeded = true
                     resetPasswordAttemptCounter(cleanEmail)
-                    
+                }
             } else {
                 networkFailed = true
             }
