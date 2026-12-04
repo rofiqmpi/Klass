@@ -85,9 +85,6 @@ jobs:
           fi
           IFS='.' read -r v_major v_minor v_patch <<< "$version"
           calc_code=$((v_major * 10000 + v_minor * 100 + v_patch))
-          if [ "$calc_code" -lt "$GITHUB_RUN_NUMBER" ]; then
-            calc_code="$GITHUB_RUN_NUMBER"
-          fi
           echo "name=$version" >> "$GITHUB_OUTPUT"
           echo "code=$calc_code" >> "$GITHUB_OUTPUT"
           echo "### Klass v${version} (code ${calc_code})" >> "$GITHUB_STEP_SUMMARY"
