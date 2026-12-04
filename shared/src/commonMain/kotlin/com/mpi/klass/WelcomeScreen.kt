@@ -90,6 +90,7 @@ import com.mpi.klass.theme.HelpCircleIcon
 import com.mpi.klass.theme.KlassFeaturePalette
 import com.mpi.klass.theme.LightModeIcon
 import com.mpi.klass.theme.LockIcon
+import com.mpi.klass.theme.LoginDoorIcon
 import com.mpi.klass.theme.LoginIcon
 import com.mpi.klass.theme.NotificationIcon
 import com.mpi.klass.theme.PaletteIcon
@@ -905,7 +906,7 @@ fun WelcomeScreen(
                             label = "welcome_login_icon_morph",
                         ) { showClose ->
                             Icon(
-                                imageVector = if (showClose) CloseIcon else LoginIcon,
+                                imageVector = if (showClose) CloseIcon else LoginDoorIcon,
                                 contentDescription = if (showClose) {
                                     "বন্ধ করুন".localized()
                                 } else {
@@ -1716,7 +1717,7 @@ private fun EmailLoginPanel(
                     ) {
                         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                             Icon(
-                                imageVector = LoginIcon,
+                                imageVector = LoginDoorIcon,
                                 contentDescription = "লগইন করুন".localized(currentLanguage),
                                 tint = loginAccent,
                                 modifier = Modifier.size(18.dp),
