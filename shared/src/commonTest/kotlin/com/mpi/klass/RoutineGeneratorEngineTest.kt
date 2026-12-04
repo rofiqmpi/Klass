@@ -1,7 +1,9 @@
 package com.mpi.klass
 
+import kotlinx.coroutines.CancellationException
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class RoutineGeneratorEngineTest {
@@ -958,5 +960,196 @@ class RoutineGeneratorEngineTest {
             "Expected no ERROR conflicts with zero labs: ${shift1Conflicts.map { it.reason }}",
         )
         assertEquals(emptyList<String>(), RoutineGeneratorEngine.validatePlan(plan.entries))
+    }
+
+    @Test
+    fun teacherMergeKeepsDemoBaseAndFirestoreWins() {
+        // User report (2026-12-04): the generator used the demo teachers
+        // only when Firestore was completely empty, so one real teacher
+        // meant the routine ran with just a handful of teachers. The demo
+        // list (330) is now the base; Firestore teachers merge on top and
+        // win when the same email exists in both.
+        assertEquals(330, CampusDemoCatalog.demoTeachers.size)
+
+        // Empty Firestore -> the full demo base, nothing lost.
+        assertEquals(330, CampusDemoCatalog.mergeTeachers(emptyList()).size)
+
+        val firestore = listOf(
+            // Same email as a demo teacher (mixed case) with real details:
+            // the real entry must win, not duplicate.
+            TeacherSchedulingPref(
+                email = "Demo_CST_1_S1@mpi.edu.bd",
+                name = "Real CST One",
+                department = "CST",
+                shift = RoutineRules.SHIFT_1,
+                timePreference = TeacherTimePreference.EARLY,
+                semesterSubjects = mapOf("১ম সেমিস্টার" to listOf("28511")),
+                schedulingSetupComplete = true,
+            ),
+            // A brand-new real teacher: appended on top of the demo base.
+            TeacherSchedulingPref(
+                email = "real.new@mpi.edu.bd",
+                name = "New Real Teacher",
+                department = "ET",
+                shift = RoutineRules.SHIFT_2,
+                timePreference = TeacherTimePreference.ANY,
+                semesterSubjects = mapOf("১ম সেমিস্টার" to listOf("25911")),
+                schedulingSetupComplete = true,
+            ),
+        )
+        val merged = CampusDemoCatalog.mergeTeachers(firestore)
+        assertEquals(331, merged.size, "Expected 330 demo + 1 new real teacher")
+        val emails = merged.map { it.email.trim().lowercase() }
+        assertEquals(emails.size, emails.distinct().size, "Duplicate teacher emails after merge")
+        assertEquals(
+            "Real CST One",
+            merged.first { it.email.trim().lowercase() == "demo_cst_1_s1@mpi.edu.bd" }.name,
+            "Firestore entry must win on email conflict",
+        )
+        assertTrue(merged.any { it.email.trim().lowercase() == "real.new@mpi.edu.bd" })
+        // Every demo teacher survives the merge.
+        val demoEmails = CampusDemoCatalog.demoTeachers.map { it.email.trim().lowercase() }.toSet()
+        assertTrue(demoEmails.all { it in emails }, "Demo teachers must survive the merge")
+    }
+
+    @Test
+    fun teacherDirectoryMergeFlagsDemoRows() {
+        val firestore = listOf(
+            TeacherDirectoryItem(
+                email = "real@mpi.edu.bd",
+                name = "Real Teacher",
+                department = "CST",
+                shift = RoutineRules.SHIFT_1,
+            ),
+        )
+        val merged = CampusDemoCatalog.mergeDirectoryTeachers(firestore)
+        assertEquals(331, merged.size)
+        assertEquals(330, merged.count { it.isDemo }, "All 330 demo rows must be flagged")
+        assertTrue(!merged.first { it.email == "real@mpi.edu.bd" }.isDemo, "Firestore rows must not be flagged as demo")
+        // A Firestore row with a demo email (e.g. seeded demo campus) wins
+        // and is NOT flagged demo, so the existing delete path still works.
+        val seeded = CampusDemoCatalog.mergeDirectoryTeachers(
+            listOf(
+                TeacherDirectoryItem(
+                    email = "demo_cst_1_s1@mpi.edu.bd",
+                    name = "Seeded Demo One",
+                    department = "CST",
+                    shift = RoutineRules.SHIFT_1,
+                ),
+            ),
+        )
+        assertEquals(330, seeded.size)
+        val seededRow = seeded.first { it.email == "demo_cst_1_s1@mpi.edu.bd" }
+        assertEquals("Seeded Demo One", seededRow.name)
+        assertTrue(!seededRow.isDemo)
+    }
+
+    @Test
+    fun generateRoutineReportsProgress() {
+        // Progress must be reported, stay within 0..1, never go backwards,
+        // and finish at demandsDone == demandsTotal.
+        val books = listOf(
+            LibraryBook(
+                id = "b_prog",
+                title = "Programming Essentials",
+                subjectCode = "28511",
+                departmentSemesters = mapOf("CST" to listOf("১ম সেমিস্টার")),
+                theoryClassesPerWeek = 2,
+                practicalClassesPerWeek = 3,
+                credit = "3",
+            ),
+        )
+        val teachers = listOf(
+            TeacherSchedulingPref(
+                email = "t1@mpi.edu.bd",
+                name = "Rahman Sir",
+                department = "CST",
+                shift = RoutineRules.SHIFT_1,
+                timePreference = TeacherTimePreference.EARLY,
+                semesterSubjects = mapOf("১ম সেমিস্টার" to listOf("28511")),
+                schedulingSetupComplete = true,
+            ),
+        )
+        val classrooms = listOf(
+            ClassroomItem(id = "r1", roomNumber = "101", roomType = ClassroomType.THEORY, department = "ALL"),
+            ClassroomItem(id = "l1", roomNumber = "Lab-1", roomType = ClassroomType.LAB, department = "ALL"),
+        )
+        val config = RoutineConfig(
+            shift1StartTime = "08:00",
+            shift2StartTime = "13:30",
+            periodDurationMinutes = 45,
+            periodsPerDay = 7,
+            activeSemesters = listOf("১ম সেমিস্টার"),
+        )
+        val seen = mutableListOf<RoutineGenerationProgress>()
+        RoutineGeneratorEngine.generateRoutine(
+            config = config,
+            books = books,
+            teachers = teachers,
+            classrooms = classrooms,
+            generatedBy = "admin@mpi.edu.bd",
+            nowMillis = 1000L,
+            onProgress = { seen.add(it) },
+        )
+        assertTrue(seen.isNotEmpty(), "Expected at least one progress report")
+        assertTrue(seen.all { it.fraction in 0f..1f }, "Progress fraction out of range: ${seen.map { it.fraction }}")
+        val last = seen.last()
+        assertEquals(last.demandsTotal, last.demandsDone, "Final progress must report all demands done")
+        assertTrue(
+            seen.map { it.demandsDone }.zipWithNext().all { (a, b) -> b >= a },
+            "Progress must not go backwards",
+        )
+    }
+
+    @Test
+    fun generateRoutineHonoursCancellation() {
+        // Cooperative cancellation: when shouldCancel returns true the run
+        // must stop with a CancellationException instead of a plan. The UI
+        // ties this to its generation Job, so Cancel (and leaving the
+        // screen) actually stops the work.
+        val books = listOf(
+            LibraryBook(
+                id = "b_prog",
+                title = "Programming Essentials",
+                subjectCode = "28511",
+                departmentSemesters = mapOf("CST" to listOf("১ম সেমিস্টার")),
+                theoryClassesPerWeek = 2,
+                practicalClassesPerWeek = 3,
+                credit = "3",
+            ),
+        )
+        val teachers = listOf(
+            TeacherSchedulingPref(
+                email = "t1@mpi.edu.bd",
+                name = "Rahman Sir",
+                department = "CST",
+                shift = RoutineRules.SHIFT_1,
+                timePreference = TeacherTimePreference.EARLY,
+                semesterSubjects = mapOf("১ম সেমিস্টার" to listOf("28511")),
+                schedulingSetupComplete = true,
+            ),
+        )
+        val classrooms = listOf(
+            ClassroomItem(id = "r1", roomNumber = "101", roomType = ClassroomType.THEORY, department = "ALL"),
+            ClassroomItem(id = "l1", roomNumber = "Lab-1", roomType = ClassroomType.LAB, department = "ALL"),
+        )
+        val config = RoutineConfig(
+            shift1StartTime = "08:00",
+            shift2StartTime = "13:30",
+            periodDurationMinutes = 45,
+            periodsPerDay = 7,
+            activeSemesters = listOf("১ম সেমিস্টার"),
+        )
+        assertFailsWith<CancellationException> {
+            RoutineGeneratorEngine.generateRoutine(
+                config = config,
+                books = books,
+                teachers = teachers,
+                classrooms = classrooms,
+                generatedBy = "admin@mpi.edu.bd",
+                nowMillis = 1000L,
+                shouldCancel = { true },
+            )
+        }
     }
 }

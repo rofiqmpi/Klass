@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -39,6 +38,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -56,22 +56,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mpi.klass.theme.BackArrowIcon
@@ -94,10 +90,7 @@ import com.mpi.klass.theme.SparkleIcon
 import com.mpi.klass.theme.UsersGroupIcon
 import com.mpi.klass.theme.VisualStatTile
 import com.mpi.klass.theme.WarningIcon
-import kotlin.math.PI
-import kotlin.math.cos
 import kotlin.math.roundToInt
-import kotlin.math.sin
 
 internal val ZedBowArchShape = GenericShape { size, _ ->
     val w = size.width
@@ -112,14 +105,6 @@ internal val ZedBowArchShape = GenericShape { size, _ ->
     )
     close()
 }
-
-internal data class ZedBubbleSpec(
-    val id: String,
-    val label: String,
-    val category: String,
-    val accent: Color,
-    val fromLeftCorner: Boolean,
-)
 
 @Composable
 internal fun ZedEngineWizardHost(
@@ -153,6 +138,8 @@ internal fun ZedEngineWizardHost(
     isProcessing: Boolean,
     isLoading: Boolean,
     isSeedingDemo: Boolean = false,
+    generationProgress: RoutineGenerationProgress? = null,
+    onCancelGeneration: () -> Unit = {},
     isDark: Boolean,
     hindSiliguri: FontFamily,
     onRefreshData: () -> Unit,
@@ -419,6 +406,8 @@ internal fun ZedEngineWizardHost(
             practicalBlockMode = practicalBlockMode,
             currentPlan = currentPlan,
             isProcessing = isProcessing,
+            generationProgress = generationProgress,
+            onCancelGeneration = onCancelGeneration,
             isDark = isDark,
             hindSiliguri = hindSiliguri,
             onBackToSetup = { onWizardStepChange(3) },
@@ -1319,6 +1308,8 @@ private fun ZedHoldGenerateDisplay(
     practicalBlockMode: String,
     currentPlan: RoutinePlan?,
     isProcessing: Boolean,
+    generationProgress: RoutineGenerationProgress? = null,
+    onCancelGeneration: () -> Unit = {},
     isDark: Boolean,
     hindSiliguri: FontFamily,
     onBackToSetup: () -> Unit,
@@ -1328,122 +1319,18 @@ private fun ZedHoldGenerateDisplay(
     onOpenConflicts: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val density = LocalDensity.current
     val genAccent = KlassFeaturePalette.routine(isDark)
     val publishAccent = KlassFeaturePalette.success(isDark)
     val conflictAccent = KlassFeaturePalette.error(isDark)
 
-    // Strictly build floating bubbles ONLY from selected active semesters, departments, groups & classrooms
-    val activeBubbles = remember(
-        books,
-        activeBookIds,
-        classrooms,
-        activeClassroomIds,
-        activeSemesters,
-        isDark,
-    ) {
-        val list = mutableListOf<ZedBubbleSpec>()
-        var sideToggle = true
-
-        val selectedSems = RoutineRules.ALL_SEMESTER_KEYS.filter { it in activeSemesters }
-        selectedSems.forEachIndexed { idx, sem ->
-            list.add(
-                ZedBubbleSpec(
-                    id = "sem_$sem",
-                    label = RoutineRules.semesterShortLabel(sem),
-                    category = "SEM",
-                    accent = KlassFeaturePalette.routine(isDark).primary,
-                    fromLeftCorner = sideToggle,
-                )
-            )
-            sideToggle = !sideToggle
-        }
-
-        val activeDepts = RoutineRules.TECH_DEPARTMENTS.filter { dept ->
-            books.any { b ->
-                b.id in activeBookIds &&
-                    b.departmentSemesters.any { (bDept, bSems) ->
-                        RoutineRules.normalizeDepartmentShort(bDept) == dept &&
-                            bSems.any { RoutineRules.canonicalSemesterKey(it) in activeSemesters }
-                    }
-            }
-        }
-
-        activeDepts.forEach { dept ->
-            val dColor = KlassFeaturePalette.routine(isDark).primary
-            list.add(
-                ZedBubbleSpec(
-                    id = "dept_$dept",
-                    label = dept,
-                    category = "DEPT",
-                    accent = dColor,
-                    fromLeftCorner = sideToggle,
-                )
-            )
-            sideToggle = !sideToggle
-
-            RoutineRules.groupsForDepartment(dept).forEach { grp ->
-                val shortGrp = grp.removePrefix("Group ").trim()
-                list.add(
-                    ZedBubbleSpec(
-                        id = "grp_${dept}_$shortGrp",
-                        label = "$dept-$shortGrp",
-                        category = "GRP",
-                        accent = dColor,
-                        fromLeftCorner = sideToggle,
-                    )
-                )
-                sideToggle = !sideToggle
-            }
-        }
-
-        classrooms.filter { it.id in activeClassroomIds }.forEach { room ->
-            val rColor = if (room.roomType == ClassroomType.LAB) {
-                KlassFeaturePalette.routine(isDark).primary
-            } else {
-                KlassFeaturePalette.routine(isDark).primary
-            }
-            list.add(
-                ZedBubbleSpec(
-                    id = "room_${room.id}",
-                    label = "R-${room.roomNumber}",
-                    category = "ROOM",
-                    accent = rColor,
-                    fromLeftCorner = sideToggle,
-                )
-            )
-            sideToggle = !sideToggle
-        }
-
-        // Representative active book bubbles strictly from activeBookIds & activeSemesters
-        val bookAccentColor = KlassFeaturePalette.routine(isDark).primary
-        books.asSequence()
-            .filter { b ->
-                b.id in activeBookIds &&
-                    b.departmentSemesters.values.any { sems ->
-                        sems.any { RoutineRules.canonicalSemesterKey(it) in activeSemesters }
-                    }
-            }
-            .take(12)
-            .forEach { b ->
-                list.add(
-                    ZedBubbleSpec(
-                        id = "book_${b.id}",
-                        label = b.subjectCode,
-                        category = "BOOK",
-                        accent = bookAccentColor,
-                        fromLeftCorner = sideToggle,
-                    )
-                )
-                sideToggle = !sideToggle
-            }
-        list
-    }
 
     var isHolding by remember { mutableStateOf(false) }
     var holdProgress by remember { mutableFloatStateOf(0f) }
-    var streamClock by remember { mutableFloatStateOf(0f) }
 
+    // Hold-to-generate charge only: while the finger is down the bow loader
+    // fills over 2.2s; while generating the bow stays full (isProcessing
+    // branch); otherwise it drains. No frame loop runs during generation —
+    // progress comes from the engine callback instead.
     LaunchedEffect(isHolding, isProcessing) {
         if (isHolding) {
             var lastNanos = 0L
@@ -1451,7 +1338,6 @@ private fun ZedHoldGenerateDisplay(
                 withFrameNanos { frameNanos ->
                     if (lastNanos != 0L) {
                         val dtSec = ((frameNanos - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
-                        streamClock += dtSec
                         if (holdProgress < 1f) {
                             holdProgress = (holdProgress + dtSec / 2.2f).coerceAtMost(1f)
                         }
@@ -1461,17 +1347,6 @@ private fun ZedHoldGenerateDisplay(
             }
         } else if (isProcessing) {
             holdProgress = 1f
-            var lastNanos = 0L
-            while (isProcessing) {
-                withFrameNanos { frameNanos ->
-                    if (lastNanos != 0L) {
-                        val dtSec = ((frameNanos - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
-                        streamClock += dtSec
-                    }
-                    lastNanos = frameNanos
-                }
-            }
-            holdProgress = 0f
         } else {
             var lastNanos = 0L
             while (!isHolding && holdProgress > 0f) {
@@ -1499,9 +1374,6 @@ private fun ZedHoldGenerateDisplay(
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val stageW = with(density) { maxWidth.toPx() }
-        val stageH = with(density) { maxHeight.toPx() }
-        val bowButtonHeightPx = with(density) { 64.dp.toPx() }
 
         // Top-left back button to step 4 (Active Semesters)
         Surface(
@@ -1535,7 +1407,7 @@ private fun ZedHoldGenerateDisplay(
             }
         }
 
-        // Center Status / Post-Generation Result Card (hidden while holding so bubbles shine)
+        // Center Status / Post-Generation Result Card (hidden while holding or generating)
         AnimatedVisibility(
             visible = !isHolding && !isProcessing,
             enter = fadeIn(),
@@ -1674,80 +1546,78 @@ private fun ZedHoldGenerateDisplay(
             }
         }
 
-        // Flying Active Bubbles Streaming from Top-Left & Top-Right Corners into Generate Bow Button
-        if (activeEffect && activeBubbles.isNotEmpty() && stageW > 0f && stageH > 0f) {
-            val totalBubbles = activeBubbles.size
-            val cycleDuration = 1.6f
-            activeBubbles.forEachIndexed { idx, bubble ->
-                val phaseOffset = (idx.toFloat() / totalBubbles.coerceAtLeast(1))
-                val t = ((streamClock / cycleDuration) + phaseOffset) % 1f
-                val oneMinusT = 1f - t
-
-                val startX = if (bubble.fromLeftCorner) stageW * 0.08f else stageW * 0.92f
-                val startY = stageH * 0.08f + ((idx % 4) * 18f)
-                val ctrlX = if (bubble.fromLeftCorner) stageW * 0.16f else stageW * 0.84f
-                val ctrlY = stageH * 0.56f
-                val endX = if (bubble.fromLeftCorner) stageW * 0.44f else stageW * 0.56f
-                val endY = (stageH - bowButtonHeightPx * 0.48f).coerceAtLeast(stageH * 0.5f)
-
-                val bx = (oneMinusT * oneMinusT * startX) + (2f * oneMinusT * t * ctrlX) + (t * t * endX)
-                val by = (oneMinusT * oneMinusT * startY) + (2f * oneMinusT * t * ctrlY) + (t * t * endY)
-                val scale = when {
-                    t < 0.15f -> 0.65f + (t / 0.15f) * 0.35f
-                    t > 0.80f -> 1f - ((t - 0.80f) / 0.20f) * 0.55f
-                    else -> 1f
+        // Live generation progress (replaces the old flying bubbles): the
+        // engine reports real work — stage, demands processed, classes
+        // placed and conflicts so far — while it runs on a background
+        // thread, so this card stays responsive and Cancel actually stops
+        // the run. Shown only while generating.
+        val progress = generationProgress
+        AnimatedVisibility(
+            visible = isProcessing,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(horizontal = 24.dp, vertical = 72.dp),
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(28.dp),
+                    strokeWidth = 3.dp,
+                    color = genAccent.primary,
+                )
+                Text(
+                    text = "Generating routine…".localized(),
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = hindSiliguri,
+                    color = cs.onSurface,
+                    textAlign = TextAlign.Center,
+                )
+                if (progress != null && progress.demandsTotal > 0) {
+                    LinearProgressIndicator(
+                        progress = { progress.fraction },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = genAccent.primary,
+                        trackColor = cs.surfaceVariant,
+                    )
+                    Text(
+                        text = "${progress.stage} ${progress.demandsDone}/${progress.demandsTotal}",
+                        fontSize = 13.5.sp,
+                        fontFamily = hindSiliguri,
+                        color = cs.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                    Text(
+                        text = "${progress.placed} classes placed" +
+                            if (progress.conflicts > 0) " • ${progress.conflicts} conflict(s)" else "",
+                        fontSize = 13.5.sp,
+                        fontFamily = hindSiliguri,
+                        color = cs.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                } else {
+                    Text(
+                        text = "Starting…".localized(),
+                        fontSize = 13.5.sp,
+                        fontFamily = hindSiliguri,
+                        color = cs.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
                 }
-                val alpha = when {
-                    t < 0.10f -> t / 0.10f
-                    t > 0.84f -> ((1f - t) / 0.16f).coerceIn(0f, 1f)
-                    else -> 1f
-                }
-
-                val bubbleIcon = when (bubble.category) {
-                    "SEM" -> CalendarDaysIcon
-                    "DEPT" -> GraduationCapIcon
-                    "GRP" -> UsersGroupIcon
-                    "ROOM" -> DoorOpenIcon
-                    else -> BookIcon
-                }
-                Surface(
-                    shape = CircleShape,
-                    color = bubble.accent.copy(alpha = if (isDark) 0.28f else 0.18f),
-                    border = BorderStroke(1.dp, bubble.accent.copy(alpha = 0.65f)),
-                    modifier = Modifier
-                        .offset {
-                            IntOffset(
-                                x = (bx - 48f).roundToInt(),
-                                y = (by - 14f).roundToInt(),
-                            )
-                        }
-                        .graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
-                            this.alpha = alpha
-                        },
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Icon(
-                            imageVector = bubbleIcon,
-                            contentDescription = null,
-                            tint = if (isDark) Color.White else bubble.accent,
-                            modifier = Modifier.size(12.dp),
-                        )
-                        Text(
-                            text = bubble.label,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = hindSiliguri,
-                            color = if (isDark) Color.White else bubble.accent,
-                            maxLines = 1,
-                        )
-                    }
-                }
+                KlassTonalButton(
+                    text = "Cancel".localized(),
+                    icon = CloseIcon,
+                    accent = conflictAccent.primary,
+                    isDark = isDark,
+                    hindSiliguri = hindSiliguri,
+                    height = 38.dp,
+                    testTag = "cancel_generation_button",
+                    onClick = onCancelGeneration,
+                )
             }
         }
 

@@ -127,6 +127,12 @@ data class TeacherDirectoryItem(
     val permanentAddress: String = "",
     val registeredAt: Long = 0L,
     val updatedAt: Long = 0L,
+    // True for rows bundled with the app (CampusDemoCatalog demo teachers),
+    // not stored in Firestore. Demo rows are shown like real teachers but
+    // cannot be deleted from the database — there is nothing to delete.
+    // A demo teacher that was seeded into Firestore appears as a normal
+    // (non-demo) row instead and stays deletable through the existing path.
+    val isDemo: Boolean = false,
 )
 
 data class LibraryBook(

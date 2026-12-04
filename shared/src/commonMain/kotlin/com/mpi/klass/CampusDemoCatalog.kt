@@ -366,6 +366,45 @@ object CampusDemoCatalog {
         teachers
     }
 
+    /**
+     * Merge Firestore teachers over the demo catalog: the demo teachers are
+     * the base so the generator and the Teacher Corner always show full
+     * staffing (330 demo teachers); a real Firestore teacher wins when the
+     * same email exists in both (matched by lowercase-trimmed email).
+     * Read-time merge only — it never writes, deletes or overwrites
+     * Firestore data, and demo teachers stay visible until the user deletes
+     * the demo data himself. Previously the generator used the demo list
+     * only when Firestore was completely empty, so a single real teacher
+     * meant the routine was generated with just a handful of teachers.
+     */
+    fun mergeTeachers(firestoreTeachers: List<TeacherSchedulingPref>): List<TeacherSchedulingPref> {
+        val merged = demoTeachers.associateBy { it.email.trim().lowercase() }.toMutableMap()
+        firestoreTeachers.forEach { pref ->
+            val key = pref.email.trim().lowercase()
+            if (key.isNotEmpty()) merged[key] = pref
+        }
+        return merged.values.toList()
+    }
+
+    /** Demo-catalog teacher as a directory row. Demo rows are app-bundled, not Firestore data. */
+    fun TeacherSchedulingPref.toDirectoryItem(): TeacherDirectoryItem = TeacherDirectoryItem(
+        email = email.trim().lowercase(),
+        name = name,
+        department = department,
+        shift = shift,
+        isDemo = true,
+    )
+
+    /** Same merge for the Teacher Corner: demo rows as the base, Firestore rows win on email. */
+    fun mergeDirectoryTeachers(firestoreTeachers: List<TeacherDirectoryItem>): List<TeacherDirectoryItem> {
+        val merged = demoTeachers.map { it.toDirectoryItem() }.associateBy { it.email }.toMutableMap()
+        firestoreTeachers.forEach { item ->
+            val key = item.email.trim().lowercase()
+            if (key.isNotEmpty()) merged[key] = item.copy(email = key)
+        }
+        return merged.values.toList()
+    }
+
     suspend fun seedDemoCampusToFirestore(): Result<Pair<Int, Int>> = coroutineScope {
         var roomsSaved = 0
         var teachersSaved = 0
