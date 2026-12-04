@@ -1,6 +1,8 @@
 package com.mpi.klass
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsTopHeight
@@ -28,8 +31,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -42,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -52,7 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.mpi.klass.theme.AutoModeIcon
+import com.mpi.klass.theme.BackArrowIcon
 import com.mpi.klass.theme.ProSectionLabel
 import com.mpi.klass.theme.MinimalMenuList
 import com.mpi.klass.theme.MinimalMenuItemSpec
@@ -62,14 +64,13 @@ import com.mpi.klass.theme.CheckIcon
 import com.mpi.klass.theme.ChevronRightIcon
 import com.mpi.klass.theme.CloseIcon
 import com.mpi.klass.theme.CrownIcon
-import com.mpi.klass.theme.DarkModeIcon
+import com.mpi.klass.theme.DayNightScene
 import com.mpi.klass.theme.DoorOpenIcon
 import com.mpi.klass.theme.DownloadIcon
 import com.mpi.klass.theme.FeatureAccent
 import com.mpi.klass.theme.GraduationCapIcon
 import com.mpi.klass.theme.InfoCircleIcon
 import com.mpi.klass.theme.KlassFeaturePalette
-import com.mpi.klass.theme.LightModeIcon
 import com.mpi.klass.theme.LocationDotIcon
 import com.mpi.klass.theme.LoginIcon
 import com.mpi.klass.theme.LogoutIcon
@@ -81,6 +82,7 @@ import com.mpi.klass.theme.RefreshIcon
 import com.mpi.klass.theme.ShieldIcon
 import com.mpi.klass.theme.TelegramAnimatedIcon
 import com.mpi.klass.theme.ThemeMode
+import com.mpi.klass.theme.nextThemeMode
 import com.mpi.klass.theme.TrashCanIcon
 import com.mpi.klass.theme.UsersGroupIcon
 import kotlinx.coroutines.launch
@@ -411,115 +413,53 @@ fun AppearanceSubScreen(
     currentThemeMode: ThemeMode,
     onThemeModeChange: (ThemeMode) -> Unit,
     onBack: () -> Unit,
+    onNotifications: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
-    val currentLang = LocalAppLanguage.current
-    val appearanceAccent = KlassFeaturePalette.routine(isDark)
-
-    val options = remember(isDark) {
-        listOf(
-            Triple(ThemeMode.LIGHT, "Light Mode" to "Clean and bright color theme", LightModeIcon to KlassFeaturePalette.routine(isDark)),
-            Triple(ThemeMode.DARK, "Dark Mode" to "Comfortable dark theme for low light", DarkModeIcon to KlassFeaturePalette.routine(isDark)),
-            Triple(ThemeMode.DEFAULT, "System Default" to "Follow your device theme setting", AutoModeIcon to KlassFeaturePalette.routine(isDark)),
+    AppBackHandler(enabled = true) { onBack() }
+    Box(modifier = Modifier.fillMaxSize()) {
+        DayNightScene(
+            isDark = isDark,
+            onToggleTheme = { onThemeModeChange(nextThemeMode(isDark)) },
+            modifier = Modifier.fillMaxSize(),
         )
-    }
-    val activeThemeName = when (currentThemeMode) {
-        ThemeMode.LIGHT -> "Light"
-        ThemeMode.DARK -> "Dark"
-        ThemeMode.DEFAULT -> "System"
-    }
-
-    MinimalFullScreenSheet(
-        title = "Appearance",
-        subtitle = "Active: $activeThemeName",
-        levelLabel = "Menu › Preferences",
-        icon = PaletteIcon,
-        accent = appearanceAccent.primary,
-        isDark = isDark,
-        hindSiliguri = hindSiliguri,
-        onDismiss = onBack,
-        closeTestTag = "appearance_back_button",
-    ) {
-        Column(
+        // Floating round back button (top-start).
+        Box(
             modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState()),
+                .statusBarsPadding()
+                .padding(start = 8.dp, top = 8.dp)
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.20f))
+                .clickable(onClick = onBack)
+                .testTag("appearance_back_button"),
+            contentAlignment = Alignment.Center,
         ) {
-            Spacer(modifier = Modifier.height(10.dp))
-            ProSectionLabel(
-                title = "Select Theme Mode",
-                accent = appearanceAccent.primary,
-                hindSiliguri = hindSiliguri,
+            Icon(
+                imageVector = BackArrowIcon,
+                contentDescription = "Back",
+                tint = Color.White,
+                modifier = Modifier.size(22.dp),
             )
-            SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
-                options.forEachIndexed { idx, (mode, texts, iconAndAccent) ->
-                    val (label, desc) = texts
-                    val (icon, optionAccent) = iconAndAccent
-                    val isSelected = currentThemeMode == mode
-                    Surface(
-                        onClick = { onThemeModeChange(mode) },
-                        color = Color.Transparent,
-                        border = if (isSelected) {
-                            BorderStroke(1.dp, optionAccent.primary)
-                        } else {
-                            null
-                        },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 2.dp)
-                            .testTag("appearance_mode_${mode.name.lowercase()}"),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = optionAccent.softTint,
-                                border = BorderStroke(0.75.dp, optionAccent.borderTint),
-                                modifier = Modifier.size(42.dp),
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    TelegramAnimatedIcon(
-                                        icon = icon,
-                                        contentDescription = label,
-                                        tint = optionAccent.primary,
-                                        size = 20.dp,
-                                        triggerKey = if (isSelected) 1 else 0,
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.width(14.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = label,
-                                    fontSize = 16.5.sp,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                                    fontFamily = hindSiliguri,
-                                    color = if (isSelected) optionAccent.primary else cs.onSurface,
-                                )
-                                Text(
-                                    text = desc,
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = hindSiliguri),
-                                    color = cs.onSurfaceVariant,
-                                )
-                            }
-                            RadioButton(
-                                selected = isSelected,
-                                onClick = null,
-                                colors = RadioButtonDefaults.colors(selectedColor = optionAccent.primary),
-                            )
-                        }
-                    }
-                    if (idx < options.lastIndex) {
-                        SocialInsetDivider(startIndent = 72.dp)
-                    }
-                }
-            }
-            Spacer(modifier = Modifier.height(24.dp))
+        }
+        // Floating round notifications button (top-end).
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .statusBarsPadding()
+                .padding(end = 8.dp, top = 8.dp)
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.20f))
+                .clickable(onClick = onNotifications)
+                .testTag("appearance_notifications_button"),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = NotificationIcon,
+                contentDescription = "Notifications",
+                tint = Color.White,
+                modifier = Modifier.size(22.dp),
+            )
         }
     }
 }

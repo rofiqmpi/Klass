@@ -568,6 +568,7 @@ when (tab) {
                             currentThemeMode = currentThemeMode,
                             onThemeModeChange = onThemeModeChange,
                             onBack = { goBack() },
+                            onNotifications = { navigateTo("notification") },
                         )
                     }
                 }
