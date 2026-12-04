@@ -82,7 +82,7 @@ fun ClassRoutineTable(
     val theoryCellBg = if (isDark) cs.surfaceContainerLow.copy(alpha = 0.80f) else Color.White.copy(alpha = 0.86f)
     val practicalCellBg = labAccent.softTint.copy(alpha = if (isDark) 0.28f else 0.15f)
     val practicalBorderCol = labAccent.borderTint
-    val emptyCellBg = if (isDark) cs.surfaceContainerLow.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.54f)
+    val emptyCellBg = if (isDark) cs.surfaceContainerLow.copy(alpha = 0.42f) else cs.surfaceContainer
     val gapThickness = 3.dp
     val cellShape = RoundedCornerShape(7.dp)
 
@@ -213,7 +213,7 @@ fun ClassRoutineTable(
                             else -> theoryCellBg
                         }
                         val cellBorder = when {
-                            entry == null -> null
+                            entry == null -> BorderStroke(0.5.dp, cs.outlineVariant.copy(alpha = 0.48f))
                             isPractical -> BorderStroke(0.75.dp, practicalBorderCol)
                             else -> BorderStroke(0.5.dp, cs.outlineVariant.copy(alpha = 0.48f))
                         }
