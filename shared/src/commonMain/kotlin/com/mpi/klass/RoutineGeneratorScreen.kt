@@ -385,7 +385,7 @@ fun RoutineGeneratorScreen(
                                         )
                                     }
                                     currentPlan = draft
-                                    withContext(Dispatchers.IO) {
+                                    withContext(IoDispatcher) {
                                         saveRoutinePlanInFirestore(draft)
                                     }
                                     showToast(
