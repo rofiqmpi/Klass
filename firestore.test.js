@@ -138,3 +138,26 @@ test("Config creation is admin-only except the books seed marker", async () => {
   await assertSucceeds(studentDb.collection("config").doc("books_seed_v1").set({ seeded: true }));
   await assertSucceeds(adminDb.collection("config").doc("campus_map").set({ x: 1 }));
 });
+
+test("Users: password credential fields are rejected on create and update", async () => {
+  const adminDb = getDb(testEnv.authenticatedContext("admin_uid", { email: ADMIN_EMAIL }));
+  const studentDb = getDb(testEnv.authenticatedContext("stu_uid", { email: USER_EMAIL }));
+  const userDoc = studentDb.collection("users").doc(USER_EMAIL);
+  const adminDoc = adminDb.collection("users").doc(USER_EMAIL);
+
+  const profile = { category: "STUDENT", status: "PENDING", name: "Test Student" };
+
+  // Owner create with a credential field must fail.
+  await assertFails(userDoc.set({ ...profile, password_salt: "deadbeef" }));
+  // Admin create with a credential field must fail too.
+  await assertFails(adminDoc.set({ ...profile, password_salt: "deadbeef" }));
+  // Normal owner profile create must still succeed.
+  await assertSucceeds(userDoc.set(profile));
+
+  // Owner update with a credential field must fail.
+  await assertFails(userDoc.update({ password_salt: "deadbeef" }));
+  // Admin update with a credential field must fail too.
+  await assertFails(adminDoc.update({ password_hash: "deadbeef" }));
+  // Normal owner profile update must still succeed.
+  await assertSucceeds(userDoc.update({ name: "Updated Name" }));
+});
