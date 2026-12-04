@@ -428,59 +428,13 @@ actual suspend fun setOrUpdateLoginPassword(
         Log.w(TAG, "Firebase Auth password link/update deferred to salted Firestore store: ${e.message}")
     }
 
-    val pwPatch = mapOf<String, Any>(
-        "email" to cleanEmail,
-        "password_salt" to salt,
-        "password_hash" to hash,
-        "password_algo" to PW_ALGO_PBKDF2,
-        "has_password" to true,
-        "password_updated_at" to now,
-        "updated_at" to now,
-    )
-    withTimeoutOrNull(6.seconds) {
-        for ((db, dbLabel) in getFirestoreInstances()) {
-            try {
-                db.collection("users").document(cleanEmail).set(pwPatch, SetOptions.merge()).awaitTask()
-            } catch (e: Exception) {
-                Log.w(TAG, "[$dbLabel] Password metadata save warning: ${e.message}")
-            }
-        }
-    }
-
     return Result.success(Unit)
 }
 
 actual suspend fun checkHasLoginPassword(email: String): Boolean {
     val cleanEmail = email.trim().lowercase()
     if (cleanEmail.isBlank()) return false
-    if (hasLocalPasswordRecord(cleanEmail)) return true
-
-    val remoteHasPw = withTimeoutOrNull(5.seconds) {
-        for ((db, _) in getFirestoreInstances()) {
-            try {
-                val doc = db.collection("users").document(cleanEmail).get().awaitTask()
-                if (doc.exists()) {
-                    val hasPw = doc.getBoolean("has_password") == true
-                    val salt = (doc.getString("password_salt") ?: "").trim()
-                    val hash = (doc.getString("password_hash") ?: "").trim()
-                    if (hasPw || (salt.isNotBlank() && hash.isNotBlank())) {
-                        if (salt.isNotBlank() && hash.isNotBlank()) {
-                            val prefs = getAppContext()?.getSharedPreferences("klass_local_db", Context.MODE_PRIVATE)
-                            prefs?.edit()
-                                ?.putString("${cleanEmail}_pw_salt", salt)
-                                ?.putString("${cleanEmail}_pw_hash", hash)
-                                ?.putBoolean("${cleanEmail}_has_pw", true)
-                                ?.apply()
-                        }
-                        return@withTimeoutOrNull true
-                    }
-                }
-            } catch (_: Exception) {}
-        }
-        false
-    } ?: false
-
-    return remoteHasPw
+    return FirebaseAuth.getInstance().currentUser?.providerData?.any { it.providerId == EmailAuthProvider.PROVIDER_ID } == true
 }
 
 actual suspend fun signInWithEmailAndPasswordAccount(email: String, password: String): EmailPasswordLoginResult {
