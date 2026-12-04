@@ -4,6 +4,15 @@ import kotlin.math.abs
 
 object RoutineGeneratorEngine {
 
+    /**
+     * Day model (user rule, 2026-12-04): the time grid is 7 periods per day per
+     * shift, but a regular group has at most [MAX_CLASSES_PER_GROUP_PER_DAY] and
+     * at least [MIN_CLASSES_PER_GROUP_PER_DAY] classes a day. A theory lecture is
+     * 1 class (1 slot); a practical block is 1 class (2 slots, 3 for some subjects).
+     */
+    const val MAX_CLASSES_PER_GROUP_PER_DAY = 5
+    const val MIN_CLASSES_PER_GROUP_PER_DAY = 3
+
     private data class GroupSubjectKey(
         val department: String,
         val shift: String,
@@ -388,6 +397,49 @@ object RoutineGeneratorEngine {
         // Phase A: Place Practical Lab blocks (contiguous 2 or 3 period blocks)
         val groupDayHasPractical = mutableSetOf<String>() // shift|dept|sem|group|day
         val groupDayLoad = mutableMapOf<String, Int>() // shift|dept|sem|group|day -> occupied periods
+        // Per-day CLASS count per group (shift|dept|sem|group|day -> classes).
+        // A theory lecture is 1 class; a practical block is 1 class however many
+        // periods it spans. Enforces MAX_CLASSES_PER_GROUP_PER_DAY as a hard cap.
+        val groupDayClassCount = mutableMapOf<String, Int>()
+        fun classCountKey(shift: String, dept: String, sem: String, group: String, day: String) =
+            "$shift|$dept|$sem|$group|$day"
+        fun dayClassCount(shift: String, dept: String, sem: String, group: String, day: String): Int =
+            groupDayClassCount[classCountKey(shift, dept, sem, group, day)] ?: 0
+        fun addDayClass(shift: String, dept: String, sem: String, group: String, day: String) {
+            val k = classCountKey(shift, dept, sem, group, day)
+            groupDayClassCount[k] = (groupDayClassCount[k] ?: 0) + 1
+        }
+        fun removeDayClass(shift: String, dept: String, sem: String, group: String, day: String) {
+            val k = classCountKey(shift, dept, sem, group, day)
+            groupDayClassCount[k] = ((groupDayClassCount[k] ?: 1) - 1).coerceAtLeast(0)
+        }
+        fun moveDayClass(shift: String, dept: String, sem: String, group: String, fromDay: String, toDay: String) {
+            if (fromDay == toDay) return
+            removeDayClass(shift, dept, sem, group, fromDay)
+            addDayClass(shift, dept, sem, group, toDay)
+        }
+        // One day per practical block in the given entries of one group+subject
+        // (a block = one class, however many periods it spans).
+        fun practicalBlockDays(pracEntries: List<RoutineEntry>): List<String> {
+            val sorted = pracEntries.sortedWith(compareBy({ it.day }, { it.periodIndex }))
+            val days = mutableListOf<String>()
+            var prev: RoutineEntry? = null
+            for (e in sorted) {
+                val p = prev
+                if (p == null || p.day != e.day || e.periodIndex != p.periodIndex + 1 ||
+                    !p.roomNumber.equals(e.roomNumber, ignoreCase = true) ||
+                    !p.teacherEmail.equals(e.teacherEmail, ignoreCase = true)
+                ) days.add(e.day)
+                prev = e
+            }
+            return days
+        }
+        // Groups (shift|dept|sem|group) with classes that could not be placed —
+        // drives the minimum-3-classes-per-day shortfall report at the end.
+        val groupsWithUnplacedDemand = mutableSetOf<String>()
+        fun markUnplacedDemand(shift: String, dept: String, sem: String, group: String) {
+            groupsWithUnplacedDemand.add("$shift|$dept|$sem|$group")
+        }
         val missingDedicatedSpecialtyWarned = mutableSetOf<String>()
         val booksByCode = effectiveBooks.associateBy { it.subjectCode.trim() }
 
@@ -412,6 +464,8 @@ object RoutineGeneratorEngine {
             for (dayOrderPos in dayOrder.indices) {
                 val day = days[dayOrder[dayOrderPos]]
                 val gdKey = "${demand.shift}|${demand.department}|${demand.semester}|${demand.group}|$day"
+                // Hard cap: never place a 6th class for this group on one day.
+                if (dayClassCount(demand.shift, demand.department, demand.semester, demand.group, day) >= MAX_CLASSES_PER_GROUP_PER_DAY) continue
                 val sameDayPenalty = if (gdKey in groupDayHasPractical) 1 else 0
                 val dayLoad = groupDayLoad[gdKey] ?: 0
 
@@ -518,6 +572,9 @@ object RoutineGeneratorEngine {
 
             val maxStart = (periodsPerDay - blockLen).coerceAtLeast(0)
             for (altDay in candidateDays) {
+                // Hard cap: moving this block onto a day already at 5 classes
+                // would make 6 — refuse (same-day moves don't change the count).
+                if (altDay != anchor.day && dayClassCount(anchor.shift, anchor.department, anchor.semester, anchor.group, altDay) >= MAX_CLASSES_PER_GROUP_PER_DAY) continue
                 for (altRoom in altRooms) {
                     for (startP in 0..maxStart) {
                         if (altDay == anchor.day && startP == entries[contiguousIndices.first()].periodIndex) continue
@@ -556,6 +613,7 @@ object RoutineGeneratorEngine {
                             }
                             groupDayLoad[oldGdKey] = ((groupDayLoad[oldGdKey] ?: blockLen) - blockLen).coerceAtLeast(0)
                             groupDayLoad[newGdKey] = (groupDayLoad[newGdKey] ?: 0) + blockLen
+                            moveDayClass(anchor.shift, anchor.department, anchor.semester, anchor.group, anchor.day, altDay)
                             if (entries.none { it.isPractical && it.shift == anchor.shift && it.day == anchor.day && it.department == anchor.department && it.semester == anchor.semester && it.group == anchor.group }) {
                                 groupDayHasPractical.remove(oldGdKey)
                             }
@@ -600,6 +658,7 @@ object RoutineGeneratorEngine {
                         reason = "No ${neededSpec.label} or compatible LAB room configured for ${demand.department} (${demand.shift}). Cannot place $practicalHours practical periods.",
                     )
                 )
+                markUnplacedDemand(demand.shift, demand.department, demand.semester, demand.group)
                 continue
             }
 
@@ -728,6 +787,7 @@ object RoutineGeneratorEngine {
                         placedBlockSnapshots.add(Triple(firstIdx, bestDay, effectiveBlock))
                         groupDayHasPractical.add(gdKey)
                         groupDayLoad[gdKey] = (groupDayLoad[gdKey] ?: 0) + effectiveBlock
+                        addDayClass(demand.shift, demand.department, demand.semester, demand.group, bestDay)
                     } else {
                         unplaced += effectiveBlock
                     }
@@ -767,6 +827,11 @@ object RoutineGeneratorEngine {
                                 e.semester == demand.semester &&
                                 e.group == demand.group &&
                                 e.subjectCode == demand.book.subjectCode
+                        }
+                        // The removed entries were whole practical blocks (1 class
+                        // each) — drop them from the per-day class count too.
+                        practicalBlockDays(rollbackEntries).forEach { blockDay ->
+                            removeDayClass(demand.shift, demand.department, demand.semester, demand.group, blockDay)
                         }
                         rollbackEntries.forEach { e ->
                             occupancy.unreserve(
@@ -817,6 +882,9 @@ object RoutineGeneratorEngine {
                                     e.group == demand.group &&
                                     e.subjectCode == demand.book.subjectCode
                             }
+                            practicalBlockDays(failedAttempt).forEach { blockDay ->
+                                removeDayClass(demand.shift, demand.department, demand.semester, demand.group, blockDay)
+                            }
                             failedAttempt.forEach { e ->
                                 occupancy.unreserve(
                                     e.shift, e.day, e.periodIndex,
@@ -844,11 +912,15 @@ object RoutineGeneratorEngine {
                             groupDayLoad[gdKey] = (groupDayLoad[gdKey] ?: 0) + 1
                             groupDayHasPractical.add(gdKey)
                         }
+                        practicalBlockDays(rollbackEntries).forEach { blockDay ->
+                            addDayClass(demand.shift, demand.department, demand.semester, demand.group, blockDay)
+                        }
                     }
                 }
             }
 
             if (unplacedHours > 0) {
+                markUnplacedDemand(demand.shift, demand.department, demand.semester, demand.group)
                 conflicts.add(
                     RoutineConflict(
                         id = "conf_${conflictSeq++}",
@@ -901,6 +973,8 @@ object RoutineGeneratorEngine {
                 groupDayLoad["${target.shift}|${target.department}|${target.semester}|${target.group}|$d"] ?: 0
             }
             for (altDay in candidateDays) {
+                // Hard cap: this class would become a 6th class on altDay.
+                if (altDay != target.day && dayClassCount(target.shift, target.department, target.semester, target.group, altDay) >= MAX_CLASSES_PER_GROUP_PER_DAY) continue
                 for (altP in 0 until periodsPerDay) {
                     if (altDay == target.day && altP == target.periodIndex) continue
                     for (altRoom in targetRooms) {
@@ -938,6 +1012,7 @@ object RoutineGeneratorEngine {
                             val newBgKey = "${target.shift}|${target.department}|${target.semester}|${target.group}|$altDay"
                             groupDayLoad[oldBgKey] = ((groupDayLoad[oldBgKey] ?: 1) - 1).coerceAtLeast(0)
                             groupDayLoad[newBgKey] = (groupDayLoad[newBgKey] ?: 0) + 1
+                            moveDayClass(target.shift, target.department, target.semester, target.group, target.day, altDay)
                             return true
                         }
                     }
@@ -951,6 +1026,8 @@ object RoutineGeneratorEngine {
 
             // Pass 2: 2-hop move (displace a single blocking theory entry of teacher or group)
             for (altDay in candidateDays) {
+                // Hard cap: this class would become a 6th class on altDay.
+                if (altDay != target.day && dayClassCount(target.shift, target.department, target.semester, target.group, altDay) >= MAX_CLASSES_PER_GROUP_PER_DAY) continue
                 for (altP in 0 until periodsPerDay) {
                     if (altDay == target.day && altP == target.periodIndex) continue
                     val freeRoom = targetRooms.firstOrNull { occupancy.isRoomFree(target.shift, altDay, altP, it.roomNumber) }
@@ -1015,6 +1092,7 @@ object RoutineGeneratorEngine {
                             val newBgKey = "${latestTarget.shift}|${latestTarget.department}|${latestTarget.semester}|${latestTarget.group}|$altDay"
                             groupDayLoad[oldBgKey] = ((groupDayLoad[oldBgKey] ?: 1) - 1).coerceAtLeast(0)
                             groupDayLoad[newBgKey] = (groupDayLoad[newBgKey] ?: 0) + 1
+                            moveDayClass(latestTarget.shift, latestTarget.department, latestTarget.semester, latestTarget.group, latestTarget.day, altDay)
                             return true
                         }
                     }
@@ -1035,6 +1113,9 @@ object RoutineGeneratorEngine {
             for (maxDepth in listOf(1, 2, 3)) {
                 // 1. Group free + Teacher busy
                 for (day in rotatedDays) {
+                    // Hard cap: the new lecture would be a 6th class that day
+                    // (moving the teacher's blocker does not free a class here).
+                    if (dayClassCount(demand.shift, demand.department, demand.semester, demand.group, day) >= MAX_CLASSES_PER_GROUP_PER_DAY) continue
                     for (p in periodOrder) {
                         if (!occupancy.isGroupFree(demand.shift, day, p, demand.department, demand.semester, demand.group)) continue
                         if (occupancy.isTeacherFree(demand.shift, day, p, teacher.email)) continue
@@ -1096,6 +1177,7 @@ object RoutineGeneratorEngine {
                                 )
                                 val gdKey = "${demand.shift}|${demand.department}|${demand.semester}|${demand.group}|$day"
                                 groupDayLoad[gdKey] = (groupDayLoad[gdKey] ?: 0) + 1
+                                addDayClass(demand.shift, demand.department, demand.semester, demand.group, day)
                                 return true
                             }
                         }
@@ -1127,7 +1209,11 @@ object RoutineGeneratorEngine {
                             val roomForNew = theoryRooms.firstOrNull {
                                 occupancy.isRoomFree(demand.shift, day, p, it.roomNumber)
                             }
-                            if (roomForNew != null && occupancy.isFree(
+                            // Hard cap, checked after the move: moving this group's
+                            // blocker away freed a class slot on this day — unless it
+                            // moved within the same day, in which case the day is
+                            // still at 5 and the new lecture would be a 6th class.
+                            if (roomForNew != null && dayClassCount(demand.shift, demand.department, demand.semester, demand.group, day) < MAX_CLASSES_PER_GROUP_PER_DAY && occupancy.isFree(
                                     shift = demand.shift,
                                     day = day,
                                     period = p,
@@ -1171,6 +1257,7 @@ object RoutineGeneratorEngine {
                                 )
                                 val gdKey = "${demand.shift}|${demand.department}|${demand.semester}|${demand.group}|$day"
                                 groupDayLoad[gdKey] = (groupDayLoad[gdKey] ?: 0) + 1
+                                addDayClass(demand.shift, demand.department, demand.semester, demand.group, day)
                                 return true
                             }
                         }
@@ -1202,6 +1289,7 @@ object RoutineGeneratorEngine {
                         reason = "No THEORY room configured for ${demand.department} (${demand.shift}). Cannot place $theoryHours theory classes.",
                     )
                 )
+                markUnplacedDemand(demand.shift, demand.department, demand.semester, demand.group)
                 continue
             }
 
@@ -1226,6 +1314,8 @@ object RoutineGeneratorEngine {
                         if (placed) break
                         val sdKey = "${demand.shift}|${demand.department}|${demand.semester}|${demand.group}|${demand.book.subjectCode}|$day"
                         if (avoidDuplicateDay && sdKey in subjectOnDaySet) continue
+                        // Hard cap: never place a 6th class for this group on one day.
+                        if (dayClassCount(demand.shift, demand.department, demand.semester, demand.group, day) >= MAX_CLASSES_PER_GROUP_PER_DAY) continue
 
                         for (p in periodOrder) {
                             if (placed) break
@@ -1274,6 +1364,7 @@ object RoutineGeneratorEngine {
                                     )
                                     val gdKey = "${demand.shift}|${demand.department}|${demand.semester}|${demand.group}|$day"
                                     groupDayLoad[gdKey] = (groupDayLoad[gdKey] ?: 0) + 1
+                                    addDayClass(demand.shift, demand.department, demand.semester, demand.group, day)
                                     subjectOnDaySet.add(sdKey)
                                     placed = true
                                     break
@@ -1320,6 +1411,8 @@ object RoutineGeneratorEngine {
                         // Check if altTeacher can place this new theory period directly or via 1-hop relocation
                         var targetSlot: Triple<String, Int, ClassroomItem>? = null
                         for (day in rotatedDays) {
+                            // Hard cap: the new lecture would be a 6th class that day.
+                            if (dayClassCount(demand.shift, demand.department, demand.semester, demand.group, day) >= MAX_CLASSES_PER_GROUP_PER_DAY) continue
                             for (p in periodOrder) {
                                 if (!occupancy.isGroupFree(demand.shift, day, p, demand.department, demand.semester, demand.group)) continue
                                 if (!occupancy.isTeacherFree(demand.shift, day, p, altTeacher.email)) continue
@@ -1335,6 +1428,9 @@ object RoutineGeneratorEngine {
                             val pinnedIds = existingIndices.map { entries[it].id }.toSet()
                             // Case 1: Group free, altTeacher busy -> move altTeacher's blocker
                             for (day in rotatedDays) {
+                                // Hard cap: the new lecture would be a 6th class that
+                                // day (moving altTeacher's blocker frees no class here).
+                                if (dayClassCount(demand.shift, demand.department, demand.semester, demand.group, day) >= MAX_CLASSES_PER_GROUP_PER_DAY) continue
                                 for (p in periodOrder) {
                                     if (!occupancy.isGroupFree(demand.shift, day, p, demand.department, demand.semester, demand.group)) continue
                                     val r = theoryRooms.firstOrNull { occupancy.isRoomFree(demand.shift, day, p, it.roomNumber) } ?: continue
@@ -1377,7 +1473,11 @@ object RoutineGeneratorEngine {
                                         if (!hasRoom) continue
                                         if (tryMoveTheoryEntry(grpBlockerIdx, 2, pinnedIds.toMutableSet())) {
                                             val freedRoom = theoryRooms.firstOrNull { occupancy.isRoomFree(demand.shift, day, p, it.roomNumber) }
-                                            if (freedRoom != null && occupancy.isFree(demand.shift, day, p, altTeacher.email, freedRoom.roomNumber, demand.department, demand.semester, demand.group)) {
+                                            // Hard cap, checked after the move: the group's blocker
+                                            // left this day, freeing a class slot — unless it moved
+                                            // within the same day, in which case the day is still
+                                            // at 5 and the new lecture would be a 6th class.
+                                            if (freedRoom != null && dayClassCount(demand.shift, demand.department, demand.semester, demand.group, day) < MAX_CLASSES_PER_GROUP_PER_DAY && occupancy.isFree(demand.shift, day, p, altTeacher.email, freedRoom.roomNumber, demand.department, demand.semester, demand.group)) {
                                                 targetSlot = Triple(day, p, freedRoom)
                                                 break
                                             }
@@ -1389,6 +1489,17 @@ object RoutineGeneratorEngine {
                         }
 
                         if (targetSlot != null) {
+                            // Re-validate before reassigning: the displacement above
+                            // (tryMoveTheoryEntry in Case 1/2) may have moved altTeacher's
+                            // own entry onto one of the existing slots. If altTeacher is
+                            // no longer free there, skip this candidate — the lecture stays
+                            // unplaced (RoutineConflict) instead of double-booking a teacher.
+                            val stillFreeForExisting = existingIndices.all { idx ->
+                                val e = entries[idx]
+                                occupancy.isTeacherFree(e.shift, e.day, e.periodIndex, altTeacher.email)
+                            }
+                            if (!stillFreeForExisting) continue
+
                             // Reassign all existing entries for this Group+Subject to altTeacher
                             for (idx in existingIndices) {
                                 val oldE = entries[idx]
@@ -1446,6 +1557,7 @@ object RoutineGeneratorEngine {
                             teacherLoad[newEmail] = (teacherLoad[newEmail] ?: 0) + totalWeight
                             val gdKey = "${demand.shift}|${demand.department}|${demand.semester}|${demand.group}|$sDay"
                             groupDayLoad[gdKey] = (groupDayLoad[gdKey] ?: 0) + 1
+                            addDayClass(demand.shift, demand.department, demand.semester, demand.group, sDay)
                             subjectOnDaySet.add("${demand.shift}|${demand.department}|${demand.semester}|${demand.group}|${demand.book.subjectCode}|$sDay")
                             lockedTeacherMap[key] = altTeacher
                             teacher = altTeacher
@@ -1458,6 +1570,7 @@ object RoutineGeneratorEngine {
             }
 
             if (unplacedTheory > 0) {
+                markUnplacedDemand(demand.shift, demand.department, demand.semester, demand.group)
                 conflicts.add(
                     RoutineConflict(
                         id = "conf_${conflictSeq++}",
@@ -1481,6 +1594,46 @@ object RoutineGeneratorEngine {
                 .thenBy { RoutineRules.semesterNumber(it.semester) ?: 9 }
                 .thenBy { it.group }
         )
+
+        // Day-model shortfall report (user rule, 2026-12-04): a regular group has
+        // 3–5 classes a day on the 7-period grid. If a group still has unplaced
+        // classes but some day has fewer than 3, report that day as a conflict
+        // instead of silently leaving it light — and never invent classes to fill it.
+        for (shortfall in findDayShortfalls(sortedEntries, groupsWithUnplacedDemand)) {
+            conflicts.add(
+                RoutineConflict(
+                    id = "conf_${conflictSeq++}",
+                    severity = "WARNING",
+                    department = shortfall.department,
+                    semester = shortfall.semester,
+                    shift = shortfall.shift,
+                    group = shortfall.group,
+                    subjectCode = "",
+                    subjectTitle = "",
+                    reason = "Only ${shortfall.classCount} class(es) on ${shortfall.day} (minimum 3 classes per day). " +
+                        "Some classes for this group could not be placed — see the unplaced-class conflicts.",
+                )
+            )
+        }
+
+        // Whole-plan safety net: a scheduling bug must never silently ship an
+        // overlapping routine — surface any overlap as an ERROR conflict.
+        val planOverlaps = validatePlan(sortedEntries)
+        if (planOverlaps.isNotEmpty()) {
+            conflicts.add(
+                RoutineConflict(
+                    id = "conf_${conflictSeq++}",
+                    severity = "ERROR",
+                    department = "",
+                    semester = "",
+                    shift = "",
+                    group = "",
+                    subjectCode = "",
+                    subjectTitle = "",
+                    reason = "Internal validation failed: ${planOverlaps.joinToString("; ")}",
+                )
+            )
+        }
 
         return RoutinePlan(
             id = "master_6m",
@@ -1541,6 +1694,129 @@ object RoutineGeneratorEngine {
             }
         }
         return clashes.distinct()
+    }
+
+    /**
+     * Whole-plan validation: checks a finished routine for teacher, room, and group
+     * overlaps per (shift, day, period). One entry occupies exactly one slot, so any
+     * repeated (shift, day, period) key for the same teacher, room, or group is a
+     * real overlap. Returns one human-readable message per overlap; empty means
+     * the plan is clean. The generator runs this on the final plan and reports any
+     * finding as an ERROR conflict, so a scheduling bug can never silently ship an
+     * overlapping routine.
+     */
+    fun validatePlan(entries: List<RoutineEntry>): List<String> {
+        val overlaps = mutableListOf<String>()
+        val seenTeacher = mutableSetOf<String>()
+        val seenRoom = mutableSetOf<String>()
+        val seenGroup = mutableSetOf<String>()
+        for (e in entries) {
+            val shift = RoutineRules.normalizeShift(e.shift)
+            val slotLabel = "$shift ${e.day} period ${e.periodIndex + 1}"
+            if (e.teacherEmail.isNotBlank()) {
+                val teacherKey = "$shift|${e.day}|${e.periodIndex}|${e.teacherEmail.trim().lowercase()}"
+                if (!seenTeacher.add(teacherKey)) {
+                    overlaps.add("Teacher overlap: ${e.teacherName} (${e.teacherEmail}) is booked twice in $slotLabel.")
+                }
+            }
+            if (e.roomNumber.isNotBlank()) {
+                val roomKey = "$shift|${e.day}|${e.periodIndex}|${e.roomNumber.trim().uppercase()}"
+                if (!seenRoom.add(roomKey)) {
+                    overlaps.add("Room overlap: Room ${e.roomNumber} is booked twice in $slotLabel.")
+                }
+            }
+            val semKey = RoutineRules.canonicalSemesterKey(e.semester).ifBlank { e.semester }
+            val groupKey = "$shift|${e.department}|$semKey|${RoutineRules.normalizeGroup(e.department, e.group)}|${e.day}|${e.periodIndex}"
+            if (!seenGroup.add(groupKey)) {
+                overlaps.add("Group overlap: ${e.department} ${RoutineRules.semesterShortLabel(e.semester)} ${e.group} has two classes in $slotLabel.")
+            }
+        }
+        return overlaps.distinct()
+    }
+
+    /**
+     * Counts classes per group-day from a finished entry list: keys are
+     * "shift|department|semester|group|day". A theory entry is 1 class; a
+     * practical block is 1 class however many periods it spans (a contiguous run
+     * of practical entries for one group-day, subject, teacher and room). This is
+     * the day-model count for the 3–5 classes-per-day rule: it reads the plan
+     * itself, so it stays true even if the generator's incremental counters drift.
+     */
+    fun countClassesPerGroupDay(entries: List<RoutineEntry>): Map<String, Int> {
+        val counts = mutableMapOf<String, Int>()
+        val practicals = entries.filter { it.isPractical }
+            .sortedWith(
+                compareBy({ it.shift }, { it.department }, { it.semester }, { it.group }, { it.day }, { it.periodIndex })
+            )
+        var prev: RoutineEntry? = null
+        for (e in practicals) {
+            val p = prev
+            val newBlock = p == null ||
+                p.shift != e.shift || p.department != e.department || p.semester != e.semester || p.group != e.group ||
+                p.day != e.day || e.periodIndex != p.periodIndex + 1 ||
+                !p.subjectCode.equals(e.subjectCode, ignoreCase = true) ||
+                !p.teacherEmail.equals(e.teacherEmail, ignoreCase = true) ||
+                !p.roomNumber.equals(e.roomNumber, ignoreCase = true)
+            if (newBlock) {
+                val key = "${e.shift}|${e.department}|${e.semester}|${e.group}|${e.day}"
+                counts[key] = (counts[key] ?: 0) + 1
+            }
+            prev = e
+        }
+        for (e in entries) {
+            if (!e.isPractical) {
+                val key = "${e.shift}|${e.department}|${e.semester}|${e.group}|${e.day}"
+                counts[key] = (counts[key] ?: 0) + 1
+            }
+        }
+        return counts
+    }
+
+    /** One group-day that fell below the minimum of 3 classes a day. */
+    data class DayShortfall(
+        val shift: String,
+        val department: String,
+        val semester: String,
+        val group: String,
+        val day: String,
+        val classCount: Int,
+    )
+
+    /**
+     * Finds group-days with fewer than [MIN_CLASSES_PER_GROUP_PER_DAY] classes,
+     * but only for groups that still have unplaced classes ([groupsWithUnplacedDemand]
+     * keys are "shift|department|semester|group"). A light day with no unplaced
+     * demand is not a shortfall — the group's timetable is simply light and no
+     * classes exist to fill it. Days with zero classes at all are reported too
+     * (classCount 0): the group has demand the generator could not place, yet the
+     * day sits empty. Never invents classes; it only reports.
+     */
+    fun findDayShortfalls(
+        entries: List<RoutineEntry>,
+        groupsWithUnplacedDemand: Set<String>,
+    ): List<DayShortfall> {
+        val counts = countClassesPerGroupDay(entries)
+        val shortfalls = mutableListOf<DayShortfall>()
+        for ((key, count) in counts) {
+            if (count >= MIN_CLASSES_PER_GROUP_PER_DAY) continue
+            val parts = key.split("|")
+            if (parts.size != 5) continue
+            val groupKey = "${parts[0]}|${parts[1]}|${parts[2]}|${parts[3]}"
+            if (groupKey !in groupsWithUnplacedDemand) continue
+            shortfalls.add(DayShortfall(parts[0], parts[1], parts[2], parts[3], parts[4], count))
+        }
+        for (groupKey in groupsWithUnplacedDemand) {
+            val parts = groupKey.split("|")
+            if (parts.size != 4) continue
+            for (day in RoutineRules.WORKING_DAYS) {
+                val key = "$groupKey|$day"
+                if (key in counts) continue // handled above, or at/above the minimum
+                shortfalls.add(DayShortfall(parts[0], parts[1], parts[2], parts[3], day, 0))
+            }
+        }
+        return shortfalls.sortedWith(
+            compareBy({ it.department }, { it.semester }, { it.group }, { RoutineRules.dayOrderIndex(it.day) })
+        )
     }
 
     internal fun splitPracticalIntoBlocks(
