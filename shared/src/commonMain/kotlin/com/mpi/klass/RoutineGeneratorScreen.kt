@@ -84,7 +84,11 @@ import com.mpi.klass.theme.SwapIcon
 import com.mpi.klass.theme.VisualFieldTile
 import com.mpi.klass.theme.VisualIconChip
 import com.mpi.klass.theme.WarningIcon
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -114,6 +118,13 @@ fun RoutineGeneratorScreen(
     var isLoading by remember { mutableStateOf(true) }
     var isProcessing by remember { mutableStateOf(false) }
     var isSeedingDemo by remember { mutableStateOf(false) }
+    // Live progress of a generation run (null when idle). Written from the
+    // background dispatcher by the engine callback; snapshot state is
+    // thread-safe and recomposition is scheduled on the main thread.
+    var generationProgress by remember { mutableStateOf<RoutineGenerationProgress?>(null) }
+    // The running generation job, so Cancel can stop it and leaving the
+    // screen cancels it (see DisposableEffect below).
+    var generationJob by remember { mutableStateOf<Job?>(null) }
 
     var books by remember { mutableStateOf<List<LibraryBook>>(emptyList()) }
     var teachers by remember { mutableStateOf<List<TeacherSchedulingPref>>(emptyList()) }
@@ -165,7 +176,10 @@ fun RoutineGeneratorScreen(
         onFullScreenOverlayChange(hasAnySubScreen)
     }
     DisposableEffect(Unit) {
-        onDispose { onFullScreenOverlayChange(false) }
+        onDispose {
+            onFullScreenOverlayChange(false)
+            generationJob?.cancel()
+        }
     }
 
     LaunchedEffect(openExplorerTrigger) {
@@ -186,7 +200,12 @@ fun RoutineGeneratorScreen(
             isLoading = true
             try {
                 books = RoleConfig.fetchLibraryBooks().ifEmpty { BtebBooksCatalog.books }
-                teachers = fetchAllTeacherSchedulingPrefsFromFirestore().ifEmpty { CampusDemoCatalog.demoTeachers }
+                // Demo teachers are the base staffing (330 teachers); real
+                // Firestore teachers are merged on top and win on email
+                // conflict. Previously the demo list was used only when
+                // Firestore was completely empty, so one real teacher meant
+                // the routine was generated with just a handful of teachers.
+                teachers = CampusDemoCatalog.mergeTeachers(fetchAllTeacherSchedulingPrefsFromFirestore())
                 classrooms = fetchClassroomsFromFirestore()
 
                 val allTeacherKeys = teachers.map { it.email.trim().lowercase() }.toSet()
@@ -305,6 +324,8 @@ fun RoutineGeneratorScreen(
                         isProcessing = isProcessing,
                         isLoading = isLoading,
                         isSeedingDemo = isSeedingDemo,
+                        generationProgress = generationProgress,
+                        onCancelGeneration = { generationJob?.cancel() },
                         isDark = isDark,
                         hindSiliguri = hindSiliguri,
                         onRefreshData = { refreshAll() },
@@ -328,8 +349,9 @@ fun RoutineGeneratorScreen(
                         },
                         onHoldCompleteGenerate = {
                             if (isProcessing) return@ZedEngineWizardHost
-                            scope.launch {
+                            generationJob = scope.launch {
                                 isProcessing = true
+                                generationProgress = null
                                 try {
                                     val cfg = RoutineConfig(
                                         shift1StartTime = shift1Start.trim().ifBlank { "08:00" },
@@ -340,24 +362,41 @@ fun RoutineGeneratorScreen(
                                         activeSemesters = activeSemesters.toList(),
                                         validMonths = 6,
                                     )
-                                    val draft = RoutineGeneratorEngine.generateRoutine(
-                                        config = cfg,
-                                        books = books,
-                                        teachers = teachers,
-                                        classrooms = classrooms,
-                                        generatedBy = adminEmail,
-                                        nowMillis = getCurrentTimeMillis(),
-                                        activeBookCodes = activeBookIds,
-                                        activeTeacherEmails = activeTeacherEmails,
-                                        activeClassroomIds = activeClassroomIds,
-                                    )
+                                    // Full-campus generation is heavy synchronous
+                                    // compute (minutes) — it MUST NOT run on the
+                                    // Main dispatcher, or the screen freezes.
+                                    // It runs on Default with live progress and
+                                    // cooperative cancellation; the Firestore
+                                    // save runs on IO.
+                                    val draft = withContext(Dispatchers.Default) {
+                                        val job = coroutineContext[Job]
+                                        RoutineGeneratorEngine.generateRoutine(
+                                            config = cfg,
+                                            books = books,
+                                            teachers = teachers,
+                                            classrooms = classrooms,
+                                            generatedBy = adminEmail,
+                                            nowMillis = getCurrentTimeMillis(),
+                                            activeBookCodes = activeBookIds,
+                                            activeTeacherEmails = activeTeacherEmails,
+                                            activeClassroomIds = activeClassroomIds,
+                                            onProgress = { generationProgress = it },
+                                            shouldCancel = { job?.isActive == false },
+                                        )
+                                    }
                                     currentPlan = draft
-                                    saveRoutinePlanInFirestore(draft)
+                                    withContext(Dispatchers.IO) {
+                                        saveRoutinePlanInFirestore(draft)
+                                    }
                                     showToast(
                                         "Draft ready: ${draft.entries.size} slots, ${draft.conflicts.size} conflict(s)."
                                     )
+                                } catch (e: CancellationException) {
+                                    showToast("Generation cancelled.".localized())
                                 } finally {
                                     isProcessing = false
+                                    generationProgress = null
+                                    generationJob = null
                                 }
                             }
                         },

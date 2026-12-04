@@ -120,7 +120,12 @@ fun TeachersDirectoryScreen(
         scope.launch {
             isLoading = true
             try {
-                teachers = RoleConfig.fetchLoggedInTeachers()
+                // Demo teachers are the base (330 teachers); real Firestore
+                // teachers are merged on top and win on email conflict — so
+                // the directory shows full staffing even before anyone
+                // signs up. Demo rows are app-bundled, not Firestore data,
+                // and stay until the user deletes the demo data himself.
+                teachers = CampusDemoCatalog.mergeDirectoryTeachers(RoleConfig.fetchLoggedInTeachers())
             } finally {
                 isLoading = false
             }
@@ -462,7 +467,7 @@ private fun MessengerTeacherChatCard(
                     fontWeight = FontWeight.Bold,
                 )
             }
-            if (canEdit) {
+            if (canEdit && !teacher.isDemo) {
                 IconButton(
                     onClick = onDeleteClick,
                     modifier = Modifier
@@ -596,7 +601,7 @@ private fun FullScreenTeacherDetailScreen(
             closeTestTag = "teacher_detail_close_button",
             maxContentWidth = 760.dp,
             headerActions = {
-                if (canEdit) {
+                if (canEdit && !teacher.isDemo) {
                     HeaderSavePillButton(
                         text = "Remove".localized(),
                         accent = KlassFeaturePalette.error(isDark).primary,
@@ -673,6 +678,17 @@ private fun FullScreenTeacherDetailScreen(
                             fontFamily = hindSiliguri,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
+                        )
+                    }
+
+                    if (teacher.isDemo) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Demo teacher — bundled with the app".localized(),
+                            color = cs.onSurfaceVariant,
+                            fontSize = 12.5.sp,
+                            fontFamily = hindSiliguri,
+                            textAlign = TextAlign.Center,
                         )
                     }
 

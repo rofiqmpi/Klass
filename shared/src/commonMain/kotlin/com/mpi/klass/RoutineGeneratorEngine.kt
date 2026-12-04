@@ -1,6 +1,25 @@
 package com.mpi.klass
 
+import kotlinx.coroutines.CancellationException
 import kotlin.math.abs
+
+/**
+ * Honest, determinate progress of a routine generation run. The fraction is
+ * work completed (demands processed), not classes placed — with the
+ * institute's real lab counts some practicals legitimately cannot fit, so
+ * placed/total would never reach 100%. [placed] and [conflicts] are the
+ * live counts so the UI can show what has actually been scheduled so far.
+ */
+data class RoutineGenerationProgress(
+    val stage: String,
+    val demandsDone: Int,
+    val demandsTotal: Int,
+    val placed: Int,
+    val conflicts: Int,
+) {
+    val fraction: Float
+        get() = if (demandsTotal <= 0) 0f else (demandsDone.toFloat() / demandsTotal).coerceIn(0f, 1f)
+}
 
 object RoutineGeneratorEngine {
 
@@ -192,6 +211,16 @@ object RoutineGeneratorEngine {
         activeBookCodes: Set<String>? = null,
         activeTeacherEmails: Set<String>? = null,
         activeClassroomIds: Set<String>? = null,
+        // Called from a background thread with honest progress (see
+        // RoutineGenerationProgress). May be null for callers that do not
+        // show progress (tests, host test).
+        onProgress: ((RoutineGenerationProgress) -> Unit)? = null,
+        // Cooperative cancellation: polled at the same points as progress.
+        // The caller runs generation on a background dispatcher and passes
+        // a lambda tied to its Job (e.g. `{ !job.isActive }`); when it
+        // returns true the run stops with a CancellationException. May be
+        // null (generation then always runs to completion).
+        shouldCancel: (() -> Boolean)? = null,
     ): RoutinePlan {
         val periodsPerDay = config.periodsPerDay.coerceIn(4, 10)
         val activeSemesters = config.activeSemesters
@@ -321,8 +350,33 @@ object RoutineGeneratorEngine {
         var entrySeq = 1
         var conflictSeq = 1
 
+        // Progress + cooperative cancellation (user fix, 2026-12-04): the
+        // generator used to run silently on the UI thread until it finished,
+        // so the screen froze. Work units are demands processed across the
+        // three loops below (teacher lock, practical blocks, theory), so the
+        // fraction reaches 1.0 when the run completes even when some classes
+        // legitimately cannot be placed (lab shortage).
+        val practicalDemandCount = sortedDemands.count { it.book.practicalClassesPerWeek > 0 }
+        val theoryDemandCount = sortedDemands.count { it.book.theoryClassesPerWeek > 0 }
+        val totalWork = sortedDemands.size + practicalDemandCount + theoryDemandCount
+        var workDone = 0
+        var practicalDone = 0
+        var theoryDone = 0
+        fun reportProgress(stage: String) {
+            onProgress?.invoke(
+                RoutineGenerationProgress(stage, workDone, totalWork, entries.size, conflicts.size)
+            )
+        }
+        fun checkCancelled() {
+            if (shouldCancel?.invoke() == true) throw CancellationException("Routine generation cancelled")
+        }
+        reportProgress("Starting…")
+
         // 1. Lock one teacher per Group+Subject and schedule Practical (Lab) blocks first
-        for (demand in sortedDemands) {
+        for ((lockIdx, demand) in sortedDemands.withIndex()) {
+            workDone = lockIdx + 1
+            if ((lockIdx + 1) % 100 == 0) reportProgress("Locking teachers…")
+            checkCancelled()
             val key = GroupSubjectKey(
                 department = demand.department,
                 shift = demand.shift,
@@ -709,8 +763,12 @@ object RoutineGeneratorEngine {
             return false
         }
         for (demand in sortedDemands) {
+            checkCancelled()
             val practicalHours = demand.book.practicalClassesPerWeek
             if (practicalHours <= 0) continue
+            practicalDone++
+            workDone = sortedDemands.size + practicalDone
+            if (practicalDone % 10 == 0) reportProgress("Placing practical blocks…")
 
             val key = GroupSubjectKey(demand.department, demand.shift, demand.semester, demand.group, demand.book.subjectCode)
             val teacher = lockedTeacherMap[key] ?: continue
@@ -1352,8 +1410,12 @@ object RoutineGeneratorEngine {
         }
 
         for (demand in theoryDemands) {
+            checkCancelled()
             val theoryHours = demand.book.theoryClassesPerWeek
             if (theoryHours <= 0) continue
+            theoryDone++
+            workDone = sortedDemands.size + practicalDemandCount + theoryDone
+            if (theoryDone % 10 == 0) reportProgress("Placing theory classes…")
 
             val key = GroupSubjectKey(demand.department, demand.shift, demand.semester, demand.group, demand.book.subjectCode)
             var teacher = lockedTeacherMap[key] ?: continue
@@ -1718,6 +1780,9 @@ object RoutineGeneratorEngine {
                 )
             )
         }
+
+        workDone = totalWork
+        reportProgress("Checking the routine…")
 
         return RoutinePlan(
             id = "master_6m",
