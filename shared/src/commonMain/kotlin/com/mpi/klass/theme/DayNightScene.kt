@@ -1,5 +1,6 @@
 package com.mpi.klass.theme
 
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -159,6 +160,15 @@ fun DayNightScene(
             repeatMode = RepeatMode.Reverse,
         ),
         label = "CloudDrift2",
+    )
+    val celestialFloatDp by ambientTransition.animateFloat(
+        initialValue = -4f,
+        targetValue = 4f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(4200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "CelestialFloatDp",
     )
 
     val starAlphas = AmbientStars.mapIndexed { idx, star ->
@@ -329,7 +339,7 @@ fun DayNightScene(
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .offset(y = artCenterY - artSize / 2f)
+                .offset(y = artCenterY - artSize / 2f + celestialFloatDp.dp)
                 .size(artSize)
                 .clipToBounds()
                 .graphicsLayer {

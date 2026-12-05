@@ -410,7 +410,7 @@ Column(
                 targetState = overlayTab,
                 modifier = Modifier
                     .fillMaxSize()
-                    .zIndex(20f),
+                    .zIndex(30f),
                 transitionSpec = { minimalScreenTransform(initialState, targetState) },
                 label = "GuestOverlayTabTransition",
             ) { tab ->
