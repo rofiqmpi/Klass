@@ -1,10 +1,13 @@
 package com.mpi.klass
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,6 +16,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -54,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mpi.klass.theme.AutoModeIcon
 import com.mpi.klass.theme.BackArrowIcon
 import com.mpi.klass.theme.ProSectionLabel
 import com.mpi.klass.theme.MinimalMenuList
@@ -63,6 +68,7 @@ import com.mpi.klass.theme.CalendarDaysIcon
 import com.mpi.klass.theme.CheckIcon
 import com.mpi.klass.theme.ChevronRightIcon
 import com.mpi.klass.theme.CloseIcon
+import com.mpi.klass.theme.DarkModeIcon
 import com.mpi.klass.theme.DayNightScene
 import com.mpi.klass.theme.DoorOpenIcon
 import com.mpi.klass.theme.DownloadIcon
@@ -70,6 +76,7 @@ import com.mpi.klass.theme.FeatureAccent
 import com.mpi.klass.theme.GraduationCapIcon
 import com.mpi.klass.theme.InfoCircleIcon
 import com.mpi.klass.theme.KlassFeaturePalette
+import com.mpi.klass.theme.LightModeIcon
 import com.mpi.klass.theme.LocationDotIcon
 import com.mpi.klass.theme.LoginIcon
 import com.mpi.klass.theme.LogoutIcon
@@ -81,7 +88,7 @@ import com.mpi.klass.theme.RefreshIcon
 import com.mpi.klass.theme.ShieldIcon
 import com.mpi.klass.theme.TelegramAnimatedIcon
 import com.mpi.klass.theme.ThemeMode
-import com.mpi.klass.theme.nextThemeMode
+import com.mpi.klass.theme.nextThemeModeCycle
 import com.mpi.klass.theme.TrashCanIcon
 import com.mpi.klass.theme.UsersGroupIcon
 import kotlinx.coroutines.launch
@@ -415,50 +422,260 @@ fun AppearanceSubScreen(
     onNotifications: () -> Unit,
 ) {
     AppBackHandler(enabled = true) { onBack() }
-    Box(modifier = Modifier.fillMaxSize()) {
+
+    val cs = MaterialTheme.colorScheme
+    val topControlBg = cs.surface.copy(alpha = 0.86f)
+    val dockBg = cs.surface.copy(alpha = 0.92f)
+    val dockBorder = cs.outlineVariant.copy(alpha = 0.65f)
+
+    val modeDescription = when (currentThemeMode) {
+        ThemeMode.LIGHT -> "পরিষ্কার ও উজ্জ্বল রঙের থিম".localized()
+        ThemeMode.DARK -> "কম আলোতে আরামদায়ক গাঢ় থিম".localized()
+        ThemeMode.DEFAULT -> "ডিভাইসের থিম সেটিং অনুসরণ করুন".localized()
+    }
+    val activeModeIcon = when (currentThemeMode) {
+        ThemeMode.LIGHT -> LightModeIcon
+        ThemeMode.DARK -> DarkModeIcon
+        ThemeMode.DEFAULT -> AutoModeIcon
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val bottomDockPadding = if (maxHeight > 660.dp) 36.dp else 16.dp
+
+        // Non-interactive celestial sky & illustration (Light = Sun, Dark = Moon, Default = Sun + Moon).
         DayNightScene(
+            themeMode = currentThemeMode,
             isDark = isDark,
-            onToggleTheme = { onThemeModeChange(nextThemeMode(isDark)) },
             modifier = Modifier.fillMaxSize(),
         )
-        // Floating round back button (top-start).
-        Box(
+
+        // Responsive Top Floating Header Bar (Back, Title Pill, Notifications).
+        Row(
             modifier = Modifier
+                .align(Alignment.TopCenter)
                 .statusBarsPadding()
-                .padding(start = 8.dp, top = 8.dp)
-                .size(48.dp)
-                .clip(CircleShape)
-                .background(Color.Black.copy(alpha = 0.20f))
-                .clickable(onClick = onBack)
-                .testTag("appearance_back_button"),
-            contentAlignment = Alignment.Center,
+                .widthIn(max = 900.dp)
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                imageVector = BackArrowIcon,
-                contentDescription = "Back",
-                tint = Color.White,
-                modifier = Modifier.size(22.dp),
-            )
+            Surface(
+                onClick = onBack,
+                shape = CircleShape,
+                color = topControlBg,
+                border = BorderStroke(1.dp, dockBorder),
+                modifier = Modifier
+                    .size(48.dp)
+                    .testTag("appearance_back_button"),
+            ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    Icon(
+                        imageVector = BackArrowIcon,
+                        contentDescription = "Back",
+                        tint = cs.onSurface,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+
+            Surface(
+                shape = CircleShape,
+                color = topControlBg,
+                border = BorderStroke(1.dp, dockBorder),
+            ) {
+                Text(
+                    text = "থিম ও প্রদর্শন".localized(),
+                    fontFamily = hindSiliguri,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                )
+            }
+
+            Surface(
+                onClick = onNotifications,
+                shape = CircleShape,
+                color = topControlBg,
+                border = BorderStroke(1.dp, dockBorder),
+                modifier = Modifier
+                    .size(48.dp)
+                    .testTag("appearance_notifications_button"),
+            ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    Icon(
+                        imageVector = NotificationIcon,
+                        contentDescription = "Notifications",
+                        tint = cs.onSurface,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
         }
-        // Floating round notifications button (top-end).
-        Box(
+
+        // Lower-center floating theme control dock (centered & bounded for both Mobile and Web).
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = dockBg,
+            border = BorderStroke(1.dp, dockBorder),
+            tonalElevation = 6.dp,
+            shadowElevation = 0.dp,
             modifier = Modifier
-                .align(Alignment.TopEnd)
-                .statusBarsPadding()
-                .padding(end = 8.dp, top = 8.dp)
-                .size(48.dp)
-                .clip(CircleShape)
-                .background(Color.Black.copy(alpha = 0.20f))
-                .clickable(onClick = onNotifications)
-                .testTag("appearance_notifications_button"),
-            contentAlignment = Alignment.Center,
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = bottomDockPadding)
+                .widthIn(max = 460.dp)
+                .fillMaxWidth(),
         ) {
-            Icon(
-                imageVector = NotificationIcon,
-                contentDescription = "Notifications",
-                tint = Color.White,
-                modifier = Modifier.size(22.dp),
-            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = cs.primaryContainer,
+                        modifier = Modifier.size(44.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                            Icon(
+                                imageVector = activeModeIcon,
+                                contentDescription = null,
+                                tint = cs.onPrimaryContainer,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = currentThemeMode.getDisplayName().localized(),
+                            fontFamily = hindSiliguri,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = modeDescription,
+                            fontFamily = hindSiliguri,
+                            fontSize = 12.5.sp,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
+                    Surface(
+                        onClick = { onThemeModeChange(nextThemeModeCycle(currentThemeMode)) },
+                        shape = RoundedCornerShape(16.dp),
+                        color = cs.primary,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("appearance_cycle_theme_button"),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                imageVector = RefreshIcon,
+                                contentDescription = "থিম পরিবর্তন".localized(),
+                                tint = cs.onPrimary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = "থিম পরিবর্তন".localized(),
+                                fontFamily = hindSiliguri,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = cs.onPrimary,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+
+                // 3-Mode Theme Selector Pills (Light, Dark, Default).
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val modes = listOf(
+                        Triple(ThemeMode.LIGHT, "লাইট".localized(), LightModeIcon) to "appearance_mode_light",
+                        Triple(ThemeMode.DARK, "ডার্ক".localized(), DarkModeIcon) to "appearance_mode_dark",
+                        Triple(ThemeMode.DEFAULT, "ডিফল্ট".localized(), AutoModeIcon) to "appearance_mode_default",
+                    )
+
+                    modes.forEach { (spec, tag) ->
+                        val (mode, label, icon) = spec
+                        val selected = mode == currentThemeMode
+                        val pillBg by animateColorAsState(
+                            targetValue = if (selected) cs.primaryContainer else cs.surfaceContainerHigh,
+                            animationSpec = tween(220),
+                            label = "ThemePillBg_${mode.name}",
+                        )
+                        val pillContent by animateColorAsState(
+                            targetValue = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                            animationSpec = tween(220),
+                            label = "ThemePillFg_${mode.name}",
+                        )
+                        val pillBorder by animateColorAsState(
+                            targetValue = if (selected) cs.primary.copy(alpha = 0.65f) else cs.outlineVariant.copy(alpha = 0.45f),
+                            animationSpec = tween(220),
+                            label = "ThemePillBorder_${mode.name}",
+                        )
+
+                        Surface(
+                            onClick = { onThemeModeChange(mode) },
+                            shape = RoundedCornerShape(16.dp),
+                            color = pillBg,
+                            border = BorderStroke(if (selected) 1.5.dp else 1.dp, pillBorder),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 50.dp)
+                                .testTag(tag),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = mode.getDisplayName().localized(),
+                                    tint = pillContent,
+                                    modifier = Modifier.size(17.dp),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = label,
+                                    fontFamily = hindSiliguri,
+                                    fontSize = 13.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = pillContent,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
