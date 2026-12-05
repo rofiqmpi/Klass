@@ -639,7 +639,7 @@ internal fun FacebookProfileContent(
                     // The former About tab is replaced by the profile edit action.
                     Row(
                         modifier = Modifier
-                            .fillMaxWidth()
+                            .fillMaxWidth(),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
