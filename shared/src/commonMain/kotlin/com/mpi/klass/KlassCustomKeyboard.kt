@@ -49,10 +49,8 @@ import com.mpi.klass.theme.KlassFeaturePalette
 import com.mpi.klass.theme.ShieldIcon
 
 internal enum class LoginInputField {
-    NAME,
     EMAIL,
     PASSWORD,
-    CONFIRM_PASSWORD,
 }
 
 internal enum class CustomKeyboardTab(
@@ -121,7 +119,6 @@ internal fun KlassCustomKeyboard(
     activeField: LoginInputField,
     isDark: Boolean,
     hindSiliguri: FontFamily,
-    isSignUpMode: Boolean = false,
     onInsertText: (String) -> Unit,
     onBackspace: () -> Unit,
     onClearField: () -> Unit,
@@ -134,7 +131,7 @@ internal fun KlassCustomKeyboard(
     }
     var isShifted by remember { mutableStateOf(false) }
 
-    val accent = if (activeField == LoginInputField.EMAIL || activeField == LoginInputField.NAME) {
+    val accent = if (activeField == LoginInputField.EMAIL) {
         KlassFeaturePalette.routine(isDark).primary
     } else {
         KlassFeaturePalette.teaching(isDark).primary
@@ -258,11 +255,10 @@ internal fun KlassCustomKeyboard(
                 }
             }
 
-            // Contextual Quick-Insert Ribbon (Email domains, Name badge, or Unique Rare Symbols)
+            // Contextual Quick-Insert Ribbon (Email domains or Unique Rare Symbols)
             val quickTokens = when (activeField) {
-                LoginInputField.NAME -> emptyList()
                 LoginInputField.EMAIL -> KlassKeyboardLayouts.emailQuickSnippets
-                LoginInputField.PASSWORD, LoginInputField.CONFIRM_PASSWORD -> KlassKeyboardLayouts.passwordQuickSymbols
+                LoginInputField.PASSWORD -> KlassKeyboardLayouts.passwordQuickSymbols
             }
             Row(
                 modifier = Modifier
@@ -288,11 +284,10 @@ internal fun KlassCustomKeyboard(
                             modifier = Modifier.size(11.dp),
                         )
                         Text(
-                            text = when (activeField) {
-                                LoginInputField.NAME -> "নাম".localized()
-                                LoginInputField.EMAIL -> "ইমেইল".localized()
-                                LoginInputField.PASSWORD -> "পাসওয়ার্ড".localized()
-                                LoginInputField.CONFIRM_PASSWORD -> "পাসওয়ার্ড নিশ্চিত করুন".localized()
+                            text = if (activeField == LoginInputField.EMAIL) {
+                                "ইমেইল".localized()
+                            } else {
+                                "পাসওয়ার্ড".localized()
                             },
                             fontFamily = hindSiliguri,
                             fontSize = 10.5.sp,
@@ -563,25 +558,19 @@ internal fun KlassCustomKeyboard(
                 )
 
                 KeyboardActionKey(
-                    label = when (activeField) {
-                        LoginInputField.EMAIL -> "@"
-                        LoginInputField.NAME -> if (isShifted) "a" else "A"
-                        else -> "✦"
-                    },
+                    label = if (activeField == LoginInputField.EMAIL) "@" else "✦",
                     bg = actionKeyBg,
                     contentColor = accent,
                     borderSubtle = borderSubtle,
                     modifier = Modifier.weight(0.95f),
                     onClick = {
-                        when (activeField) {
-                            LoginInputField.EMAIL -> onInsertText("@")
-                            LoginInputField.NAME -> isShifted = !isShifted
-                            else -> {
-                                currentTab = if (currentTab == CustomKeyboardTab.SPECIAL_SYMBOLS) {
-                                    CustomKeyboardTab.EMOJIS
-                                } else {
-                                    CustomKeyboardTab.SPECIAL_SYMBOLS
-                                }
+                        if (activeField == LoginInputField.EMAIL) {
+                            onInsertText("@")
+                        } else {
+                            currentTab = if (currentTab == CustomKeyboardTab.SPECIAL_SYMBOLS) {
+                                CustomKeyboardTab.EMOJIS
+                            } else {
+                                CustomKeyboardTab.SPECIAL_SYMBOLS
                             }
                         }
                     },
@@ -622,11 +611,10 @@ internal fun KlassCustomKeyboard(
                         horizontalArrangement = Arrangement.Center,
                     ) {
                         Text(
-                            text = when (activeField) {
-                                LoginInputField.NAME -> "পরবর্তী".localized()
-                                LoginInputField.EMAIL -> "পরবর্তী".localized()
-                                LoginInputField.PASSWORD -> if (isSignUpMode) "পরবর্তী".localized() else "লগইন".localized()
-                                LoginInputField.CONFIRM_PASSWORD -> "সাইন আপ".localized()
+                            text = if (activeField == LoginInputField.EMAIL) {
+                                "পরবর্তী".localized()
+                            } else {
+                                "লগইন".localized()
                             },
                             fontFamily = hindSiliguri,
                             fontSize = 12.sp,

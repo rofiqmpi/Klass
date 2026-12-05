@@ -94,7 +94,8 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 
 sealed interface AppScreen {
-    data object Welcome : AppScreen
+    data class Welcome(val openLogin: Boolean = false) : AppScreen
+    data object TeacherSignUp : AppScreen
     data object GuestHome : AppScreen
     data class RoleHome(
         val role: UserRole = UserRole.ADMIN,
@@ -167,7 +168,7 @@ fun App(
                             )
                         } else {
                             clearUserSession()
-                            AppScreen.Welcome
+                            AppScreen.Welcome()
                         }
                     }
                     else -> {
@@ -180,11 +181,15 @@ fun App(
                     }
                 }
             } catch (_: Exception) {
-                AppScreen.Welcome
+                AppScreen.Welcome()
             }
         )
     }
-    val activeLanguage = if (currentScreen is AppScreen.Welcome) AppLanguage.BENGALI else AppLanguage.ENGLISH
+    val activeLanguage = if (currentScreen is AppScreen.Welcome || currentScreen is AppScreen.TeacherSignUp) {
+        AppLanguage.BENGALI
+    } else {
+        AppLanguage.ENGLISH
+    }
     SideEffect { AppStrings.updateLanguageState(activeLanguage) }
     var activeErrorType by remember { mutableStateOf<ErrorImageType?>(null) }
     var lastErrorType by remember { mutableStateOf(ErrorImageType.GENERAL_ERROR) }
@@ -355,7 +360,7 @@ fun App(
                 val adminStatus = RoleConfig.getAdminStatusFromFirestore(session.email)
                 if (adminStatus == AdminStatus.DECLINED) {
                     clearUserSession()
-                    currentScreen = AppScreen.Welcome
+                    currentScreen = AppScreen.Welcome()
                 } else {
                     // Admin setup is only name + phone: prompt for the phone
                     // when a returning admin has not set one yet.
@@ -520,40 +525,6 @@ fun App(
         }
     }
 
-    fun launchTeacherSignUp(
-        nameInput: String,
-        emailInput: String,
-        passwordInput: String,
-        confirmPasswordInput: String,
-    ) {
-        isLoadingOverlay = true
-        coroutineScope.launch {
-            when (val res = RoleConfig.signUpTeacher(nameInput, emailInput, passwordInput, confirmPasswordInput)) {
-                is EmailPasswordLoginResult.Success -> {
-                    saveUserSession(
-                        UserSession(
-                            role = res.role.name,
-                            email = res.email,
-                            name = res.name,
-                            photoUrl = res.photoUrl,
-                        )
-                    )
-                    triggerWelcomePush(res.name, "Teacher")
-                    openAuthenticatedScreen(
-                        role = res.role,
-                        email = res.email,
-                        name = res.name,
-                        photoUrl = res.photoUrl,
-                        showPasswordSetup = false,
-                    )
-                }
-                is EmailPasswordLoginResult.Error -> {
-                    isLoadingOverlay = false
-                    showError(res.errorType, res.detail)
-                }
-            }
-        }
-    }
 
     fun launchGuestMode() {
         isLoadingOverlay = true
@@ -576,11 +547,11 @@ fun App(
         clearStudentLocalSetup()
         cancelAllClassPushNotifications()
         onSignOutGoogle()
-        currentScreen = AppScreen.Welcome
+        currentScreen = AppScreen.Welcome()
     }
 
     fun navigateBackToWelcomeWithoutSignOut() {
-        currentScreen = AppScreen.Welcome
+        currentScreen = AppScreen.Welcome()
     }
 
     AppTheme(themeMode = themeMode) {
@@ -598,7 +569,7 @@ fun App(
                     transitionSpec = { minimalScreenTransform(targetState !is AppScreen.Welcome) },
                 ) { screen ->
                     when (screen) {
-                        AppScreen.Welcome -> {
+                        is AppScreen.Welcome -> {
                             CompositionLocalProvider(LocalAppLanguage provides AppLanguage.BENGALI) {
                                 WelcomeScreen(
                                     currentThemeMode = themeMode,
@@ -608,17 +579,63 @@ fun App(
                                     },
                                     currentLanguage = AppLanguage.BENGALI,
                                     onLanguageChange = {},
+                                    initialLoginStage = screen.openLogin,
                                     onGuestClick = { launchGuestMode() },
                                     onStudentClick = { launchStudentLocalSetup() },
-                                    onTeacherClick = {},
+                                    onTeacherClick = { currentScreen = AppScreen.TeacherSignUp },
                                     onAdminClick = { launchRoleSignIn(UserRole.ADMIN) },
                                     onEmailPasswordLogin = { emailInput, passwordInput ->
                                         launchEmailPasswordLogin(emailInput, passwordInput)
                                     },
-                                    onTeacherSignUp = { nameInput, emailInput, passwordInput, confirmPasswordInput ->
-                                        launchTeacherSignUp(nameInput, emailInput, passwordInput, confirmPasswordInput)
-                                    },
                                     onCloseApp = onCloseApp,
+                                )
+                            }
+                        }
+
+                        AppScreen.TeacherSignUp -> {
+                            CompositionLocalProvider(
+                                LocalAppLanguage provides AppLanguage.BENGALI,
+                                LocalKlassMinimal provides true,
+                            ) {
+                                TeacherSignUpScreen(
+                                    hindSiliguri = welcomeBengaliFont,
+                                    isDark = isDark,
+                                    onSubmit = { nameInput, emailInput, passwordInput, confirmPasswordInput ->
+                                        RoleConfig.signUpTeacher(
+                                            name = nameInput,
+                                            email = emailInput,
+                                            password = passwordInput,
+                                            confirmPassword = confirmPasswordInput,
+                                        )
+                                    },
+                                    onSuccess = { res ->
+                                        saveUserSession(
+                                            UserSession(
+                                                role = res.role.name,
+                                                email = res.email,
+                                                name = res.name,
+                                                photoUrl = res.photoUrl,
+                                            )
+                                        )
+                                        triggerWelcomePush(res.name, "Teacher")
+                                        isLoadingOverlay = true
+                                        openAuthenticatedScreen(
+                                            role = res.role,
+                                            email = res.email,
+                                            name = res.name,
+                                            photoUrl = res.photoUrl,
+                                            showPasswordSetup = false,
+                                        )
+                                    },
+                                    onAuthFailure = { errorType, detail ->
+                                        showError(errorType, detail)
+                                    },
+                                    onAlreadyHaveAccount = {
+                                        currentScreen = AppScreen.Welcome(openLogin = true)
+                                    },
+                                    onBackToWelcome = {
+                                        currentScreen = AppScreen.Welcome(openLogin = false)
+                                    },
                                 )
                             }
                         }
@@ -852,7 +869,7 @@ fun App(
                             errorType = activeErrorType ?: lastErrorType,
                             errorDetail = lastErrorDetail,
                             isDark = isDark,
-                            fontFamily = if (currentScreen is AppScreen.Welcome) welcomeBengaliFont else hindSiliguri,
+                            fontFamily = if (currentScreen is AppScreen.Welcome || currentScreen is AppScreen.TeacherSignUp) welcomeBengaliFont else hindSiliguri,
                             onDismiss = {
                                 activeErrorType = null
                                 lastErrorDetail = null
@@ -864,7 +881,7 @@ fun App(
                 // Designed Floating Toast Overlay
                 AppToastHost(
                     isDark = isDark,
-                    hindSiliguri = if (currentScreen is AppScreen.Welcome) welcomeBengaliFont else hindSiliguri,
+                    hindSiliguri = if (currentScreen is AppScreen.Welcome || currentScreen is AppScreen.TeacherSignUp) welcomeBengaliFont else hindSiliguri,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .zIndex(120f),

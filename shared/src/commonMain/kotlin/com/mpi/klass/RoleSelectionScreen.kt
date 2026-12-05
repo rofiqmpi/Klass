@@ -62,9 +62,9 @@ fun RoleSelectionScreen(
                 onClick = onStudentClick,
             )
 
-            // 2. Teacher Button
+            // 2. Teacher Sign Up Button
             RoleButton(
-                text = "শিক্ষক".localized(),
+                text = "শিক্ষক সাইন আপ".localized(),
                 painter = Res.drawable.teacher,
                 isDark = isDark,
                 fontFamily = hindSiliguri,
@@ -95,7 +95,7 @@ fun RoleSelectionScreen(
 
 
                 Text(
-                    text = "আপনার অ্যাকাউন্ট ক্যাটাগরি নির্বাচন করুন। দয়া করে ভুল তথ্য দেওয়া থেকে বিরত থাকুন।".localized(),
+                    text = "শিক্ষার্থী রুটিন সেটআপ, শিক্ষক সাইন আপ অথবা অনুমোদিত এডমিন প্রবেশ বেছে নিন।".localized(),
                     style = MaterialTheme.typography.bodySmall,
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.Medium,
