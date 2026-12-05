@@ -1,0 +1,77 @@
+name: Cleanup old releases
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Select DELETE_OLD_RELEASES to remove all but the latest release"
+        required: true
+        type: choice
+        options:
+          - NO
+          - DELETE_OLD_RELEASES
+
+permissions:
+  contents: write
+
+jobs:
+  cleanup:
+    name: Keep latest release in both repositories
+    runs-on: ubuntu-latest
+    steps:
+      - name: Confirm cleanup request
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          if [ "$CONFIRM" != "DELETE_OLD_RELEASES" ]; then
+            echo "::error::Cleanup confirmation was not provided."
+            exit 1
+          fi
+
+      - name: Delete older Klass releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="rofiqmpi/Klass"
+          releases=$(gh release list --repo "$repo" --limit 1000 --json tagName,isLatest,isDraft)
+          latest_count=$(jq '[.[] | select(.isLatest == true)] | length' <<< "$releases")
+          if [ "$latest_count" -ne 1 ]; then
+            echo "::error::Expected exactly one latest release in $repo; found $latest_count."
+            exit 1
+          fi
+          latest_tag=$(jq -r '.[] | select(.isLatest == true) | .tagName' <<< "$releases")
+          echo "Keeping $repo release $latest_tag."
+          while IFS= read -r tag; do
+            [ -n "$tag" ] || continue
+            gh release delete "$tag" --repo "$repo" --yes
+          done < <(jq -r '.[] | select(.isLatest == false and .isDraft == false) | .tagName' <<< "$releases")
+
+      - name: Delete older Klass-Releases releases
+        env:
+          GH_TOKEN: ${{ secrets.PUBLIC_RELEASE_TOKEN }}
+          TARGET_RELEASE_REPO: ${{ secrets.PUBLIC_RELEASE_REPO }}
+        run: |
+          set -euo pipefail
+          expected_repo="rofiqmpi/Klass-Releases"
+          if [ "$TARGET_RELEASE_REPO" != "$expected_repo" ]; then
+            echo "::error::PUBLIC_RELEASE_REPO must be set to $expected_repo."
+            exit 1
+          fi
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Configure the PUBLIC_RELEASE_TOKEN Actions secret."
+            exit 1
+          fi
+          repo="$TARGET_RELEASE_REPO"
+          releases=$(gh release list --repo "$repo" --limit 1000 --json tagName,isLatest,isDraft)
+          latest_count=$(jq '[.[] | select(.isLatest == true)] | length' <<< "$releases")
+          if [ "$latest_count" -ne 1 ]; then
+            echo "::error::Expected exactly one latest release in $repo; found $latest_count."
+            exit 1
+          fi
+          latest_tag=$(jq -r '.[] | select(.isLatest == true) | .tagName' <<< "$releases")
+          echo "Keeping $repo release $latest_tag."
+          while IFS= read -r tag; do
+            [ -n "$tag" ] || continue
+            gh release delete "$tag" --repo "$repo" --yes
+          done < <(jq -r '.[] | select(.isLatest == false and .isDraft == false) | .tagName' <<< "$releases")
