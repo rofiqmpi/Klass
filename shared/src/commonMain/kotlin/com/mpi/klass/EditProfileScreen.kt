@@ -232,7 +232,6 @@ fun EditProfileContent(
     hasLoginPassword: Boolean = false,
     onOverlayStateChange: (Boolean) -> Unit = {},
     onAvatarClick: () -> Unit,
-    onCoverPhotoClick: () -> Unit = {},
     onPasswordSetupClick: () -> Unit = {},
     onOpenTeachingPrefs: (() -> Unit)? = null,
     onViewProfileClick: () -> Unit,
@@ -451,107 +450,16 @@ fun EditProfileContent(
                         Spacer(modifier = Modifier.height(topContentPadding))
                     }
 
-                    val coverHeight = 150.dp
-                    val shoulderOverlap = 24.dp
-                    val avatarSize = 140.dp
-                    val heroTotalHeight = 210.dp
+                    val avatarSize = 96.dp
                     val camBtnBg = cs.surfaceContainerHigh
-                    val camBtnBorder = cs.outlineVariant
                     val camIconTint = cs.onSurface
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(heroTotalHeight),
-                    ) {
-                        // Cover Photo layer strictly underneath shoulder and avatar
+                        // Centered 96dp circular avatar with change-photo badge
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .height(coverHeight)
-                                .align(Alignment.TopCenter)
-                                .zIndex(0f)
-                                .clipToBounds()
-                                .clickable { onCoverPhotoClick() },
-                        ) {
-                            val resolvedCover = resolveProfileImageModel(coverPhotoUrl)
-                            if (resolvedCover != null) {
-                                AsyncImage(
-                                    model = resolvedCover,
-                                    contentDescription = "কভার ফটো".localized(),
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            } else {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(cs.surfaceContainerLow)
-                                        .padding(bottom = shoulderOverlap + 24.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    ) {
-                                        Icon(
-                                            imageVector = CameraIcon,
-                                            contentDescription = null,
-                                            tint = cs.onSurfaceVariant.copy(alpha = 0.72f),
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                        Text(
-                                            text = "কভার ফটো যোগ করুন".localized(),
-                                            color = cs.onSurfaceVariant.copy(alpha = 0.80f),
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            fontFamily = hindSiliguri,
-                                        )
-                                    }
-                                }
-                            }
-
-                            Surface(
-                                onClick = onCoverPhotoClick,
-                                shape = CircleShape,
-                                color = camBtnBg,
-                                shadowElevation = 0.dp,
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .padding(end = 14.dp, bottom = shoulderOverlap + 12.dp)
-                                    .size(38.dp)
-                                    .testTag("edit_cover_photo_button"),
-                            ) {
-                                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                    Icon(
-                                        imageVector = CameraIcon,
-                                        contentDescription = "কভার ফটো".localized(),
-                                        tint = camIconTint,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                            }
-                        }
-
-                        // Rounded Glass Shoulder overlapping cover bottom (sits cleanly above cover layer)
-                        Surface(
-                            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-                            color = heroGlassBg,
-                            shadowElevation = 0.dp,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(heroTotalHeight - (coverHeight - shoulderOverlap))
-                                .align(Alignment.BottomCenter)
-                                .zIndex(1f),
-                        ) {}
-
-                        // Centered Circular Avatar straddling the curved Cover/Sheet seam (topmost layer)
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .padding(bottom = 12.dp)
+                                .align(Alignment.CenterHorizontally)
+                                .statusBarsPadding()
                                 .size(avatarSize)
-                                .zIndex(2f),
+                                .padding(top = 24.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Surface(
@@ -605,7 +513,6 @@ fun EditProfileContent(
                                 }
                             }
                         }
-                    }
 
                     // ── SECTION 1: INTRO ──
                     FbAccordionSection(
@@ -664,7 +571,7 @@ fun EditProfileContent(
 
                     // ── SECTION 2: CATEGORY / ACADEMIC (Students & Teachers) ──
                     if (role != UserRole.ADMIN) {
-                        SocialSectionDividerBand(isDark = isDark, height = 8.dp)
+                        Spacer(Modifier.height(24.dp))
                         FbAccordionSection(
                             title = "ক্যাটাগরি".localized(),
                             icon = GraduationCapIcon,
@@ -781,7 +688,7 @@ fun EditProfileContent(
                     }
 
                     // ── SECTION 3: PERSONAL DETAILS (Location, Home, Blood, Contact, Personal) ──
-                    SocialSectionDividerBand(isDark = isDark, height = 8.dp)
+                    Spacer(Modifier.height(24.dp))
                     FbAccordionSection(
                         title = "ব্যক্তিগত বিবরণ".localized(),
                         icon = IdCardIcon,
@@ -1036,7 +943,7 @@ fun EditProfileContent(
                     }
 
                     // ── SECTION 4: SECURITY & PASSWORD ──
-                    SocialSectionDividerBand(isDark = isDark, height = 8.dp)
+                    Spacer(Modifier.height(24.dp))
                     FbAccordionSection(
                         title = "নিরাপত্তা ও পাসওয়ার্ড".localized(),
                         icon = ShieldIcon,
