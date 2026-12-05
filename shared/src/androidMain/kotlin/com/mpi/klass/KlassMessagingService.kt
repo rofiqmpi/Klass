@@ -8,6 +8,7 @@ private const val FCM_TAG = "KlassMessagingService"
 
 class KlassMessagingService : FirebaseMessagingService() {
 
+    @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
     override fun onNewToken(token: String) {
         super.onNewToken(token)
         Log.d(FCM_TAG, "Refreshed FCM token: $token")

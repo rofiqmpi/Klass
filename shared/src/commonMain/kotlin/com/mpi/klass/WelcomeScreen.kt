@@ -96,9 +96,9 @@ import com.mpi.klass.theme.NotificationIcon
 import com.mpi.klass.theme.PaletteIcon
 import com.mpi.klass.theme.PersonIcon
 import com.mpi.klass.theme.RegistrationIcon
+import androidx.compose.foundation.layout.heightIn
 import com.mpi.klass.theme.RightArrowIcon
 import com.mpi.klass.theme.ShieldIcon
-import com.mpi.klass.theme.SparkleIcon
 import com.mpi.klass.theme.ThemeMode
 import com.mpi.klass.theme.getHindSiliguriFontFamily
 import klass.shared.generated.resources.Res
@@ -131,6 +131,7 @@ fun WelcomeScreen(
     onTeacherClick: () -> Unit = {},
     onAdminClick: () -> Unit = {},
     onEmailPasswordLogin: (email: String, password: String) -> Unit = { _, _ -> },
+    onTeacherSignUp: (name: String, email: String, password: String, confirmPassword: String) -> Unit = { _, _, _, _ -> },
     onCloseApp: () -> Unit = {},
 ) {
     val systemInDark = isSystemInDarkTheme()
@@ -173,8 +174,11 @@ fun WelcomeScreen(
     var showSupportDialog by remember { mutableStateOf(value = false) }
     var welcomeStage by remember { mutableStateOf(value = WelcomeStage.INITIAL) }
     val isLoginMode = welcomeStage == WelcomeStage.EMAIL_LOGIN
+    var isTeacherSignUpMode by remember { mutableStateOf(false) }
+    var nameText by remember { mutableStateOf("") }
     var emailText by remember { mutableStateOf("") }
     var passwordText by remember { mutableStateOf("") }
+    var confirmPasswordText by remember { mutableStateOf("") }
     var activeLoginField by remember { mutableStateOf<LoginInputField?>(null) }
     val isCustomKeyboardVisible = isLoginMode && activeLoginField != null
 
@@ -186,16 +190,39 @@ fun WelcomeScreen(
 
     fun submitEmailPasswordLogin() {
         val cleanEmail = emailText.trim().lowercase()
-        if (cleanEmail.isBlank() || passwordText.isBlank()) {
-            showToast("অনুগ্রহ করে ইমেইল ও পাসওয়ার্ড লিখুন".localized(currentLanguage))
-            return
+        if (isTeacherSignUpMode) {
+            val cleanName = nameText.trim()
+            if (cleanName.isBlank()) {
+                showToast("অনুগ্রহ করে আপনার নাম লিখুন".localized(currentLanguage))
+                return
+            }
+            if (cleanEmail.isBlank() || passwordText.isBlank() || confirmPasswordText.isBlank()) {
+                showToast("অনুগ্রহ করে সব তথ্য পূরণ করুন".localized(currentLanguage))
+                return
+            }
+            if (!cleanEmail.contains("@") || !cleanEmail.contains(".")) {
+                showToast("সঠিক ইমেইল ঠিকানা লিখুন".localized(currentLanguage))
+                return
+            }
+            val pwdErr = validateLoginPassword(passwordText, confirmPasswordText, cleanEmail)
+            if (pwdErr != null) {
+                showToast(pwdErr.localized(currentLanguage))
+                return
+            }
+            activeLoginField = null
+            onTeacherSignUp(cleanName, cleanEmail, passwordText, confirmPasswordText)
+        } else {
+            if (cleanEmail.isBlank() || passwordText.isBlank()) {
+                showToast("অনুগ্রহ করে ইমেইল ও পাসওয়ার্ড লিখুন".localized(currentLanguage))
+                return
+            }
+            if (!cleanEmail.contains("@") || !cleanEmail.contains(".")) {
+                showToast("সঠিক ইমেইল ঠিকানা লিখুন".localized(currentLanguage))
+                return
+            }
+            activeLoginField = null
+            onEmailPasswordLogin(cleanEmail, passwordText)
         }
-        if (!cleanEmail.contains("@") || !cleanEmail.contains(".")) {
-            showToast("সঠিক ইমেইল ঠিকানা লিখুন".localized(currentLanguage))
-            return
-        }
-        activeLoginField = null
-        onEmailPasswordLogin(cleanEmail, passwordText)
     }
 
     var lastBackPressTime by remember { mutableStateOf(0L) }
@@ -579,8 +606,15 @@ fun WelcomeScreen(
                                     hindSiliguri = hindSiliguri,
                                     buttonHorizontalPadding = buttonHorizontalPadding,
                                     currentLanguage = currentLanguage,
+                                    isSignUpMode = isTeacherSignUpMode,
+                                    onToggleMode = { signUp ->
+                                        isTeacherSignUpMode = signUp
+                                        activeLoginField = null
+                                    },
+                                    nameText = nameText,
                                     emailText = emailText,
                                     passwordText = passwordText,
+                                    confirmPasswordText = confirmPasswordText,
                                     activeField = activeLoginField,
                                     isCustomKeyboardVisible = isCustomKeyboardVisible,
                                     onSelectField = { field ->
@@ -596,7 +630,12 @@ fun WelcomeScreen(
                                     buttonHorizontalPadding = buttonHorizontalPadding,
                                     currentLanguage = currentLanguage,
                                     onStudentClick = onStudentClick,
-                                    onTeacherClick = onTeacherClick,
+                                    onTeacherClick = {
+                                        onTeacherClick()
+                                        isTeacherSignUpMode = true
+                                        activeLoginField = null
+                                        welcomeStage = WelcomeStage.EMAIL_LOGIN
+                                    },
                                     onAdminClick = onAdminClick,
                                 )
                             }
@@ -615,37 +654,52 @@ fun WelcomeScreen(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Column(modifier = Modifier.fillMaxWidth()) {
-                                Spacer(modifier = Modifier.height(12.dp))
+                                Spacer(modifier = Modifier.height(8.dp))
                                 KlassCustomKeyboard(
                                     activeField = activeLoginField ?: LoginInputField.EMAIL,
                                     isDark = isDark,
                                     hindSiliguri = hindSiliguri,
+                                    isSignUpMode = isTeacherSignUpMode,
                                     onInsertText = { token ->
-                                        if (activeLoginField == LoginInputField.EMAIL) {
-                                            emailText += token
-                                        } else {
-                                            passwordText += token
+                                        when (activeLoginField) {
+                                            LoginInputField.NAME -> nameText += token
+                                            LoginInputField.EMAIL -> emailText += token
+                                            LoginInputField.PASSWORD -> passwordText += token
+                                            LoginInputField.CONFIRM_PASSWORD -> confirmPasswordText += token
+                                            null -> {}
                                         }
                                     },
                                     onBackspace = {
-                                        if (activeLoginField == LoginInputField.EMAIL) {
-                                            emailText = popLastKeyboardToken(emailText)
-                                        } else {
-                                            passwordText = popLastKeyboardToken(passwordText)
+                                        when (activeLoginField) {
+                                            LoginInputField.NAME -> nameText = popLastKeyboardToken(nameText)
+                                            LoginInputField.EMAIL -> emailText = popLastKeyboardToken(emailText)
+                                            LoginInputField.PASSWORD -> passwordText = popLastKeyboardToken(passwordText)
+                                            LoginInputField.CONFIRM_PASSWORD -> confirmPasswordText = popLastKeyboardToken(confirmPasswordText)
+                                            null -> {}
                                         }
                                     },
                                     onClearField = {
-                                        if (activeLoginField == LoginInputField.EMAIL) {
-                                            emailText = ""
-                                        } else {
-                                            passwordText = ""
+                                        when (activeLoginField) {
+                                            LoginInputField.NAME -> nameText = ""
+                                            LoginInputField.EMAIL -> emailText = ""
+                                            LoginInputField.PASSWORD -> passwordText = ""
+                                            LoginInputField.CONFIRM_PASSWORD -> confirmPasswordText = ""
+                                            null -> {}
                                         }
                                     },
                                     onNextOrSubmit = {
-                                        if (activeLoginField == LoginInputField.EMAIL) {
-                                            activeLoginField = LoginInputField.PASSWORD
-                                        } else {
-                                            submitEmailPasswordLogin()
+                                        when (activeLoginField) {
+                                            LoginInputField.NAME -> activeLoginField = LoginInputField.EMAIL
+                                            LoginInputField.EMAIL -> activeLoginField = LoginInputField.PASSWORD
+                                            LoginInputField.PASSWORD -> {
+                                                if (isTeacherSignUpMode) {
+                                                    activeLoginField = LoginInputField.CONFIRM_PASSWORD
+                                                } else {
+                                                    submitEmailPasswordLogin()
+                                                }
+                                            }
+                                            LoginInputField.CONFIRM_PASSWORD -> submitEmailPasswordLogin()
+                                            null -> {}
                                         }
                                     },
                                     onDismiss = { activeLoginField = null },
@@ -884,6 +938,7 @@ fun WelcomeScreen(
                         welcomeStage = if (isLoginMode) {
                             WelcomeStage.INITIAL
                         } else {
+                            isTeacherSignUpMode = false
                             WelcomeStage.EMAIL_LOGIN
                         }
                     },
@@ -934,12 +989,12 @@ fun WelcomeScreen(
                     Triple(
                         LoginIcon,
                         supportAccent,
-                        "ইমেইল ও পাসওয়ার্ড লগইন" to "উপরের 'লগইন' বাটনে ট্যাপ করে নিবন্ধিত ইমেইল ও পাসওয়ার্ড দিয়ে সরাসরি প্রবেশ করুন।",
+                        "শিক্ষক সাইন ইন ও সাইন আপ" to "শিক্ষক হিসেবে 'শুরু করুন > শিক্ষক' অথবা উপরের 'লগইন' বাটন থেকে ইমেইল ও পাসওয়ার্ড দিয়ে সাইন ইন বা নতুন সাইন আপ করুন।",
                     ),
                     Triple(
                         LockIcon,
                         supportAccent,
-                        "পাসওয়ার্ড সেট ও পরিবর্তন" to "প্রথমবার 'শুরু করুন' দিয়ে Google Sign-In করলে পাসওয়ার্ড সেট করার অপশন পাবেন। পরে যেকোনো রোলের প্রোফাইল থেকেও পাসওয়ার্ড পরিবর্তন করা যায়।",
+                        "এডমিন ও শিক্ষার্থী প্রবেশ" to "শিক্ষার্থীদের জন্য কোনো সাইন ইন প্রয়োজন নেই। শুধুমাত্র ডাটাবেসে অনুমোদিত এডমিনরাই Google অথেনটিকেশনের মাধ্যমে এডমিন হিসেবে প্রবেশ করতে পারবেন।",
                     ),
                     Triple(
                         CrownIcon,
@@ -951,14 +1006,13 @@ fun WelcomeScreen(
 
             val features = remember {
                 listOf(
-                    Triple(CrownIcon, supportAccent, "রোল-ভিত্তিক নিরাপদ সাইন-ইন" to "শিক্ষার্থী, শিক্ষক ও এডমিনদের জন্য Google Sign-In এবং অতিথিদের জন্য সহজ গেস্ট মোড সুবিধা।"),
+                    Triple(CrownIcon, supportAccent, "রোল-ভিত্তিক নিরাপদ প্রবেশ" to "শিক্ষার্থীদের জন্য ঝামেলামুক্ত রুটিন সেটআপ, শিক্ষকদের সাইন ইন/সাইন আপ এবং অনুমোদিত এডমিনদের Google অথেনটিকেশন।"),
                     Triple(BookIcon, supportAccent, "স্মার্ট ক্লাস রুটিন" to "সেমিস্টার, শিফট, ডিপার্টমেন্ট ও সেকশন অনুযায়ী সম্পূর্ণ ক্লাস রুটিন টেবিল এক নজরে দেখার সুবিধা।"),
-                    Triple(SparkleIcon, supportAccent, "এআই স্টাডি অ্যাসিস্ট্যান্ট" to "পড়াশোনা, কোডিং, অ্যাসাইনমেন্ট ও যেকোনো একাডেমিক প্রশ্নোত্তরের জন্য তাৎক্ষণিক স্মার্ট এআই সহায়তা।"),
                     Triple(NotificationIcon, supportAccent, "নোটিশ বোর্ড ও নোটিফিকেশন" to "ইনস্টিটিউট ও ডিপার্টমেন্টের জরুরি নোটিশ, পরীক্ষার সময়সূচি ও আপডেট রিয়েল-টাইমে জানা।"),
                     Triple(GraduationCapIcon, supportAccent, "বুকস লাইব্রেরি ও ক্লাসরুম" to "সেমিস্টার ভিত্তিক পাঠ্যবই, লেকচার নোট ও অনলাইন ক্লাসরুম সংক্রান্ত প্রয়োজনীয় তথ্য।"),
                     Triple(PersonIcon, supportAccent, "শিক্ষকবৃন্দের ডিরেক্টরি" to "ডিপার্টমেন্টের সম্মানিত শিক্ষকগণের তালিকা এবং প্রয়োজনীয় যোগাযোগের তথ্য।"),
-                    Triple(ShieldIcon, supportAccent, "ক্লাউড প্রোফাইল ও অটো জিপিএস সিঙ্ক" to "গ্যালারি থেকে প্রোফাইল ছবি আপলোড, নাম ও রোল সংরক্ষণ, ব্লাড গ্রুপ (ডোনার তথ্য) এবং অবস্থান পরিবর্তন বা অনলাইনে আসলে অটো জিপিএস ঠিকানা সিঙ্ক।"),
-                    Triple(AwardIcon, supportAccent, "এডমিন কন্ট্রোল প্যানেল" to "নতুন এডমিন রিকোয়েস্ট অনুমোদন (Approve/Decline) এবং রোল-ভিত্তিক সাইন-ইন নিয়ন্ত্রণ ব্যবস্থা।"),
+                    Triple(ShieldIcon, supportAccent, "প্রোফাইল ও ব্লাড ডোনার তথ্য" to "প্রোফাইল ছবি আপলোড, নাম ও যোগাযোগ সংরক্ষণ এবং গোপনীয়তা নিয়ন্ত্রণ সুবিধা।"),
+                    Triple(AwardIcon, supportAccent, "এডমিন কন্ট্রোল প্যানেল" to "অনুমোদিত এডমিনদের জন্য রুটিন জেনারেশন, প্রকাশনা এবং শিক্ষক সাইন-ইন নিয়ন্ত্রণ ব্যবস্থা।"),
                     Triple(PaletteIcon, supportAccent, "স্মার্ট থিম সুবিধা" to "লাইট, ডার্ক ও সিস্টেম ডিফল্ট থিম ব্যবহারের সুবিধা।"),
                 )
             }
@@ -1253,12 +1307,11 @@ fun WelcomeScreen(
             val borderSubtle = MaterialTheme.colorScheme.outlineVariant
             val points = remember {
                 listOf(
-                    "গোপনীয়তা ও সুরক্ষা" to "শিক্ষার্থী ও শিক্ষকগণের অ্যাকাউন্টের গোপনীয়তা এবং ব্যক্তিগত তথ্য সম্পূর্ণ সুরক্ষিত রাখা হয়।",
-                    "নিরাপদ সাইন-ইন" to "নিরাপদ ও ভেরিফাইড অথেনটিকেশন ব্যবস্থার মাধ্যমে আপনার অ্যাকাউন্ট সুরক্ষিত থাকে।",
-                    "এআই স্টাডি সহায়তা" to "জেনারেটিভ এআই অ্যাসিস্ট্যান্ট শিক্ষার্থীদের পড়াশোনা, রুটিন এবং একাডেমিক প্রশ্নোত্তরে সহায়তা করে।",
-                    "অফিশিয়াল নোটিশ" to "প্রতিষ্ঠান ও ডিপার্টমেন্টের জরুরি নোটিশ এবং রুটিন নিয়মিত আপডেট করা হয়।",
+                    "গোপনীয়তা ও সুরক্ষা" to "শিক্ষার্থী, শিক্ষক ও এডমিনদের তথ্য এবং ব্যক্তিগত গোপনীয়তা সম্পূর্ণ সুরক্ষিত রাখা হয়।",
+                    "নিরাপদ অথেনটিকেশন" to "ডাটাবেসে অনুমোদিত এডমিনদের জন্য Google অথেনটিকেশন এবং শিক্ষকদের জন্য নিরাপদ সাইন ইন ও সাইন আপ ব্যবস্থা রয়েছে।",
+                    "অফিশিয়াল নোটিশ ও রুটিন" to "প্রতিষ্ঠান ও ডিপার্টমেন্টের জরুরি নোটিশ এবং ক্লাস রুটিন নিয়মিত আপডেট করা হয়।",
                     "নিয়মাবলী ও শৃঙ্খলা" to "অ্যাপ ব্যবহারের সময় প্রাতিষ্ঠানিক নিয়মকানুন ও শালীনতা বজায় রাখা বাধ্যতামূলক।",
-                    "সেবা আপডেট" to "শিক্ষার্থীদের সুবিধার্থে অ্যাপে নতুন ফিচার ও আপডেট নিয়মিত যুক্ত করা হবে।"
+                    "সেবা আপডেট" to "শিক্ষার্থী ও শিক্ষকদের সুবিধার্থে অ্যাপে নতুন ফিচার ও আপডেট নিয়মিত যুক্ত করা হবে।"
                 )
             }
 
@@ -1450,22 +1503,24 @@ private fun EmailLoginPanel(
     hindSiliguri: FontFamily,
     buttonHorizontalPadding: androidx.compose.ui.unit.Dp,
     currentLanguage: AppLanguage,
+    isSignUpMode: Boolean,
+    onToggleMode: (Boolean) -> Unit,
+    nameText: String,
     emailText: String,
     passwordText: String,
+    confirmPasswordText: String,
     activeField: LoginInputField?,
     isCustomKeyboardVisible: Boolean,
     onSelectField: (LoginInputField) -> Unit,
     onLoginSubmit: () -> Unit,
 ) {
-    val emailAccent = KlassFeaturePalette.routine(isDark).primary
-    val passwordAccent = KlassFeaturePalette.routine(isDark).primary
-    val loginAccent = KlassFeaturePalette.routine(isDark).primary
-
+    val accent = KlassFeaturePalette.routine(isDark).primary
     val bgColor = MaterialTheme.colorScheme.surfaceContainerLow
     val textColor = MaterialTheme.colorScheme.onSurface
     val placeholderColor = if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B)
 
     var passwordVisible by remember { mutableStateOf(false) }
+    var confirmPasswordVisible by remember { mutableStateOf(false) }
 
     val cursorTransition = rememberInfiniteTransition(label = "custom_login_cursor")
     val cursorAlpha by cursorTransition.animateFloat(
@@ -1478,6 +1533,11 @@ private fun EmailLoginPanel(
         label = "cursor_blink",
     )
 
+    val nameScroll = rememberScrollState()
+    LaunchedEffect(nameText.length, activeField) {
+        nameScroll.animateScrollTo(nameScroll.maxValue)
+    }
+
     val emailScroll = rememberScrollState()
     LaunchedEffect(emailText.length, activeField) {
         emailScroll.animateScrollTo(emailScroll.maxValue)
@@ -1488,52 +1548,201 @@ private fun EmailLoginPanel(
         passwordScroll.animateScrollTo(passwordScroll.maxValue)
     }
 
-    val emailFocused = activeField == LoginInputField.EMAIL
-    val passwordFocused = activeField == LoginInputField.PASSWORD
+    val confirmScroll = rememberScrollState()
+    LaunchedEffect(confirmPasswordText.length, activeField, confirmPasswordVisible) {
+        confirmScroll.animateScrollTo(confirmScroll.maxValue)
+    }
+
+    val cardHeight = if (isSignUpMode) 44.dp else 50.dp
+    val fieldSpacing = if (isSignUpMode) 8.dp else 12.dp
     val maskedPassword = remember(passwordText, passwordVisible) {
         if (passwordVisible) passwordText else "•".repeat(countDisplayGlyphs(passwordText))
+    }
+    val maskedConfirm = remember(confirmPasswordText, confirmPasswordVisible) {
+        if (confirmPasswordVisible) confirmPasswordText else "•".repeat(countDisplayGlyphs(confirmPasswordText))
     }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = buttonHorizontalPadding),
+            .padding(horizontal = buttonHorizontalPadding)
+            .then(
+                if (isSignUpMode && isCustomKeyboardVisible) {
+                    Modifier.heightIn(max = 265.dp).verticalScroll(rememberScrollState())
+                } else {
+                    Modifier
+                }
+            ),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(fieldSpacing),
     ) {
-        // 1. Email Input Button Card (Tapping opens KlassCustomKeyboard instead of system IME)
-        val emailBorderWidth = if (emailFocused) 1.75.dp else 1.dp
-        val emailBorder = emailAccent.copy(alpha = if (emailFocused) 0.92f else if (isDark) 0.42f else 0.34f)
+        // Segmented Sign In / Sign Up Switch (Teacher only)
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = bgColor,
+            border = BorderStroke(1.dp, accent.copy(alpha = if (isDark) 0.35f else 0.25f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(40.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                listOf(
+                    Triple(false, "সাইন ইন".localized(currentLanguage), "login_mode_signin_tab"),
+                    Triple(true, "সাইন আপ".localized(currentLanguage), "login_mode_signup_tab"),
+                ).forEach { (tabSignUp, tabLabel, tabTag) ->
+                    val selected = isSignUpMode == tabSignUp
+                    Surface(
+                        onClick = { onToggleMode(tabSignUp) },
+                        shape = RoundedCornerShape(9.dp),
+                        color = if (selected) accent else Color.Transparent,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxSize()
+                            .testTag(tabTag),
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                            Text(
+                                text = tabLabel,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = hindSiliguri,
+                                color = if (selected) Color.White else textColor,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Name Input Card (Sign Up mode only)
+        if (isSignUpMode) {
+            val nameFocused = activeField == LoginInputField.NAME
+            Surface(
+                onClick = { onSelectField(LoginInputField.NAME) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(cardHeight)
+                    .testTag("login_name_input"),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(
+                    if (nameFocused) 1.75.dp else 1.dp,
+                    accent.copy(alpha = if (nameFocused) 0.92f else if (isDark) 0.42f else 0.34f),
+                ),
+                color = bgColor,
+                shadowElevation = if (nameFocused) 4.dp else 2.dp,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(accent.copy(alpha = if (nameFocused) (if (isDark) 0.14f else 0.09f) else (if (isDark) 0.08f else 0.05f)))
+                        .padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = accent.copy(alpha = if (isDark) 0.20f else 0.12f),
+                        modifier = Modifier.size(30.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                            Icon(
+                                imageVector = PersonIcon,
+                                contentDescription = "আপনার নাম".localized(currentLanguage),
+                                tint = accent,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .horizontalScroll(nameScroll),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (nameText.isEmpty()) {
+                            if (nameFocused) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(2.dp)
+                                        .height(17.dp)
+                                        .background(accent.copy(alpha = cursorAlpha)),
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                            }
+                            Text(
+                                text = "আপনার নাম".localized(currentLanguage),
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = hindSiliguri,
+                                color = placeholderColor,
+                                maxLines = 1,
+                            )
+                        } else {
+                            Text(
+                                text = nameText,
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = hindSiliguri,
+                                color = textColor,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                            if (nameFocused) {
+                                Spacer(modifier = Modifier.width(1.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .width(2.dp)
+                                        .height(17.dp)
+                                        .background(accent.copy(alpha = cursorAlpha)),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Email Input Card
+        val emailFocused = activeField == LoginInputField.EMAIL
         Surface(
             onClick = { onSelectField(LoginInputField.EMAIL) },
             modifier = Modifier
                 .fillMaxWidth()
-                .height(50.dp)
+                .height(cardHeight)
                 .testTag("login_email_input"),
             shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(emailBorderWidth, emailBorder),
+            border = BorderStroke(
+                if (emailFocused) 1.75.dp else 1.dp,
+                accent.copy(alpha = if (emailFocused) 0.92f else if (isDark) 0.42f else 0.34f),
+            ),
             color = bgColor,
             shadowElevation = if (emailFocused) 4.dp else 2.dp,
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(emailAccent.copy(alpha = if (emailFocused) (if (isDark) 0.14f else 0.09f) else (if (isDark) 0.08f else 0.05f)))
+                    .background(accent.copy(alpha = if (emailFocused) (if (isDark) 0.14f else 0.09f) else (if (isDark) 0.08f else 0.05f)))
                     .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = emailAccent.copy(alpha = if (isDark) 0.20f else 0.12f),
-                    modifier = Modifier.size(34.dp),
+                    color = accent.copy(alpha = if (isDark) 0.20f else 0.12f),
+                    modifier = Modifier.size(if (isSignUpMode) 30.dp else 34.dp),
                 ) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                         Icon(
                             imageVector = EnvelopeSolidIcon,
                             contentDescription = "ইমেইল".localized(currentLanguage),
-                            tint = emailAccent,
-                            modifier = Modifier.size(18.dp),
+                            tint = accent,
+                            modifier = Modifier.size(if (isSignUpMode) 16.dp else 18.dp),
                         )
                     }
                 }
@@ -1550,13 +1759,13 @@ private fun EmailLoginPanel(
                                 modifier = Modifier
                                     .width(2.dp)
                                     .height(18.dp)
-                                    .background(emailAccent.copy(alpha = cursorAlpha)),
+                                    .background(accent.copy(alpha = cursorAlpha)),
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                         }
                         Text(
                             text = "ইমেইল".localized(currentLanguage),
-                            fontSize = 15.5.sp,
+                            fontSize = if (isSignUpMode) 14.5.sp else 15.5.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = hindSiliguri,
                             color = placeholderColor,
@@ -1565,7 +1774,7 @@ private fun EmailLoginPanel(
                     } else {
                         Text(
                             text = emailText,
-                            fontSize = 15.5.sp,
+                            fontSize = if (isSignUpMode) 14.5.sp else 15.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             fontFamily = hindSiliguri,
                             color = textColor,
@@ -1578,7 +1787,7 @@ private fun EmailLoginPanel(
                                 modifier = Modifier
                                     .width(2.dp)
                                     .height(18.dp)
-                                    .background(emailAccent.copy(alpha = cursorAlpha)),
+                                    .background(accent.copy(alpha = cursorAlpha)),
                             )
                         }
                     }
@@ -1586,39 +1795,41 @@ private fun EmailLoginPanel(
             }
         }
 
-        // 2. Password Input Button Card (Tapping opens KlassCustomKeyboard instead of system IME)
-        val passwordBorderWidth = if (passwordFocused) 1.75.dp else 1.dp
-        val passwordBorder = passwordAccent.copy(alpha = if (passwordFocused) 0.92f else if (isDark) 0.42f else 0.34f)
+        // Password Input Card
+        val passwordFocused = activeField == LoginInputField.PASSWORD
         Surface(
             onClick = { onSelectField(LoginInputField.PASSWORD) },
             modifier = Modifier
                 .fillMaxWidth()
-                .height(50.dp)
+                .height(cardHeight)
                 .testTag("login_password_input"),
             shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(passwordBorderWidth, passwordBorder),
+            border = BorderStroke(
+                if (passwordFocused) 1.75.dp else 1.dp,
+                accent.copy(alpha = if (passwordFocused) 0.92f else if (isDark) 0.42f else 0.34f),
+            ),
             color = bgColor,
             shadowElevation = if (passwordFocused) 4.dp else 2.dp,
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(passwordAccent.copy(alpha = if (passwordFocused) (if (isDark) 0.14f else 0.09f) else (if (isDark) 0.08f else 0.05f)))
+                    .background(accent.copy(alpha = if (passwordFocused) (if (isDark) 0.14f else 0.09f) else (if (isDark) 0.08f else 0.05f)))
                     .padding(start = 14.dp, end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = passwordAccent.copy(alpha = if (isDark) 0.20f else 0.12f),
-                    modifier = Modifier.size(34.dp),
+                    color = accent.copy(alpha = if (isDark) 0.20f else 0.12f),
+                    modifier = Modifier.size(if (isSignUpMode) 30.dp else 34.dp),
                 ) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                         Icon(
                             imageVector = LockIcon,
                             contentDescription = "পাসওয়ার্ড".localized(currentLanguage),
-                            tint = passwordAccent,
-                            modifier = Modifier.size(18.dp),
+                            tint = accent,
+                            modifier = Modifier.size(if (isSignUpMode) 16.dp else 18.dp),
                         )
                     }
                 }
@@ -1635,13 +1846,13 @@ private fun EmailLoginPanel(
                                 modifier = Modifier
                                     .width(2.dp)
                                     .height(18.dp)
-                                    .background(passwordAccent.copy(alpha = cursorAlpha)),
+                                    .background(accent.copy(alpha = cursorAlpha)),
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                         }
                         Text(
                             text = "পাসওয়ার্ড".localized(currentLanguage),
-                            fontSize = 15.5.sp,
+                            fontSize = if (isSignUpMode) 14.5.sp else 15.5.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = hindSiliguri,
                             color = placeholderColor,
@@ -1650,7 +1861,7 @@ private fun EmailLoginPanel(
                     } else {
                         Text(
                             text = maskedPassword,
-                            fontSize = 15.5.sp,
+                            fontSize = if (isSignUpMode) 14.5.sp else 15.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             fontFamily = hindSiliguri,
                             color = textColor,
@@ -1663,7 +1874,7 @@ private fun EmailLoginPanel(
                                 modifier = Modifier
                                     .width(2.dp)
                                     .height(18.dp)
-                                    .background(passwordAccent.copy(alpha = cursorAlpha)),
+                                    .background(accent.copy(alpha = cursorAlpha)),
                             )
                         }
                     }
@@ -1678,30 +1889,134 @@ private fun EmailLoginPanel(
                     Icon(
                         imageVector = if (passwordVisible) EyeOffIcon else EyeIcon,
                         contentDescription = if (passwordVisible) "Hide password" else "Show password",
-                        tint = passwordAccent,
+                        tint = accent,
                         modifier = Modifier.size(18.dp),
                     )
                 }
             }
         }
 
-        // 3. Login Action Button Card (Identical 3rd card in RoleSelectionScreen)
-        val loginBorder = loginAccent.copy(alpha = if (isDark) 0.42f else 0.34f)
+        // Confirm Password Input Card (Sign Up mode only)
+        if (isSignUpMode) {
+            val confirmFocused = activeField == LoginInputField.CONFIRM_PASSWORD
+            Surface(
+                onClick = { onSelectField(LoginInputField.CONFIRM_PASSWORD) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(cardHeight)
+                    .testTag("login_confirm_password_input"),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(
+                    if (confirmFocused) 1.75.dp else 1.dp,
+                    accent.copy(alpha = if (confirmFocused) 0.92f else if (isDark) 0.42f else 0.34f),
+                ),
+                color = bgColor,
+                shadowElevation = if (confirmFocused) 4.dp else 2.dp,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(accent.copy(alpha = if (confirmFocused) (if (isDark) 0.14f else 0.09f) else (if (isDark) 0.08f else 0.05f)))
+                        .padding(start = 14.dp, end = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = accent.copy(alpha = if (isDark) 0.20f else 0.12f),
+                        modifier = Modifier.size(30.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                            Icon(
+                                imageVector = ShieldIcon,
+                                contentDescription = "পাসওয়ার্ড নিশ্চিত করুন".localized(currentLanguage),
+                                tint = accent,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .horizontalScroll(confirmScroll),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (confirmPasswordText.isEmpty()) {
+                            if (confirmFocused) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(2.dp)
+                                        .height(17.dp)
+                                        .background(accent.copy(alpha = cursorAlpha)),
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                            }
+                            Text(
+                                text = "পাসওয়ার্ড নিশ্চিত করুন".localized(currentLanguage),
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = hindSiliguri,
+                                color = placeholderColor,
+                                maxLines = 1,
+                            )
+                        } else {
+                            Text(
+                                text = maskedConfirm,
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = hindSiliguri,
+                                color = textColor,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                            if (confirmFocused) {
+                                Spacer(modifier = Modifier.width(1.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .width(2.dp)
+                                        .height(17.dp)
+                                        .background(accent.copy(alpha = cursorAlpha)),
+                                )
+                            }
+                        }
+                    }
+
+                    androidx.compose.material3.IconButton(
+                        onClick = { confirmPasswordVisible = !confirmPasswordVisible },
+                        modifier = Modifier
+                            .size(44.dp)
+                            .testTag("login_confirm_password_toggle"),
+                    ) {
+                        Icon(
+                            imageVector = if (confirmPasswordVisible) EyeOffIcon else EyeIcon,
+                            contentDescription = if (confirmPasswordVisible) "Hide password" else "Show password",
+                            tint = accent,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        // Submit Action Button Card
+        val submitLabel = if (isSignUpMode) "সাইন আপ করুন".localized(currentLanguage) else "লগইন করুন".localized(currentLanguage)
+        val submitIcon = if (isSignUpMode) RegistrationIcon else LoginDoorIcon
         Surface(
             onClick = onLoginSubmit,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(50.dp)
+                .height(cardHeight)
                 .testTag("login_submit_button"),
             shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(1.dp, loginBorder),
+            border = BorderStroke(1.dp, accent.copy(alpha = if (isDark) 0.42f else 0.34f)),
             color = bgColor,
             shadowElevation = 0.dp,
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(loginAccent.copy(alpha = if (isDark) 0.08f else 0.05f))
+                    .background(accent.copy(alpha = if (isDark) 0.08f else 0.05f))
                     .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1712,22 +2027,22 @@ private fun EmailLoginPanel(
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = loginAccent.copy(alpha = if (isDark) 0.20f else 0.12f),
-                        modifier = Modifier.size(34.dp),
+                        color = accent.copy(alpha = if (isDark) 0.20f else 0.12f),
+                        modifier = Modifier.size(if (isSignUpMode) 30.dp else 34.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                             Icon(
-                                imageVector = LoginDoorIcon,
-                                contentDescription = "লগইন করুন".localized(currentLanguage),
-                                tint = loginAccent,
-                                modifier = Modifier.size(18.dp),
+                                imageVector = submitIcon,
+                                contentDescription = submitLabel,
+                                tint = accent,
+                                modifier = Modifier.size(if (isSignUpMode) 16.dp else 18.dp),
                             )
                         }
                     }
 
                     Text(
-                        text = "লগইন করুন".localized(currentLanguage),
-                        fontSize = 15.5.sp,
+                        text = submitLabel,
+                        fontSize = if (isSignUpMode) 14.5.sp else 15.5.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = hindSiliguri,
                         color = textColor,
@@ -1737,7 +2052,7 @@ private fun EmailLoginPanel(
                 Icon(
                     imageVector = ChevronRightIcon,
                     contentDescription = null,
-                    tint = loginAccent,
+                    tint = accent,
                     modifier = Modifier.size(16.dp),
                 )
             }
@@ -1758,7 +2073,7 @@ private fun EmailLoginPanel(
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Box(
                     modifier = Modifier
@@ -1768,9 +2083,13 @@ private fun EmailLoginPanel(
                 )
 
                 Text(
-                    text = "ইমেইল ও পাসওয়ার্ড ব্যবহার করে লগইন করুন। নতুন ব্যবহারকারী হলে শুরু করুন বাটন থেকে সাইন ইন করুন।".localized(currentLanguage),
+                    text = if (isSignUpMode) {
+                        "শিক্ষক হিসেবে নতুন অ্যাকাউন্ট খুলতে নাম, ইমেইল ও শক্তিশালী পাসওয়ার্ড দিন।".localized(currentLanguage)
+                    } else {
+                        "শিক্ষক অ্যাকাউন্টের ইমেইল ও পাসওয়ার্ড দিয়ে সাইন ইন করুন। নতুন হলে সাইন আপ ট্যাব ব্যবহার করুন।".localized(currentLanguage)
+                    },
                     style = MaterialTheme.typography.bodySmall,
-                    fontSize = 12.5.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                     fontFamily = hindSiliguri,
                     color = if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B),

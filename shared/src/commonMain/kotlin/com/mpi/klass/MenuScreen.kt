@@ -63,7 +63,6 @@ import com.mpi.klass.theme.CalendarDaysIcon
 import com.mpi.klass.theme.CheckIcon
 import com.mpi.klass.theme.ChevronRightIcon
 import com.mpi.klass.theme.CloseIcon
-import com.mpi.klass.theme.CrownIcon
 import com.mpi.klass.theme.DayNightScene
 import com.mpi.klass.theme.DoorOpenIcon
 import com.mpi.klass.theme.DownloadIcon
@@ -230,18 +229,10 @@ fun MenuScreen(
                 MenuTileSpec(
                     id = "admin_signin_control",
                     title = "Sign-in Controls".localized(currentLang),
-                    subtitle = "Role sign-in switches & access rules".localized(currentLang),
+                    subtitle = "Teacher sign-in & sign-up permission".localized(currentLang),
                     icon = ShieldIcon,
                     accent = KlassFeaturePalette.routine(isDark),
                     onClick = onSignInControlClick,
-                ),
-                MenuTileSpec(
-                    id = "admin_approvals",
-                    title = "Admin Approvals".localized(currentLang),
-                    subtitle = "Review pending admin requests".localized(currentLang),
-                    icon = CrownIcon,
-                    accent = KlassFeaturePalette.routine(isDark),
-                    onClick = onAdminApprovalsClick,
                 ),
             )
         }
@@ -370,8 +361,17 @@ fun MenuScreen(
                     hindSiliguri = hindSiliguri,
                 )
                 MinimalMenuList(
-                    items = if (role != null) {
-                        listOf(
+                    items = when (role) {
+                        UserRole.STUDENT -> listOf(
+                            MinimalMenuItemSpec(
+                                icon = LogoutIcon,
+                                label = "Exit Student Mode",
+                                accent = KlassFeaturePalette.routine(isDark).primary,
+                                testTag = "menu_logout_button",
+                                onClick = onSignOutClick,
+                            ),
+                        )
+                        UserRole.TEACHER, UserRole.ADMIN -> listOf(
                             MinimalMenuItemSpec(
                                 icon = LogoutIcon,
                                 label = "Sign Out",
@@ -387,8 +387,7 @@ fun MenuScreen(
                                 onClick = onDeleteAccountClick,
                             ),
                         )
-                    } else {
-                        listOf(
+                        null -> listOf(
                             MinimalMenuItemSpec(
                                 icon = LoginIcon,
                                 label = "Sign In",
@@ -498,7 +497,7 @@ fun SignInControlSubScreen(
 
     MinimalFullScreenSheet(
         title = "Sign-in Controls".localized(),
-        subtitle = "Role access switches".localized(),
+        subtitle = "Teacher access switch".localized(),
         levelLabel = "Menu › Admin",
         icon = ShieldIcon,
         accent = adminAccent.primary,
@@ -510,7 +509,7 @@ fun SignInControlSubScreen(
         if (isLoading) {
             KlassHeroAndToggleListSkeleton(
                 isDark = isDark,
-                rowCount = 3,
+                rowCount = 1,
                 showSwitchPills = true,
             )
         } else {
@@ -521,26 +520,14 @@ fun SignInControlSubScreen(
             ) {
                 Spacer(modifier = Modifier.height(10.dp))
                 ProSectionLabel(
-                    title = "Role Switches".localized(),
+                    title = "Teacher Access".localized(),
                     accent = adminAccent.primary,
                     hindSiliguri = hindSiliguri,
                 )
                 SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
                     SignInToggleRow(
-                        title = "Admin Sign-in".localized(),
-                        subtitle = "Requires approved admin account".localized(),
-                        icon = CrownIcon,
-                        accent = adminAccent.primary,
-                        isDark = isDark,
-                        checked = signInControl.adminSignInEnabled,
-                        enabled = !isUpdating,
-                        hindSiliguri = hindSiliguri,
-                        onToggle = { updateControl(signInControl.copy(adminSignInEnabled = it)) },
-                    )
-                    SocialInsetDivider(startIndent = 72.dp)
-                    SignInToggleRow(
-                        title = "Teacher Sign-in".localized(),
-                        subtitle = "Faculty routine & preference setup".localized(),
+                        title = "Teacher Sign-In & Sign-Up".localized(),
+                        subtitle = "Allow new teachers to sign up; existing teachers can always sign in.".localized(),
                         icon = GraduationCapIcon,
                         accent = KlassFeaturePalette.routine(isDark).primary,
                         isDark = isDark,
@@ -548,18 +535,6 @@ fun SignInControlSubScreen(
                         enabled = !isUpdating,
                         hindSiliguri = hindSiliguri,
                         onToggle = { updateControl(signInControl.copy(teacherSignInEnabled = it)) },
-                    )
-                    SocialInsetDivider(startIndent = 72.dp)
-                    SignInToggleRow(
-                        title = "Student Sign-in".localized(),
-                        subtitle = "Personal class routine & push alerts".localized(),
-                        icon = PersonIcon,
-                        accent = KlassFeaturePalette.routine(isDark).primary,
-                        isDark = isDark,
-                        checked = signInControl.studentSignInEnabled,
-                        enabled = !isUpdating,
-                        hindSiliguri = hindSiliguri,
-                        onToggle = { updateControl(signInControl.copy(studentSignInEnabled = it)) },
                     )
                 }
                 Spacer(modifier = Modifier.height(24.dp))
@@ -626,208 +601,6 @@ private fun SignInToggleRow(
                 checkedTrackColor = accent,
             ),
         )
-    }
-}
-
-@Composable
-fun AdminApprovalsSubScreen(
-    isDark: Boolean,
-    hindSiliguri: FontFamily,
-    onBack: () -> Unit,
-) {
-    val booksAccent = KlassFeaturePalette.routine(isDark)
-    val successAccent = KlassFeaturePalette.success(isDark)
-    val errorAccent = KlassFeaturePalette.error(isDark)
-    val coroutineScope = rememberCoroutineScope()
-    var pendingRequests by remember { mutableStateOf<List<AdminRequestItem>>(emptyList()) }
-    var isLoading by remember { mutableStateOf(true) }
-    var selectedItem by remember { mutableStateOf<AdminRequestItem?>(null) }
-    var processingEmail by remember { mutableStateOf<String?>(null) }
-    var processingAction by remember { mutableStateOf<String?>(null) }
-
-    fun refreshRequests() {
-        coroutineScope.launch {
-            isLoading = true
-            try {
-                pendingRequests = RoleConfig.fetchPendingAdminRequestsFromFirestore()
-            } finally {
-                isLoading = false
-            }
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        refreshRequests()
-    }
-
-    fun handleDecision(item: AdminRequestItem, approve: Boolean) {
-        processingEmail = item.email
-        processingAction = if (approve) "APPROVE" else "DECLINE"
-        coroutineScope.launch {
-            try {
-                RoleConfig.updateAdminRequestStatusInFirestore(
-                    item.email,
-                    if (approve) "APPROVED" else "DECLINED",
-                )
-                selectedItem = null
-            } finally {
-                processingEmail = null
-                processingAction = null
-                refreshRequests()
-            }
-        }
-    }
-
-    Box(modifier = Modifier.fillMaxSize()) {
-        MinimalFullScreenSheet(
-            title = "Admin Approvals".localized(),
-            subtitle = "${pendingRequests.size} pending request(s)",
-            levelLabel = "Menu › Admin",
-            icon = CrownIcon,
-            accent = booksAccent.primary,
-            isDark = isDark,
-            hindSiliguri = hindSiliguri,
-            onDismiss = onBack,
-            closeTestTag = "admin_approvals_back_button",
-            headerActions = {
-                KlassHeaderIconButton(
-                    icon = RefreshIcon,
-                    contentDescription = "Refresh".localized(),
-                    isDark = isDark,
-                    visualSize = 38.dp,
-                    isLoading = isLoading,
-                    onClick = { refreshRequests() },
-                )
-            },
-        ) {
-            when {
-                isLoading && pendingRequests.isEmpty() -> {
-                    KlassRowListSkeleton(
-                        isDark = isDark,
-                        showHeaderBar = true,
-                        showActionPill = true,
-                    )
-                }
-                pendingRequests.isEmpty() -> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 20.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        KlassEmptyState(
-                            icon = CrownIcon,
-                            title = "No Pending Requests".localized(),
-                            subtitle = "All admin verification requests have been reviewed.".localized(),
-                            accent = booksAccent.primary,
-                            isDark = isDark,
-                            hindSiliguri = hindSiliguri,
-                            actionLabel = "Refresh",
-                            onActionClick = { refreshRequests() },
-                        )
-                    }
-                }
-                else -> {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState()),
-                    ) {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        ProSectionLabel(
-                            title = "Tap applicant to inspect & decide".localized(),
-                            accent = booksAccent.primary,
-                            hindSiliguri = hindSiliguri,
-                        )
-                        SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
-                            pendingRequests.forEachIndexed { idx, item ->
-                                KlassNavigationRow(
-                                    title = item.name.ifBlank { "Admin Applicant" },
-                                    subtitle = item.email,
-                                    icon = CrownIcon,
-                                    accent = booksAccent.primary,
-                                    isDark = isDark,
-                                    hindSiliguri = hindSiliguri,
-                                    badgeText = "Pending",
-                                    badgeColor = booksAccent.primary,
-                                    onClick = { selectedItem = item },
-                                )
-                                if (idx < pendingRequests.lastIndex) {
-                                    SocialInsetDivider(startIndent = 72.dp)
-                                }
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(24.dp))
-                    }
-                }
-            }
-        }
-
-        // Level 2: Applicant Detail & Decision Sub-Sub-Screen
-        val activeItem = selectedItem
-        KlassSubScreenHost(visible = activeItem != null, zIndex = 50f) {
-            if (activeItem != null) {
-                val isItemProcessing = processingEmail == activeItem.email
-                MinimalFullScreenSheet(
-                    title = activeItem.name.ifBlank { "Admin Applicant" },
-                    subtitle = activeItem.email,
-                    levelLabel = "Menu › Approvals › Review",
-                    icon = CrownIcon,
-                    accent = booksAccent.primary,
-                    isDark = isDark,
-                    hindSiliguri = hindSiliguri,
-                    onDismiss = { if (!isItemProcessing) selectedItem = null },
-                    dismissEnabled = !isItemProcessing,
-                    headerActions = {
-                        KlassTonalButton(
-                            text = if (isItemProcessing && processingAction == "DECLINE") "..." else "Decline",
-                            accent = errorAccent.primary,
-                            isDark = isDark,
-                            hindSiliguri = hindSiliguri,
-                            height = 36.dp,
-                            enabled = processingEmail == null,
-                            onClick = { handleDecision(activeItem, approve = false) },
-                        )
-                        HeaderSavePillButton(
-                            text = if (isItemProcessing && processingAction == "APPROVE") "..." else "Approve",
-                            accent = successAccent.primary,
-                            isDark = isDark,
-                            hindSiliguri = hindSiliguri,
-                            isLoading = isItemProcessing && processingAction == "APPROVE",
-                            enabled = processingEmail == null,
-                            onClick = { handleDecision(activeItem, approve = true) },
-                        )
-                    },
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState()),
-                    ) {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
-                            KlassDetailFieldRow(
-                                label = "Applicant Email".localized(),
-                                value = activeItem.email,
-                                icon = ShieldIcon,
-                                accent = booksAccent.primary,
-                                isDark = isDark,
-                                hindSiliguri = hindSiliguri,
-                            )
-                            SocialInsetDivider(startIndent = 68.dp)
-                            KlassDetailFieldRow(
-                                label = "Permissions Granted on Approval".localized(),
-                                value = "Zed engine, Books library, Teachers & Sign-in Controls",
-                                icon = InfoCircleIcon,
-                                accent = successAccent.primary,
-                                isDark = isDark,
-                                hindSiliguri = hindSiliguri,
-                            )
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 

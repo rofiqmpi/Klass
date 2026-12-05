@@ -63,10 +63,8 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -270,7 +268,11 @@ fun ProfileScreen(
                 )
             }
             isLoadingProfile = false
-            hasLoginPassword = RoleConfig.hasPasswordSet(cleanEmail)
+            hasLoginPassword = if (role == UserRole.TEACHER) {
+                RoleConfig.hasPasswordSet(cleanEmail)
+            } else {
+                false
+            }
         } else {
             isLoadingProfile = false
         }
@@ -366,7 +368,7 @@ fun ProfileScreen(
         }
     }
 
-    if (showPasswordDialog && cleanEmail.isNotBlank()) {
+    if (showPasswordDialog && role == UserRole.TEACHER && cleanEmail.isNotBlank()) {
         LoginPasswordSetupDialog(
             email = cleanEmail,
             hasExistingPassword = hasLoginPassword,
@@ -757,7 +759,6 @@ private fun ProfileAllDetailsSections(
     hindSiliguri: FontFamily,
 ) {
     val cs = MaterialTheme.colorScheme
-    val clipboard = LocalClipboardManager.current
     val uriHandler = LocalUriHandler.current
     val bloodAccent = KlassFeaturePalette.blood(isDark)
 
@@ -766,11 +767,11 @@ private fun ProfileAllDetailsSections(
             ProfileFieldActionType.PHONE -> openPhoneDialer(field.value)
             ProfileFieldActionType.EMAIL -> runCatching { uriHandler.openUri("mailto:${field.value}") }
                 .onFailure {
-                    clipboard.setText(AnnotatedString(field.value))
+                    copyTextToClipboard(field.value, field.label)
                     showToast("কপি করা হয়েছে!".localized())
                 }
             ProfileFieldActionType.NONE -> {
-                clipboard.setText(AnnotatedString(field.value))
+                copyTextToClipboard(field.value, field.label)
                 showToast("কপি করা হয়েছে!".localized())
             }
         }
@@ -876,7 +877,6 @@ private fun ProfileDetailsSubScreen(
     hindSiliguri: FontFamily,
     onBack: () -> Unit,
 ) {
-    val clipboard = LocalClipboardManager.current
     val uriHandler = LocalUriHandler.current
 
     MinimalFullScreenSheet(
@@ -924,11 +924,11 @@ private fun ProfileDetailsSubScreen(
                                             ProfileFieldActionType.PHONE -> openPhoneDialer(field.value)
                                             ProfileFieldActionType.EMAIL -> runCatching { uriHandler.openUri("mailto:${field.value}") }
                                                 .onFailure {
-                                                    clipboard.setText(AnnotatedString(field.value))
+                                                    copyTextToClipboard(field.value, field.label)
                                                     showToast("কপি করা হয়েছে!".localized())
                                                 }
                                             ProfileFieldActionType.NONE -> {
-                                                clipboard.setText(AnnotatedString(field.value))
+                                                copyTextToClipboard(field.value, field.label)
                                                 showToast("কপি করা হয়েছে!".localized())
                                             }
                                         }

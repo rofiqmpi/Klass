@@ -4,14 +4,7 @@ import {
   setPersistence,
   browserLocalPersistence,
   GoogleAuthProvider,
-  EmailAuthProvider,
   signInWithPopup,
-  signInWithEmailAndPassword,
-  createUserWithEmailAndPassword,
-  reauthenticateWithCredential,
-      sendPasswordResetEmail,
-  updatePassword,
-  linkWithCredential,
   signOut,
   deleteUser
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
@@ -27,19 +20,12 @@ import {
   where,
   writeBatch
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
-import {
-  getAI,
-  GoogleAIBackend,
-  getGenerativeModel,
-  Schema
-} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-ai.js";
 
 const cfg = window.__KLASS_FIREBASE_CONFIG__ || {};
 const hasConfig = Boolean(cfg.apiKey && cfg.projectId);
 
 let firebaseApp = null;
 let auth = null;
-let aiService = null;
 const firestoreInstances = []; // [{ label: string, db: Firestore }]
 let lastWorkingDbIndex = 0;
 
@@ -79,12 +65,6 @@ function initFirebase() {
       });
     } catch (e) {
       console.warn("[KlassWebFirebase] Failed default Firestore init:", e);
-    }
-
-    try {
-      aiService = getAI(firebaseApp, { backend: new GoogleAIBackend() });
-    } catch (e) {
-      console.warn("[KlassWebFirebase] Failed Firebase AI init:", e);
     }
   } catch (e) {
     console.error("[KlassWebFirebase] Initialization error:", e);
@@ -216,33 +196,7 @@ window.__klassFirebase = {
     showWebToast(message);
   },
 
-  
-  
-      async hasPasswordProvider(onDone) {
-        try {
-          const user = await ensureAuthReady();
-          const hasPassword = !!user && Array.isArray(user.providerData) &&
-                user.providerData.some((p) => p.providerId === EmailAuthProvider.PROVIDER_ID);
-              onDone(JSON.stringify({ ok: true, hasPassword }));
-        } catch (e) {
-          onDone(JSON.stringify({ ok: false, error: String(e) }));
-        }
-      },
-
-      async sendPasswordResetEmail(email, onDone) {
-        if (!hasConfig || !auth) {
-          onDone(JSON.stringify({ ok: false, error: "WEB_FIREBASE_CONFIG_MISSING" }));
-          return;
-        }
-        try {
-          await sendPasswordResetEmail(auth, email.trim().toLowerCase());
-          onDone(JSON.stringify({ ok: true }));
-        } catch (e) {
-          onDone(JSON.stringify({ ok: false, error: mapAuthError(e) }));
-        }
-          },
-          
-        async authStatus(onDone) {
+  async authStatus(onDone) {
     try {
       const user = await ensureAuthReady();
       if (!user) {
@@ -295,79 +249,6 @@ window.__klassFirebase = {
       onDone(JSON.stringify({ ok: true }));
     } catch (e) {
       onDone(JSON.stringify({ ok: false, error: String(e) }));
-    }
-  },
-
-  async signInWithEmail(email, password, onDone) {
-    if (!hasConfig || !auth) {
-      onDone(JSON.stringify({ ok: false, errorCode: "WEB_FIREBASE_CONFIG_MISSING", error: "WEB_FIREBASE_CONFIG_MISSING" }));
-      return;
-    }
-    try {
-      const res = await signInWithEmailAndPassword(auth, email.trim().toLowerCase(), password);
-      const user = res.user;
-      onDone(JSON.stringify({
-        ok: true,
-        uid: user ? user.uid : "",
-        email: user && user.email ? user.email.trim().toLowerCase() : email.trim().toLowerCase(),
-        name: (user && user.displayName) || ""
-      }));
-    } catch (e) {
-      const mapped = mapAuthError(e);
-      onDone(JSON.stringify({ ok: false, errorCode: (e && e.code) || "", error: mapped }));
-    }
-  },
-
-  async createUserWithEmail(email, password, onDone) {
-    if (!hasConfig || !auth) {
-      onDone(JSON.stringify({ ok: false, error: "WEB_FIREBASE_CONFIG_MISSING" }));
-      return;
-    }
-    try {
-      const res = await createUserWithEmailAndPassword(auth, email.trim().toLowerCase(), password);
-      const user = res.user;
-      onDone(JSON.stringify({
-        ok: true,
-        uid: user ? user.uid : "",
-        email: user && user.email ? user.email.trim().toLowerCase() : email.trim().toLowerCase()
-      }));
-    } catch (e) {
-      onDone(JSON.stringify({ ok: false, errorCode: (e && e.code) || "", error: mapAuthError(e) }));
-    }
-  },
-
-  async setOrUpdateAuthPassword(email, newPassword, currentPassword, hasCurrent, onDone) {
-    if (!hasConfig || !auth) {
-      onDone(JSON.stringify({ ok: false, error: "WEB_FIREBASE_CONFIG_MISSING" }));
-      return;
-    }
-    try {
-      const user = await ensureAuthReady();
-      if (!user || (user.email || "").trim().toLowerCase() !== email.trim().toLowerCase()) {
-        onDone(JSON.stringify({ ok: false, error: "NO_ACTIVE_USER" }));
-        return;
-      }
-      const hasPasswordProvider = Array.isArray(user.providerData) &&
-        user.providerData.some((p) => p.providerId === EmailAuthProvider.PROVIDER_ID);
-
-      if (hasPasswordProvider) {
-        if (hasCurrent && currentPassword) {
-          try {
-            const cred = EmailAuthProvider.credential(email.trim().toLowerCase(), currentPassword);
-            await reauthenticateWithCredential(user, cred);
-          } catch (reErr) {
-            onDone(JSON.stringify({ ok: false, reauthFailed: true, error: mapAuthError(reErr) }));
-            return;
-          }
-        }
-        await updatePassword(user, newPassword);
-      } else {
-        const cred = EmailAuthProvider.credential(email.trim().toLowerCase(), newPassword);
-        await linkWithCredential(user, cred);
-      }
-      onDone(JSON.stringify({ ok: true }));
-    } catch (e) {
-      onDone(JSON.stringify({ ok: false, error: mapAuthError(e) }));
     }
   },
 
@@ -698,301 +579,6 @@ window.__klassFirebase = {
     } catch (_) {
       return false;
     }
-  },
-
-  async askZedAi(payloadJson, onChunk, onDone) {
-    if (!hasConfig || !firebaseApp) {
-      onDone(JSON.stringify({ ok: false, error: "WEB_FIREBASE_CONFIG_MISSING" }));
-      return;
-    }
-    let req;
-    try {
-      req = JSON.parse(payloadJson);
-    } catch (e) {
-      onDone(JSON.stringify({ ok: false, error: "Invalid AI request payload" }));
-      return;
-    }
-
-    const message = String(req.message || "");
-    const systemPrompt = String(req.systemPrompt || "");
-    const campusQuery = Boolean(req.campusQuery);
-    const history = Array.isArray(req.history) ? req.history : [];
-
-    const buildResponseSchema = () => Schema.object({
-      properties: {
-        answerText: Schema.string({ description: "Primary helpful answer text" }),
-        sourceBadge: Schema.string({ description: "Short topic badge label" }),
-        isSupportedDomain: Schema.boolean({ description: "True for supported campus or general queries" }),
-        blocks: Schema.array({
-          description: "A2UI display & action blocks",
-          items: Schema.object({
-            properties: {
-              blockType: Schema.enumString({
-                enum: ["HEADER_BANNER", "STAT_ROW", "KEY_VALUE_CARD", "ENTITY_LIST", "SCHEDULE_LIST", "CALLOUT", "ACTION_ROW"],
-                description: "A2UI card block type"
-              }),
-              title: Schema.string({ description: "Card, banner, or action row title" }),
-              subtitle: Schema.string({ description: "Banner subtitle or list context" }),
-              domain: Schema.enumString({
-                enum: ["BOOKS", "BLOOD", "TEACHERS", "CLASSROOMS", "ROUTINE", "GENERAL"],
-                description: "Campus or general domain"
-              }),
-              message: Schema.string({ description: "Callout card message" }),
-              isWarning: Schema.boolean({ description: "Whether the callout is a warning" }),
-              items: Schema.array({
-                description: "Ordered list of items",
-                items: Schema.object({
-                  properties: {
-                    primary: Schema.string(),
-                    secondary: Schema.string(),
-                    badge: Schema.string(),
-                    isPractical: Schema.boolean(),
-                    actionType: Schema.enumString({
-                      enum: ["OPEN_BOOKS", "OPEN_BLOOD", "OPEN_TEACHERS", "OPEN_CLASSROOMS", "OPEN_ROUTINE", "OPEN_NOTIFICATIONS", "COPY_TEXT", "ASK_FOLLOWUP"]
-                    }),
-                    dept: Schema.string(),
-                    semester: Schema.string(),
-                    bloodGroup: Schema.string(),
-                    query: Schema.string()
-                  },
-                  optionalProperties: ["secondary", "badge", "isPractical", "actionType", "dept", "semester", "bloodGroup", "query"]
-                })
-              })
-            },
-            optionalProperties: ["title", "subtitle", "message", "isWarning", "items"]
-          })
-        }),
-        learnedFact: Schema.object({
-          properties: {
-            topic: Schema.string(),
-            fact: Schema.string(),
-            domain: Schema.enumString({
-              enum: ["BOOKS", "BLOOD", "TEACHERS", "CLASSROOMS", "ROUTINE", "GENERAL"]
-            }),
-            isVerifiedFactual: Schema.boolean()
-          }
-        })
-      },
-      optionalProperties: ["sourceBadge", "isSupportedDomain", "blocks", "learnedFact"]
-    });
-
-    const isFatalAiError = (err) => {
-      const m = String((err && (err.message || err.code)) || err || "").toLowerCase();
-      return m.includes("safety") || m.includes("blocked") || m.includes("appcheck") || m.includes("app-check") || m.includes("403");
-    };
-
-    const runModel = async (modelId, structured, streamUpdates) => {
-      if (!aiService) {
-        aiService = getAI(firebaseApp, { backend: new GoogleAIBackend() });
-      }
-      const generationConfig = structured
-        ? { temperature: 0.4, responseMimeType: "application/json", responseSchema: buildResponseSchema() }
-        : { temperature: 0.5 };
-      const model = getGenerativeModel(aiService, {
-        model: modelId,
-        generationConfig,
-        systemInstruction: systemPrompt
-      });
-      const formattedHistory = history.map((h) => ({
-        role: h.role === "model" ? "model" : "user",
-        parts: [{ text: String(h.text || "") }]
-      }));
-      if (streamUpdates) {
-        const resStream = formattedHistory.length === 0
-          ? await model.generateContentStream(message)
-          : await model.startChat({ history: formattedHistory }).sendMessageStream(message);
-        let fullText = "";
-        for await (const chunk of resStream.stream) {
-          const piece = typeof chunk.text === "function" ? chunk.text() : "";
-          if (piece) {
-            fullText += piece;
-            if (typeof onChunk === "function") onChunk(fullText);
-          }
-        }
-        return fullText.trim();
-      } else {
-        const res = formattedHistory.length === 0
-          ? await model.generateContent(message)
-          : await model.startChat({ history: formattedHistory }).sendMessage(message);
-        const text = res && res.response && typeof res.response.text === "function"
-          ? res.response.text()
-          : "";
-        return String(text || "").trim();
-      }
-    };
-
-    const models = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
-    let lastErr = null;
-
-    if (campusQuery) {
-      for (const m of models) {
-        try {
-          const out = await runModel(m, true, false);
-          if (out) {
-            onDone(JSON.stringify({ ok: true, text: out }));
-            return;
-          }
-        } catch (err) {
-          lastErr = err;
-          console.warn(`[KlassWebFirebase] Structured ${m} failed:`, err);
-          if (isFatalAiError(err)) break;
-        }
-      }
-    }
-
-    if (!lastErr || !isFatalAiError(lastErr)) {
-      for (const m of models) {
-        try {
-          const out = await runModel(m, false, true);
-          if (out) {
-            onDone(JSON.stringify({ ok: true, text: out }));
-            return;
-          }
-        } catch (err) {
-          lastErr = err;
-          console.warn(`[KlassWebFirebase] Stream ${m} failed:`, err);
-          if (isFatalAiError(err)) break;
-        }
-        try {
-          const out = await runModel(m, false, false);
-          if (out) {
-            onDone(JSON.stringify({ ok: true, text: out }));
-            return;
-          }
-        } catch (err) {
-          lastErr = err;
-          console.warn(`[KlassWebFirebase] Unary ${m} failed:`, err);
-          if (isFatalAiError(err)) break;
-        }
-      }
-    }
-
-    const explicitKey = String(cfg.geminiApiKey || "").trim();
-    if (explicitKey && (!lastErr || !String(lastErr.message || "").toLowerCase().includes("safety"))) {
-      for (const m of models) {
-        try {
-          const contents = history.map((h) => ({
-            role: h.role === "model" ? "model" : "user",
-            parts: [{ text: String(h.text || "") }]
-          }));
-          contents.push({ role: "user", parts: [{ text: message }] });
-          const restRes = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(explicitKey)}`,
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                systemInstruction: { parts: [{ text: systemPrompt }] },
-                contents,
-                generationConfig: campusQuery
-                  ? { temperature: 0.4, responseMimeType: "application/json" }
-                  : { temperature: 0.5 }
-              })
-            }
-          );
-          const data = await restRes.json();
-          if (restRes.ok) {
-            const parts = data && data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts;
-            const text = Array.isArray(parts) ? parts.map((p) => p.text || "").join("\n").trim() : "";
-            if (text) {
-              onDone(JSON.stringify({ ok: true, text }));
-              return;
-            }
-          } else {
-            lastErr = new Error((data && data.error && data.error.message) || `HTTP ${restRes.status}`);
-          }
-        } catch (err) {
-          lastErr = err;
-        }
-      }
-    }
-
-    const errMsg = (lastErr && (lastErr.message || lastErr.code)) || String(lastErr || "Gemini request failed");
-    console.error("[KlassWebFirebase] askZedAi final failure:", errMsg, lastErr);
-    onDone(JSON.stringify({ ok: false, error: errMsg }));
-  },
-
-  async extractZedFact(payloadJson, onDone) {
-    if (!hasConfig || !firebaseApp) {
-      onDone(JSON.stringify({ ok: false, error: "WEB_FIREBASE_CONFIG_MISSING" }));
-      return;
-    }
-    let req;
-    try {
-      req = JSON.parse(payloadJson);
-    } catch (e) {
-      onDone(JSON.stringify({ ok: false, error: "Invalid fact extraction payload" }));
-      return;
-    }
-
-    const message = String(req.message || "");
-    const systemPrompt = String(req.systemPrompt || "");
-    const schema = Schema.object({
-      properties: {
-        shouldLearn: Schema.boolean({ description: "True ONLY if a reusable, verified non-PII fact or study preference was shared" }),
-        topic: Schema.string({ description: "Short topic heading (2-5 words, no @)" }),
-        fact: Schema.string({ description: "Concise self-contained verified factual statement or preference (no PII, no @)" }),
-        domain: Schema.enumString({ enum: ["BOOKS", "BLOOD", "TEACHERS", "CLASSROOMS", "ROUTINE", "GENERAL"] }),
-        isVerifiedFactual: Schema.boolean({ description: "True ONLY if accurate, truthful, non-profane, and zero PII" })
-      },
-      optionalProperties: ["topic", "fact", "domain"]
-    });
-
-    try {
-      if (!aiService) {
-        aiService = getAI(firebaseApp, { backend: new GoogleAIBackend() });
-      }
-      const model = getGenerativeModel(aiService, {
-        model: "gemini-3.5-flash-lite",
-        generationConfig: {
-          temperature: 0.15,
-          responseMimeType: "application/json",
-          responseSchema: schema
-        },
-        systemInstruction: systemPrompt
-      });
-      const res = await model.generateContent(message);
-      const text = res && res.response && typeof res.response.text === "function"
-        ? res.response.text()
-        : "";
-      if (text) {
-        onDone(JSON.stringify({ ok: true, text: String(text).trim() }));
-        return;
-      }
-    } catch (err) {
-      console.warn("[KlassWebFirebase] extractZedFact failed:", err);
-    }
-
-    const explicitKey = String(cfg.geminiApiKey || "").trim();
-    if (explicitKey) {
-      try {
-        const restRes = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(explicitKey)}`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              systemInstruction: { parts: [{ text: systemPrompt }] },
-              contents: [{ role: "user", parts: [{ text: message }] }],
-              generationConfig: { temperature: 0.15, responseMimeType: "application/json" }
-            })
-          }
-        );
-        const data = await restRes.json();
-        if (restRes.ok) {
-          const parts = data && data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts;
-          const text = Array.isArray(parts) ? parts.map((p) => p.text || "").join("").trim() : "";
-          if (text) {
-            onDone(JSON.stringify({ ok: true, text }));
-            return;
-          }
-        }
-      } catch (err) {
-        console.warn("[KlassWebFirebase] REST extractZedFact failed:", err);
-      }
-    }
-
-    onDone(JSON.stringify({ ok: false, error: "Fact extraction skipped" }));
   }
 };
 

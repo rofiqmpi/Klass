@@ -2,7 +2,6 @@ package com.mpi.klass
 
 import android.content.Context
 import android.util.Log
-import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import com.mpi.klass.theme.getAppContext
@@ -17,8 +16,8 @@ private const val ROUTINE_CACHE_PREFS = "klass_routine_cache_v1"
 private fun getRepoFirestoreInstances(): List<Pair<FirebaseFirestore, String>> =
     FirestoreResolver.getFirestoreInstances()
 
-private fun isFirebaseSignedIn(): Boolean = try {
-    FirebaseAuth.getInstance().currentUser != null
+private fun hasActiveRoleSession(): Boolean = try {
+    loadUserSession() != null
 } catch (_: Exception) {
     false
 }
@@ -644,7 +643,7 @@ actual suspend fun fetchRoutinePlanFromFirestore(docId: String): RoutinePlan? {
     val cached = readCacheString("routine_plan_$docId")?.let { raw ->
         try { routinePlanFromJson(JSONObject(raw)) } catch (_: Exception) { null }
     }
-    if (!isFirebaseSignedIn() && docId != "master_6m_published") return cached
+    if (!hasActiveRoleSession() && docId != "master_6m_published") return cached
 
     var bestRemote: RoutinePlan? = null
     withTimeoutOrNull(9.seconds) {
@@ -664,9 +663,10 @@ actual suspend fun fetchRoutinePlanFromFirestore(docId: String): RoutinePlan? {
         }
     }
 
-    if (bestRemote != null) {
-        cacheString("routine_plan_$docId", routinePlanToJson(bestRemote!!).toString())
-        return bestRemote
+    val resolvedRemote = bestRemote
+    if (resolvedRemote != null) {
+        cacheString("routine_plan_$docId", routinePlanToJson(resolvedRemote).toString())
+        return resolvedRemote
     }
     return cached
 }
@@ -719,7 +719,7 @@ actual suspend fun submitRoutineEditRequestInFirestore(request: RoutineEditReque
 }
 
 actual suspend fun fetchRoutineEditRequestsFromFirestore(): List<RoutineEditRequest> {
-    if (!isFirebaseSignedIn()) return emptyList()
+    if (!hasActiveRoleSession()) return emptyList()
     val map = linkedMapOf<String, RoutineEditRequest>()
     withTimeoutOrNull(8.seconds) {
         for ((db, _) in getRepoFirestoreInstances()) {

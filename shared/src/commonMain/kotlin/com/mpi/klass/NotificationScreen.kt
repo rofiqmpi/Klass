@@ -268,8 +268,8 @@ fun NotificationScreen(
                 add(
                     ActionNotificationItem(
                         id = "action_guest_signin",
-                        title = "Sign in".localized(currentLang),
-                        body = "Sign in with your MPI account to get reminders for your classes.".localized(currentLang),
+                        title = "Teacher / Admin Sign In".localized(currentLang),
+                        body = "Teachers and Admins can sign in for schedule updates and alerts.".localized(currentLang),
                         metaLabel = "Sign in".localized(currentLang),
                         icon = PersonIcon,
                         badgeIcon = NotificationIcon,

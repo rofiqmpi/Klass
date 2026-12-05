@@ -3,7 +3,9 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     function isAuthenticated() {
-      return request.auth != null && request.auth.token.email != null;
+      return request.auth != null &&
+        request.auth.token.email != null &&
+        request.auth.token.email_verified == true;
     }
 
     function authEmail() {
@@ -14,110 +16,156 @@ service cloud.firestore {
       return isAuthenticated() && authEmail() == docId.lower();
     }
 
+    // Strict zero-bypass Admin check:
+    // No hardcoded emails and no legacy /admins fallback.
+    // An Admin must exist in /users/{email} with category == 'ADMIN',
+    // status == 'APPROVED', and enabled != false.
     function isApprovedAdmin() {
-      return isAuthenticated() && (
-        authEmail() == 'mdrofiqmpi@gmail.com' ||
-        (
-          // Unified model: admins live in /users with category ADMIN.
-          exists(/databases/$(database)/documents/users/$(authEmail())) &&
-          get(/databases/$(database)/documents/users/$(authEmail())).data.get('category', '') == 'ADMIN' &&
-          get(/databases/$(database)/documents/users/$(authEmail())).data.get('status', 'APPROVED') == 'APPROVED'
-        ) ||
-        (
-          // Legacy fallback: /admins collection (app versions < 1.0.45).
-          // Remove after the migration deletes that collection.
-          exists(/databases/$(database)/documents/admins/$(authEmail())) &&
-          get(/databases/$(database)/documents/admins/$(authEmail())).data.get('status', 'APPROVED') == 'APPROVED'
-        )
-      );
-    }
-
-    // A non-admin owner may not promote their own document to ADMIN or
-    // approve their own admin request; only an approved admin may do that.
-    function isRoleEscalation() {
-      return request.resource.data.diff(resource.data).affectedKeys().hasAny(['category', 'role']) &&
-        (request.resource.data.get('category', '') == 'ADMIN' ||
-         request.resource.data.get('role', '') == 'ADMIN');
-    }
-
-    function isStatusEscalation() {
-      return request.resource.data.diff(resource.data).affectedKeys().hasAny(['status']) &&
-        request.resource.data.get('status', '') == 'APPROVED';
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/users/$(authEmail())) &&
+        get(/databases/$(database)/documents/users/$(authEmail())).data.get('category', '') == 'ADMIN' &&
+        get(/databases/$(database)/documents/users/$(authEmail())).data.get('status', '') == 'APPROVED' &&
+        get(/databases/$(database)/documents/users/$(authEmail())).data.get('enabled', true) == true;
     }
 
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 160;
     }
 
-    // Default deny safety net
+    function hasNoPasswordFields() {
+      return !request.resource.data.keys().hasAny([
+        'password_salt',
+        'password_hash',
+        'password_algo',
+        'has_password',
+        'password_updated_at'
+      ]);
+    }
+
+    function isAdminUserRecord(docId) {
+      return exists(/databases/$(database)/documents/users/$(docId.lower())) &&
+        get(/databases/$(database)/documents/users/$(docId.lower())).data.get('category', '') == 'ADMIN';
+    }
+
+    function isRegisteredTeacherEmail(emailStr) {
+      return emailStr is string &&
+        emailStr.size() >= 3 &&
+        emailStr.size() <= 160 &&
+        exists(/databases/$(database)/documents/users/$(emailStr.lower())) &&
+        get(/databases/$(database)/documents/users/$(emailStr.lower())).data.get('category', '') == 'TEACHER';
+    }
+
+    // Default deny safety net (blocks legacy /admins, /teachers, /students, etc.)
     match /{document=**} {
       allow read, write: if false;
     }
 
-    // Config collection: public sign-in switches, dictionary, & app update feed read; admin-only mutation
+    // Config collection: public sign-in switches, dictionary, update feed, & seed marker;
+    // all mutations are strictly Admin-only.
     match /config/{configId} {
-      allow read: if configId in ['signin_control', 'language_dictionary', 'app_update'] || isAuthenticated();
-      // Non-admins may only create the one-time book seed marker; every other config doc is admin-only.
-      allow create: if isApprovedAdmin() || (isAuthenticated() && configId == 'books_seed_v1');
-      allow update, delete: if isApprovedAdmin();
+      allow read: if configId in ['signin_control', 'language_dictionary', 'app_update', 'books_seed_v1'] || isApprovedAdmin();
+      allow create, update, delete: if isApprovedAdmin();
     }
 
-    // LEGACY role collections (admins / teachers / students): kept only so
-    // app versions < 1.0.45, which still read/write them, keep working.
-    // New code uses only /users. Remove these matches after every client has
-    // updated past 1.0.45 and the collections are deleted.
-    // Admins collection: zero-trust self-request (PENDING only) and admin approval
-    match /admins/{adminId} {
-      allow read: if isAuthenticated();
-      allow create: if isApprovedAdmin() ||
-        (isOwner(adminId) && request.resource.data.get('status', 'PENDING') == 'PENDING');
-      allow update: if isApprovedAdmin() ||
-        (isOwner(adminId) && (
-          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['status', 'role']) ||
-          request.resource.data.get('status', 'PENDING') == resource.data.get('status', 'PENDING')
-        ));
-      allow delete: if isApprovedAdmin() || isOwner(adminId);
+    // Teacher credentials collection (PBKDF2-HMAC-SHA256 hashes for Teachers without Firebase Auth).
+    // - get is allowed by exact email doc ID for password verification;
+    // - list is strictly forbidden so hashes cannot be enumerated;
+    // - writes are schema-validated and strictly forbidden for any Admin email.
+    match /teacher_credentials/{email} {
+      function hasValidTeacherCredFields() {
+        return request.resource.data.keys().hasAll([
+            'email', 'password_salt', 'password_hash', 'password_algo', 'updated_at'
+          ]) &&
+          request.resource.data.keys().hasOnly([
+            'email', 'password_salt', 'password_hash', 'password_algo', 'updated_at', 'name'
+          ]) &&
+          request.resource.data.email is string &&
+          request.resource.data.email.lower() == email.lower() &&
+          request.resource.data.password_salt is string &&
+          request.resource.data.password_salt.size() >= 16 &&
+          request.resource.data.password_salt.size() <= 128 &&
+          request.resource.data.password_hash is string &&
+          request.resource.data.password_hash.size() >= 32 &&
+          request.resource.data.password_hash.size() <= 256 &&
+          request.resource.data.password_algo == 'PBKDF2-HMAC-SHA256-10000' &&
+          (request.resource.data.updated_at is int || request.resource.data.updated_at is float) &&
+          (!('name' in request.resource.data) || (request.resource.data.name is string && request.resource.data.name.size() <= 120));
+      }
+
+      allow get: if isValidId(email) && email == email.lower();
+      allow list: if false;
+      allow create: if isValidId(email) &&
+        email == email.lower() &&
+        hasValidTeacherCredFields() &&
+        !isAdminUserRecord(email) &&
+        (
+          isApprovedAdmin() ||
+          (request.auth == null && isRegisteredTeacherEmail(email))
+        );
+      allow update: if isValidId(email) &&
+        email == email.lower() &&
+        hasValidTeacherCredFields() &&
+        !isAdminUserRecord(email) &&
+        request.resource.data.email == resource.data.email &&
+        (isApprovedAdmin() || request.auth == null);
+      allow delete: if isValidId(email) &&
+        email == email.lower() &&
+        !isAdminUserRecord(email) &&
+        (isApprovedAdmin() || request.auth == null);
     }
 
-    // Teachers collection: directory read for authenticated users; owner or admin write
-    match /teachers/{teacherId} {
-      allow read: if isAuthenticated();
-      allow create, update, delete: if isOwner(teacherId) || isApprovedAdmin();
-    }
-
-    // Students collection: directory read for authenticated users; owner or admin write
-    match /students/{studentId} {
-      allow read: if isAuthenticated();
-      allow create, update, delete: if isOwner(studentId) || isApprovedAdmin();
-    }
-
-    // Users collection: the single home for every user (teacher, student,
-    // admin), distinguished by the 'category' field. Profile/directory read
-    // for authenticated users. Owners may create/update their own document,
-    // but may not escalate themselves to ADMIN (an admin self-request is
-    // created with status PENDING and approved by an existing admin).
+    // Users collection:
+    // - Admins live here with category == 'ADMIN' & status == 'APPROVED' (read/write only by owner or Admin;
+    //   nobody can self-create or self-promote an ADMIN document from the client).
+    // - Teachers live here with category == 'TEACHER' (self sign-up, directory list, profile updates).
+    // - Password fields are strictly rejected on /users.
     match /users/{userId} {
-      allow read: if isAuthenticated();
-      allow create: if (isApprovedAdmin() ||
-        (isOwner(userId) && (
-          request.resource.data.get('category', 'STUDENT') != 'ADMIN' ||
-          request.resource.data.get('status', 'PENDING') == 'PENDING'
-        ))) &&
-        !request.resource.data.keys().hasAny(['password_salt', 'password_hash', 'password_algo', 'has_password', 'password_updated_at']);
-      allow update: if (isApprovedAdmin() ||
-        (isOwner(userId) && !isRoleEscalation() && !isStatusEscalation())) &&
-        !request.resource.data.keys().hasAny(['password_salt', 'password_hash', 'password_algo', 'has_password', 'password_updated_at']);
-      allow delete: if isOwner(userId) || isApprovedAdmin();
+      allow get: if isApprovedAdmin() ||
+        isOwner(userId) ||
+        resource == null ||
+        resource.data.category == 'TEACHER';
+
+      allow list: if isApprovedAdmin() ||
+        resource.data.category == 'TEACHER' ||
+        (isAuthenticated() && resource.data.email == authEmail());
+
+      allow create: if hasNoPasswordFields() &&
+        isValidId(userId) &&
+        userId == userId.lower() &&
+        (
+          isApprovedAdmin() ||
+          (
+            request.auth == null &&
+            request.resource.data.get('category', '') == 'TEACHER' &&
+            request.resource.data.get('role', 'TEACHER') == 'TEACHER' &&
+            request.resource.data.get('email', '').lower() == userId &&
+            !request.resource.data.keys().hasAny(['status', 'enabled'])
+          )
+        );
+
+      allow update: if hasNoPasswordFields() &&
+        (
+          isApprovedAdmin() ||
+          (
+            request.auth == null &&
+            resource.data.get('category', '') == 'TEACHER' &&
+            request.resource.data.get('category', '') == 'TEACHER' &&
+            request.resource.data.get('role', 'TEACHER') == 'TEACHER' &&
+            !request.resource.data.diff(resource.data).affectedKeys().hasAny(['category', 'status', 'enabled', 'email'])
+          )
+        );
+
+      allow delete: if isApprovedAdmin() ||
+        (request.auth == null && resource.data.get('category', '') == 'TEACHER');
     }
 
-    // Books library collection (readable by Guest & signed-in users)
+    // Books library collection (readable by all roles; Admin-only mutations)
     match /books/{bookId} {
       allow read: if true;
-      allow create: if isApprovedAdmin() || (isAuthenticated() && bookId.matches('^bteb_.*'));
-      allow update, delete: if isApprovedAdmin();
+      allow create, update, delete: if isApprovedAdmin();
     }
 
-    // Classrooms & Labs collection (needed by Guest & signed-in schedule views)
+    // Classrooms & Labs collection (readable by all roles; Admin-only mutations)
     match /classrooms/{roomId} {
       allow read: if true;
       allow write: if isApprovedAdmin();
@@ -125,27 +173,24 @@ service cloud.firestore {
 
     // Generated & Published Class Routines collection
     match /routines/{routineId} {
-      allow read: if routineId == 'master_6m_published' || isAuthenticated();
+      allow read: if routineId == 'master_6m_published' || isApprovedAdmin();
       allow write: if isApprovedAdmin();
     }
 
     // Teacher manual edit/swap requests collection
     match /routine_edit_requests/{requestId} {
-      allow read: if isAuthenticated();
-      allow create: if isAuthenticated() &&
-        request.resource.data.get('requested_by_email', '').lower() == authEmail() &&
-        request.resource.data.get('status', 'PENDING') == 'PENDING';
-      allow update: if isApprovedAdmin();
-      allow delete: if isApprovedAdmin() ||
-        (isAuthenticated() && resource.data.get('requested_by_email', '').lower() == authEmail());
+      allow read: if isApprovedAdmin() || request.auth == null;
+      allow create: if isValidId(requestId) &&
+        request.resource.data.get('status', '') == 'PENDING' &&
+        isRegisteredTeacherEmail(request.resource.data.get('requested_by_email', ''));
+      allow update, delete: if isApprovedAdmin();
     }
 
     // App notifications & announcements collection
     match /notifications/{notificationId} {
-      allow read: if isAuthenticated();
+      allow read: if true;
       allow create, update, delete: if isApprovedAdmin();
     }
 
   }
 }
-

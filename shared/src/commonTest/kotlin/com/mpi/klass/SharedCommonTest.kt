@@ -138,4 +138,23 @@ class SharedCommonTest {
         assertEquals("", popLastKeyboardToken("🗝️"))
         assertEquals("", popLastKeyboardToken(""))
     }
+
+    @Test
+    fun passwordCryptoGeneratesSaltedHashesAndVerifiesCorrectly() {
+        val saltA = "0123456789abcdef0123456789abcdef"
+        val saltB = "fedcba9876543210fedcba9876543210"
+        val hashA = PasswordCrypto.pbkdf2HmacSha256("Strong#2026", saltA)
+        val hashB = PasswordCrypto.pbkdf2HmacSha256("Strong#2026", saltB)
+
+        assertEquals(64, hashA.length)
+        assertTrue(hashA != hashB, "Different salts must produce different hashes")
+        assertTrue(PasswordCrypto.verifyPassword("Strong#2026", saltA, hashA))
+        assertTrue(PasswordCrypto.verifyPassword("Strong#2026", saltB, hashB))
+        assertTrue(!PasswordCrypto.verifyPassword("Wrong#2026", saltA, hashA))
+        assertTrue(!PasswordCrypto.verifyPassword("Strong#2026", saltB, hashA))
+        assertTrue(!PasswordCrypto.verifyPassword("", saltA, hashA))
+        assertTrue(!PasswordCrypto.verifyPassword("Strong#2026", "", hashA))
+        assertTrue(!PasswordCrypto.verifyPassword("Strong#2026", saltA, ""))
+        assertTrue(!PasswordCrypto.verifyPassword("Strong#2026", saltA, "0".repeat(64)))
+    }
 }

@@ -2,7 +2,7 @@
   "entities": {
     "User": {
       "title": "User",
-      "description": "Core MPI Klass user account record",
+      "description": "Core MPI Klass user record for DB-verified Admins and self-registered Teachers",
       "type": "object",
       "properties": {
         "email": { "type": "string" },
@@ -10,15 +10,33 @@
         "photo_url": { "type": "string" },
         "cover_photo_url": { "type": "string" },
         "provider": { "type": "string" },
-        "category": { "type": "string", "enum": ["ADMIN", "TEACHER", "STUDENT"] },
+        "category": { "type": "string", "enum": ["ADMIN", "TEACHER"] },
+        "role": { "type": "string", "enum": ["ADMIN", "TEACHER"] },
+        "status": { "type": "string", "enum": ["APPROVED", "DECLINED"] },
+        "enabled": { "type": "boolean" },
         "field_privacy": { "type": "object" },
+        "registered_at": { "type": "number" },
         "updated_at": { "type": "number" }
       },
-      "required": ["email"]
+      "required": ["email", "category"]
     },
-    "StudentProfile": {
-      "title": "StudentProfile",
-      "description": "Extended personal, academic, and per-field privacy profile for Student/Teacher/Admin",
+    "TeacherCredential": {
+      "title": "TeacherCredential",
+      "description": "Isolated salted PBKDF2-HMAC-SHA256 password hash for Teacher Sign In & Sign Up (no Firebase Auth)",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string" },
+        "name": { "type": "string" },
+        "password_salt": { "type": "string" },
+        "password_hash": { "type": "string" },
+        "password_algo": { "type": "string" },
+        "updated_at": { "type": "number" }
+      },
+      "required": ["email", "password_salt", "password_hash", "password_algo", "updated_at"]
+    },
+    "TeacherProfile": {
+      "title": "TeacherProfile",
+      "description": "Extended personal, academic, scheduling, and per-field privacy profile for Teachers and Admins",
       "type": "object",
       "properties": {
         "email": { "type": "string" },
@@ -34,16 +52,15 @@
         "phone": { "type": "string" },
         "blood_group": { "type": "string" },
         "address": { "type": "string" },
-        "roll_number": { "type": "string" },
-        "father_name": { "type": "string" },
-        "mother_name": { "type": "string" },
         "dob": { "type": "string" },
         "religion": { "type": "string" },
         "gender": { "type": "string" },
         "marital_status": { "type": "string" },
         "contact_email": { "type": "string" },
         "permanent_address": { "type": "string" },
-        "registration_number": { "type": "string" },
+        "time_preference": { "type": "string" },
+        "semester_subjects": { "type": "object" },
+        "scheduling_setup_complete": { "type": "boolean" },
         "field_privacy": { "type": "object" },
         "profile_setup_complete": { "type": "boolean" },
         "updated_at": { "type": "number" }
@@ -52,11 +69,9 @@
     }
   },
   "firestore": {
-    "/config/{configId}": { "schema": "User", "description": "App configuration" },
-    "/admins/{adminId}": { "schema": "User", "description": "Admin directory and status" },
-    "/teachers/{teacherId}": { "schema": "StudentProfile", "description": "Teacher profiles and schedules" },
-    "/students/{studentId}": { "schema": "StudentProfile", "description": "Extended user profiles with per-field privacy" },
-    "/users/{userId}": { "schema": "User", "description": "General signed-in user accounts" },
+    "/config/{configId}": { "schema": "User", "description": "App configuration (teacher sign-in switch, update feed)" },
+    "/users/{userId}": { "schema": "User", "description": "Pre-saved Admin accounts (ADMIN + APPROVED) and Teacher directory/profile accounts (TEACHER)" },
+    "/teacher_credentials/{email}": { "schema": "TeacherCredential", "description": "Salted PBKDF2-HMAC-SHA256 credential store for Teachers" },
     "/books/{bookId}": { "schema": "User", "description": "Official BTEB Probidhan-2022 curriculum books" },
     "/classrooms/{roomId}": { "schema": "User", "description": "Classrooms and labs" },
     "/routines/{routineId}": { "schema": "User", "description": "Published and draft weekly routines" },

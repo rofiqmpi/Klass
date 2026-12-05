@@ -43,12 +43,6 @@ internal external fun jsHasFirebaseBridge(): Boolean
 @JsFun("(msg) => { if (window.__klassFirebase && window.__klassFirebase.showToast) window.__klassFirebase.showToast(msg); else console.log(msg); }")
 internal external fun jsShowToast(msg: String)
 
-@JsFun("(cb) => window.__klassFirebase.hasPasswordProvider(cb)")
-internal external fun jsHasPasswordProvider(cb: (String) -> Unit)
-
-@JsFun("(email, cb) => window.__klassFirebase.sendPasswordResetEmail(email, cb)")
-internal external fun jsSendPasswordResetEmail(email: String, cb: (String) -> Unit)
-
 @JsFun("(cb) => window.__klassFirebase.authStatus(cb)")
 internal external fun jsAuthStatus(cb: (String) -> Unit)
 
@@ -57,21 +51,6 @@ internal external fun jsSignInWithGoogle(cb: (String) -> Unit)
 
 @JsFun("(cb) => window.__klassFirebase.signOutGoogle(cb)")
 internal external fun jsSignOutGoogle(cb: (String) -> Unit)
-
-@JsFun("(email, password, cb) => window.__klassFirebase.signInWithEmail(email, password, cb)")
-internal external fun jsSignInWithEmail(email: String, password: String, cb: (String) -> Unit)
-
-@JsFun("(email, password, cb) => window.__klassFirebase.createUserWithEmail(email, password, cb)")
-internal external fun jsCreateUserWithEmail(email: String, password: String, cb: (String) -> Unit)
-
-@JsFun("(email, newPassword, currentPassword, hasCurrent, cb) => window.__klassFirebase.setOrUpdateAuthPassword(email, newPassword, currentPassword, hasCurrent, cb)")
-internal external fun jsSetOrUpdateAuthPassword(
-    email: String,
-    newPassword: String,
-    currentPassword: String,
-    hasCurrent: Boolean,
-    cb: (String) -> Unit,
-)
 
 @JsFun("(cb) => window.__klassFirebase.deleteCurrentAuthUser(cb)")
 internal external fun jsDeleteCurrentAuthUser(cb: (String) -> Unit)
@@ -180,37 +159,8 @@ internal object WebFirebaseBridge {
         callJson(5_000L) { cb -> jsSignOutGoogle(cb) }
     }
 
-    suspend fun signInWithEmail(email: String, password: String): JValue.JObj? =
-        callJson(10_000L) { cb -> jsSignInWithEmail(email, password, cb) }
-
-    suspend fun createUserWithEmail(email: String, password: String): JValue.JObj? =
-        callJson(10_000L) { cb -> jsCreateUserWithEmail(email, password, cb) }
-
-    suspend fun setOrUpdateAuthPassword(
-        email: String,
-        newPassword: String,
-        currentPassword: String?,
-    ): JValue.JObj? = callJson(10_000L) { cb ->
-        jsSetOrUpdateAuthPassword(
-            email = email,
-            newPassword = newPassword,
-            currentPassword = currentPassword.orEmpty(),
-            hasCurrent = !currentPassword.isNullOrEmpty(),
-            cb = cb,
-        )
-    }
-
     suspend fun deleteCurrentAuthUser(): Boolean =
         callJson(8_000L) { cb -> jsDeleteCurrentAuthUser(cb) }?.optBool("ok", false) == true
-
-    suspend fun hasPasswordProvider(): Boolean =
-        callJson(10_000L) { cb -> jsHasPasswordProvider(cb) }
-            ?.takeIf { it.optBool("ok", false) }
-            ?.optBool("hasPassword", false) == true
-
-        suspend fun sendPasswordResetEmail(email: String): Boolean =
-            callJson(10_000L) { cb -> jsSendPasswordResetEmail(email, cb) }
-                        ?.optBool("ok", false) == true
 
     suspend fun getDoc(collection: String, docId: String, tryAllDbs: Boolean = true): JValue.JObj? {
         val res = callJson(8_000L) { cb -> jsGetDoc(collection, docId, tryAllDbs, cb) } ?: return null

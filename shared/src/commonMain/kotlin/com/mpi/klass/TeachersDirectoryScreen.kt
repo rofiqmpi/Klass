@@ -56,10 +56,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -512,7 +510,6 @@ private fun FullScreenTeacherDetailScreen(
 ) {
     val cs = MaterialTheme.colorScheme
     val currentLang = LocalAppLanguage.current
-    val clipboard = LocalClipboardManager.current
     val uriHandler = LocalUriHandler.current
     val teachersAccent = KlassFeaturePalette.routine(isDark)
     val deptShort = teacher.department.substringBefore(" (").trim()
@@ -750,7 +747,7 @@ private fun FullScreenTeacherDetailScreen(
                             modifier = Modifier.fillMaxWidth(),
                             onClick = if (field.value != emptyText) {
                                 {
-                                    clipboard.setText(AnnotatedString(field.value))
+                                    copyTextToClipboard(field.value, field.label)
                                     showToast("Copied ${field.label}")
                                 }
                             } else null,

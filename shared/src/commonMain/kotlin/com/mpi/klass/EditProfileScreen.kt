@@ -942,34 +942,36 @@ fun EditProfileContent(
                         }
                     }
 
-                    // ── SECTION 4: SECURITY & PASSWORD ──
-                    Spacer(Modifier.height(24.dp))
-                    FbAccordionSection(
-                        title = "নিরাপত্তা ও পাসওয়ার্ড".localized(),
-                        icon = ShieldIcon,
-                        accent = securityAccent.primary,
-                        expanded = securityExpanded,
-                        onToggle = { securityExpanded = !securityExpanded },
-                        hindSiliguri = hindSiliguri,
-                    ) {
-                        SocialSurfaceBlock(
-                            isDark = isDark,
-                            showTopHairline = true,
-                            showBottomHairline = true,
-                            accentTint = securityAccent.primary,
+                    // ── SECTION 4: SECURITY & PASSWORD (Teacher accounts only) ──
+                    if (role == UserRole.TEACHER) {
+                        Spacer(Modifier.height(24.dp))
+                        FbAccordionSection(
+                            title = "নিরাপত্তা ও পাসওয়ার্ড".localized(),
+                            icon = ShieldIcon,
+                            accent = securityAccent.primary,
+                            expanded = securityExpanded,
+                            onToggle = { securityExpanded = !securityExpanded },
+                            hindSiliguri = hindSiliguri,
                         ) {
-                            FbEditDetailRow(
-                                icon = LockIcon,
-                                accent = securityAccent.primary,
+                            SocialSurfaceBlock(
                                 isDark = isDark,
-                                title = if (hasLoginPassword) "পাসওয়ার্ড পরিবর্তন করুন".localized() else "পাসওয়ার্ড সেট করুন".localized(),
-                                value = if (hasLoginPassword) "পাসওয়ার্ড সেট করা আছে".localized() else "সেট করা নেই".localized(),
-                                isPlaceholder = !hasLoginPassword,
-                                privacy = null,
-                                hindSiliguri = hindSiliguri,
-                                testTag = "profile_password_button",
-                                onClick = { onPasswordSetupClick() },
-                            )
+                                showTopHairline = true,
+                                showBottomHairline = true,
+                                accentTint = securityAccent.primary,
+                            ) {
+                                FbEditDetailRow(
+                                    icon = LockIcon,
+                                    accent = securityAccent.primary,
+                                    isDark = isDark,
+                                    title = if (hasLoginPassword) "পাসওয়ার্ড পরিবর্তন করুন".localized() else "পাসওয়ার্ড সেট করুন".localized(),
+                                    value = if (hasLoginPassword) "পাসওয়ার্ড সেট করা আছে".localized() else "সেট করা নেই".localized(),
+                                    isPlaceholder = !hasLoginPassword,
+                                    privacy = null,
+                                    hindSiliguri = hindSiliguri,
+                                    testTag = "profile_password_button",
+                                    onClick = { onPasswordSetupClick() },
+                                )
+                            }
                         }
                     }
                 }

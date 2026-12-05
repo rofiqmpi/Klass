@@ -408,6 +408,9 @@ fun App(
     }
 
     fun launchRoleSignIn(targetRole: UserRole) {
+        if (targetRole != UserRole.ADMIN) {
+            return
+        }
         isLoadingOverlay = true
         onLaunchGoogleSignIn { email, name, photoUrl, errorMsg ->
             when {
@@ -420,11 +423,10 @@ fun App(
                 email != null -> {
                     coroutineScope.launch {
                         val cleanEmail = email.trim().lowercase()
-                        val control = RoleConfig.fetchSignInControl()
 
                         // Strict 1-Email = 1-Role category lock
                         val existingRegisteredRole = RoleConfig.resolveRegisteredRole(cleanEmail)
-                        if (existingRegisteredRole != null && existingRegisteredRole != targetRole) {
+                        if (existingRegisteredRole != null && existingRegisteredRole != UserRole.ADMIN) {
                             val existingLabel = when (existingRegisteredRole) {
                                 UserRole.ADMIN -> "এডমিন (Admin)"
                                 UserRole.TEACHER -> "শিক্ষক (Teacher)"
@@ -439,135 +441,45 @@ fun App(
                             return@launch
                         }
 
-                        if (targetRole == UserRole.ADMIN) {
-                            if (!control.adminSignInEnabled) {
-                                val isExisting = RoleConfig.isUserRegisteredForRole(cleanEmail, UserRole.ADMIN)
-                                if (!isExisting) {
-                                    isLoadingOverlay = false
-                                    onSignOutGoogle()
-                                    showError(ErrorImageType.SIGN_IN_DISABLED)
-                                    return@launch
-                                }
+                        val localAdminProf = RoleConfig.fetchLocalProfile(cleanEmail)
+                        val remoteAdminProf = RoleConfig.fetchRemoteUserProfile(cleanEmail)
+                        val savedAdminName = localAdminProf?.name?.ifBlank { null }
+                            ?: remoteAdminProf?.name?.ifBlank { null }
+                        val adminPhotoCandidates = listOfNotNull(
+                            localAdminProf?.photoUrl?.ifBlank { null },
+                            remoteAdminProf?.photoUrl?.ifBlank { null },
+                        )
+                        val savedAdminPhoto = adminPhotoCandidates.firstOrNull { it.startsWith("data:image") }
+                            ?: adminPhotoCandidates.firstOrNull()
+
+                        val userName = savedAdminName ?: name ?: cleanEmail.substringBefore("@")
+                        val finalAdminPhoto = savedAdminPhoto ?: photoUrl
+                        val adminStatus = RoleConfig.getAdminStatusFromFirestore(cleanEmail)
+                        when (adminStatus) {
+                            AdminStatus.APPROVED -> {
+                                RoleConfig.saveAdminEmail(cleanEmail, userName, finalAdminPhoto)
+                                RoleConfig.saveUserProfile(cleanEmail, userName, finalAdminPhoto, "google", UserRole.ADMIN.name)
+                                saveUserSession(UserSession(role = UserRole.ADMIN.name, email = cleanEmail, name = userName, photoUrl = finalAdminPhoto))
+                                triggerWelcomePush(userName, "Admin")
+                                // Admin setup is only name + phone: if the
+                                // phone is missing, the short admin setup
+                                // runs first (openAdminHome clears the
+                                // loading overlay when it navigates).
+                                openAdminHome(cleanEmail, userName, finalAdminPhoto, showPasswordSetup = false)
                             }
-
-                            val localAdminProf = RoleConfig.fetchLocalProfile(cleanEmail)
-                            val remoteAdminProf = RoleConfig.fetchRemoteUserProfile(cleanEmail)
-                            val savedAdminName = localAdminProf?.name?.ifBlank { null }
-                                ?: remoteAdminProf?.name?.ifBlank { null }
-                            val adminPhotoCandidates = listOfNotNull(
-                                localAdminProf?.photoUrl?.ifBlank { null },
-                                remoteAdminProf?.photoUrl?.ifBlank { null },
-                            )
-                            val savedAdminPhoto = adminPhotoCandidates.firstOrNull { it.startsWith("data:image") }
-                                ?: adminPhotoCandidates.firstOrNull()
-
-                            val userName = savedAdminName ?: name ?: cleanEmail.substringBefore("@")
-                            val finalAdminPhoto = savedAdminPhoto ?: photoUrl
-                            val adminStatus = RoleConfig.getAdminStatusFromFirestore(cleanEmail)
-                            when (adminStatus) {
-                                AdminStatus.APPROVED -> {
-                                    RoleConfig.saveAdminEmail(cleanEmail, userName, finalAdminPhoto)
-                                    RoleConfig.saveUserProfile(cleanEmail, userName, finalAdminPhoto, "google", UserRole.ADMIN.name)
-                                    saveUserSession(UserSession(role = UserRole.ADMIN.name, email = cleanEmail, name = userName, photoUrl = finalAdminPhoto))
-                                    val hasPassword = RoleConfig.hasPasswordSet(cleanEmail)
-                                    triggerWelcomePush(userName, "Admin")
-                                    // Admin setup is only name + phone: if the
-                                    // phone is missing, the short admin setup
-                                    // runs first (openAdminHome clears the
-                                    // loading overlay when it navigates).
-                                    openAdminHome(cleanEmail, userName, finalAdminPhoto, !hasPassword)
-                                }
-                                AdminStatus.PENDING -> {
-                                    isLoadingOverlay = false
-                                    onSignOutGoogle()
-                                    showError(ErrorImageType.ADMIN_REQUEST_PENDING)
-                                }
-                                AdminStatus.DECLINED -> {
-                                    isLoadingOverlay = false
-                                    onSignOutGoogle()
-                                    showError(ErrorImageType.ADMIN_REQUEST_DECLINED)
-                                }
-                                AdminStatus.NOT_REQUESTED -> {
-                                    RoleConfig.submitAdminRequestToFirestore(cleanEmail, userName, finalAdminPhoto)
-                                    isLoadingOverlay = false
-                                    onSignOutGoogle()
-                                    showError(ErrorImageType.ADMIN_REQUEST_PENDING)
-                                }
-                            }
-                            return@launch
-                        }
-
-                        // For TEACHER / STUDENT sign in: preserve strict role lock (actualRole == targetRole)
-                        val existingProfile = RoleConfig.fetchUserProfile(cleanEmail)
-                        val actualRole = targetRole
-
-                        val isEnabled = when (actualRole) {
-                            UserRole.ADMIN -> control.adminSignInEnabled
-                            UserRole.TEACHER -> control.teacherSignInEnabled
-                            UserRole.STUDENT -> control.studentSignInEnabled
-                        }
-
-                        if (!isEnabled) {
-                            val isExisting = RoleConfig.isUserRegisteredForRole(cleanEmail, actualRole)
-                            if (!isExisting) {
+                            AdminStatus.DECLINED -> {
                                 isLoadingOverlay = false
                                 onSignOutGoogle()
-                                showError(ErrorImageType.SIGN_IN_DISABLED)
-                                return@launch
+                                showError(ErrorImageType.ADMIN_REQUEST_DECLINED)
                             }
-                        }
-
-                        val localProfile = RoleConfig.fetchLocalProfile(cleanEmail)
-                        val remoteProfile = RoleConfig.fetchRemoteUserProfile(cleanEmail)
-                        val studentProf = RoleConfig.fetchStudentProfile(cleanEmail)
-
-                        val savedName = localProfile?.name?.ifBlank { null }
-                            ?: studentProf?.name?.ifBlank { null }
-                            ?: existingProfile?.name?.ifBlank { null }
-                            ?: remoteProfile?.name?.ifBlank { null }
-
-                        val photoCandidates = listOfNotNull(
-                            localProfile?.photoUrl?.ifBlank { null },
-                            studentProf?.photoUrl?.ifBlank { null },
-                            existingProfile?.photoUrl?.ifBlank { null },
-                            remoteProfile?.photoUrl?.ifBlank { null },
-                        )
-                        val savedPhoto = photoCandidates.firstOrNull { it.startsWith("data:image") }
-                            ?: photoCandidates.firstOrNull()
-
-                        val finalName = savedName ?: name ?: cleanEmail.substringBefore("@")
-                        val finalPhoto = savedPhoto ?: photoUrl
-
-                        val saveResult = RoleConfig.saveUserProfile(cleanEmail, finalName, finalPhoto, "google", actualRole.name)
-                        if (saveResult.isFailure && isNetworkAvailable()) {
-                            val errMsg = saveResult.exceptionOrNull()?.message.orEmpty()
-                            if (errMsg.contains("PERMISSION_DENIED", ignoreCase = true) ||
-                                errMsg.contains("NOT_FOUND", ignoreCase = true)
-                            ) {
+                            AdminStatus.PENDING, AdminStatus.NOT_REQUESTED -> {
+                                // Zero self-request: Admin must already exist in Firestore /users
+                                // with category = ADMIN and status = APPROVED.
                                 isLoadingOverlay = false
                                 onSignOutGoogle()
-                                showError(
-                                    ErrorImageType.GENERAL_ERROR,
-                                    "Firestore ডাটাবেসে সংরক্ষণ ব্যর্থ হয়েছে ($errMsg)। Firebase Console-এ Firestore Database তৈরি ও firestore.rules ডিপ্লয় করা আছে কিনা যাচাই করুন।",
-                                )
-                                return@launch
+                                showError(ErrorImageType.ADMIN_NOT_AUTHORIZED)
                             }
                         }
-                        saveUserSession(UserSession(role = actualRole.name, email = cleanEmail, name = finalName, photoUrl = finalPhoto))
-                        val hasPassword = RoleConfig.hasPasswordSet(cleanEmail)
-                        val roleTitle = when (actualRole) {
-                            UserRole.ADMIN -> "Admin"
-                            UserRole.TEACHER -> "Teacher"
-                            UserRole.STUDENT -> "Student"
-                        }
-                        triggerWelcomePush(finalName, roleTitle)
-                        openAuthenticatedScreen(
-                            role = actualRole,
-                            email = cleanEmail,
-                            name = finalName,
-                            photoUrl = finalPhoto,
-                            showPasswordSetup = !hasPassword,
-                        )
                     }
                 }
 
@@ -591,12 +503,42 @@ fun App(
                             photoUrl = res.photoUrl,
                         )
                     )
-                    val roleTitle = when (res.role) {
-                        UserRole.ADMIN -> "Admin"
-                        UserRole.TEACHER -> "Teacher"
-                        UserRole.STUDENT -> "Student"
-                    }
-                    triggerWelcomePush(res.name, roleTitle)
+                    triggerWelcomePush(res.name, "Teacher")
+                    openAuthenticatedScreen(
+                        role = res.role,
+                        email = res.email,
+                        name = res.name,
+                        photoUrl = res.photoUrl,
+                        showPasswordSetup = false,
+                    )
+                }
+                is EmailPasswordLoginResult.Error -> {
+                    isLoadingOverlay = false
+                    showError(res.errorType, res.detail)
+                }
+            }
+        }
+    }
+
+    fun launchTeacherSignUp(
+        nameInput: String,
+        emailInput: String,
+        passwordInput: String,
+        confirmPasswordInput: String,
+    ) {
+        isLoadingOverlay = true
+        coroutineScope.launch {
+            when (val res = RoleConfig.signUpTeacher(nameInput, emailInput, passwordInput, confirmPasswordInput)) {
+                is EmailPasswordLoginResult.Success -> {
+                    saveUserSession(
+                        UserSession(
+                            role = res.role.name,
+                            email = res.email,
+                            name = res.name,
+                            photoUrl = res.photoUrl,
+                        )
+                    )
+                    triggerWelcomePush(res.name, "Teacher")
                     openAuthenticatedScreen(
                         role = res.role,
                         email = res.email,
@@ -668,10 +610,13 @@ fun App(
                                     onLanguageChange = {},
                                     onGuestClick = { launchGuestMode() },
                                     onStudentClick = { launchStudentLocalSetup() },
-                                    onTeacherClick = { launchRoleSignIn(UserRole.TEACHER) },
+                                    onTeacherClick = {},
                                     onAdminClick = { launchRoleSignIn(UserRole.ADMIN) },
                                     onEmailPasswordLogin = { emailInput, passwordInput ->
                                         launchEmailPasswordLogin(emailInput, passwordInput)
+                                    },
+                                    onTeacherSignUp = { nameInput, emailInput, passwordInput, confirmPasswordInput ->
+                                        launchTeacherSignUp(nameInput, emailInput, passwordInput, confirmPasswordInput)
                                     },
                                     onCloseApp = onCloseApp,
                                 )
@@ -725,8 +670,9 @@ fun App(
                                                 Result.success(Unit)
                                             }
                                         } else {
+                                            val defaultProvider = if (screen.role == UserRole.ADMIN) "google" else "teacher_account"
                                             val provider = RoleConfig.fetchUserProfile(screen.email)
-                                                ?.provider?.ifBlank { "google" } ?: "google"
+                                                ?.provider?.ifBlank { defaultProvider } ?: defaultProvider
                                             val userResult = RoleConfig.saveUserProfile(
                                                 email = screen.email,
                                                 name = updatedProfile.name,
@@ -1057,11 +1003,11 @@ fun ErrorImagePopup(
         }
         ErrorImageType.CONFIGURATION_ERROR -> "Firebase কনফিগারেশন চেক করুন। Google sign-in provider এবং নেটওয়ার্ক সেটিংস যাচাই করুন।"
         ErrorImageType.SIGN_IN_DISABLED -> "এডমিন এই ধরনের সাইন ইন সাময়িকভাবে বন্ধ রেখেছেন। পরে আবার চেষ্টা করুন অথবা এডমিনের সাথে যোগাযোগ করুন।"
-        ErrorImageType.ADMIN_NOT_AUTHORIZED -> "শুধু Firebase Firestore-এর users কালেকশনে category ADMIN হিসেবে অনুমোদিত email দিয়ে এডমিন হিসেবে প্রবেশ করা যাবে।"
-        ErrorImageType.ADMIN_REQUEST_PENDING -> "আপনার এডমিন অ্যাক্সেস রিকোয়েস্টটি পেন্ডিং রয়েছে। পূর্বে অনুমোদিত কোনো এডমিন আপনার ইমেইলটি অনুমোদন (Approve) করলে আপনি এডমিন হিসেবে প্রবেশ করতে পারবেন।"
-        ErrorImageType.ADMIN_REQUEST_DECLINED -> "আপনার এডমিন অ্যাক্সেস রিকোয়েস্টটি এডমিন কর্তৃক বাতিল বা প্রত্যাখ্যান (Decline) করা হয়েছে।"
+        ErrorImageType.ADMIN_NOT_AUTHORIZED -> "এই অ্যাকাউন্টটি ডাটাবেসে অনুমোদিত এডমিন হিসেবে সংরক্ষিত নয়।"
+        ErrorImageType.ADMIN_REQUEST_PENDING -> "আপনার এডমিন অ্যাক্সেস এখনো অনুমোদিত (APPROVED) হয়নি।"
+        ErrorImageType.ADMIN_REQUEST_DECLINED -> "আপনার এডমিন অ্যাক্সেস অনুমোদন বাতিল বা প্রত্যাখ্যান করা হয়েছে।"
         ErrorImageType.ROLE_MISMATCH -> errorDetail?.takeIf { it.isNotBlank() }
-            ?: "এই ইমেইলটি ইতোমধ্যেই অন্য একটি ক্যাটাগরিতে নিবন্ধিত রয়েছে। এক ইমেইল দিয়ে একাধিক ক্যাটাগরিতে সাইন-ইন করা সম্ভব নয়।"
+            ?: "এই ইমেইলটি ইতোমধ্যেই অন্য একটি ক্যাটাগরিতে নিবন্ধিত রয়েছে। এক ইমেইল দিয়ে একাধিক ক্যাটাগরিতে প্রবেশ করা সম্ভব নয়।"
     }
 
     val steps = when (errorType) {
@@ -1083,12 +1029,11 @@ fun ErrorImagePopup(
             "এডমিনের সাথে যোগাযোগ করুন এবং সাইন ইন চালু করতে অনুরোধ করুন।",
         )
         ErrorImageType.ADMIN_NOT_AUTHORIZED -> listOf(
-            "Firebase Console-এ Firestore Database > users কালেকশনে আপনার email ডকুমেন্ট হিসেবে যোগ করুন (category ADMIN, status APPROVED)।",
-            "অনুমোদিত ইমেইল অ্যাকাউন্ট দিয়ে পুনরায় চেষ্টা করুন।",
+            "Firebase Firestore-এর users কালেকশনে আপনার email ডকুমেন্ট হিসেবে category ADMIN এবং status APPROVED সহ আগে থেকে সংরক্ষিত থাকতে হবে।",
+            "ডাটাবেসে অনুমোদিত Google ইমেইল দিয়ে পুনরায় চেষ্টা করুন।",
         )
         ErrorImageType.ADMIN_REQUEST_PENDING -> listOf(
-            "বর্তমান অনুমোদিত এডমিনের সাথে যোগাযোগ করুন।",
-            "এডমিনকে অ্যাপের মেনু স্ক্রিনের 'এডমিন রিকোয়েস্ট অনুমোদন' প্যানেল থেকে আপনার ইমেইলটি Approve করতে বলুন।",
+            "Firebase Firestore-এর users কালেকশনে আপনার অ্যাকাউন্টের status = APPROVED নিশ্চিত করুন।",
         )
         ErrorImageType.ADMIN_REQUEST_DECLINED -> listOf(
             "প্রয়োজনে বিদ্যমান অনুমোদিত এডমিনের সাথে কথা বলুন।",

@@ -116,8 +116,8 @@ fun RoleHomeScreen(
     var currentUserName by remember(userName) { mutableStateOf(userName) }
     var currentPhotoUrl by remember(photoUrl) { mutableStateOf(photoUrl) }
     var currentRole by remember(role) { mutableStateOf(role) }
-    var showNewSignInPasswordDialog by remember(email, promptPasswordSetup) {
-        mutableStateOf(promptPasswordSetup && email.isNotBlank())
+    var showNewSignInPasswordDialog by remember(email, promptPasswordSetup, currentRole) {
+        mutableStateOf(promptPasswordSetup && currentRole == UserRole.TEACHER && email.isNotBlank())
     }
 
     var studentProfile by remember(email) {
@@ -731,7 +731,8 @@ when (tab) {
                                     currentPhotoUrl = newPhotoUrl
                                     val sessionEmail = email.ifBlank { loadUserSession()?.email ?: "" }.trim().lowercase()
                                     if (sessionEmail.isNotBlank()) {
-                                        saveLocalProfile(sessionEmail, newName, newPhotoUrl, "google", currentRole.name)
+                                        val effectiveProvider = if (currentRole == UserRole.ADMIN) "google" else "teacher_account"
+                                        saveLocalProfile(sessionEmail, newName, newPhotoUrl, effectiveProvider, currentRole.name)
                                         saveUserSession(
                                             UserSession(
                                                 role = currentRole.name,
@@ -744,7 +745,7 @@ when (tab) {
                                             if (currentRole == UserRole.ADMIN) {
                                                 RoleConfig.saveAdminEmail(sessionEmail, newName, newPhotoUrl)
                                             }
-                                            RoleConfig.saveUserProfile(sessionEmail, newName, newPhotoUrl, "google", currentRole.name)
+                                            RoleConfig.saveUserProfile(sessionEmail, newName, newPhotoUrl, effectiveProvider, currentRole.name)
                                             studentProfile = RoleConfig.fetchStudentProfile(sessionEmail)
                                         }
                                     }
@@ -1138,13 +1139,6 @@ when (tab) {
                             onBack = { goBack() },
                         )
                     }
-                    "admin_approvals" -> {
-                        AdminApprovalsSubScreen(
-                            isDark = isDark,
-                            hindSiliguri = hindSiliguri,
-                            onBack = { goBack() },
-                        )
-                    }
                 }
 }
             }
@@ -1168,8 +1162,8 @@ when (tab) {
                 )
             }
 
-            // New Sign-In Prompt to set an Email + Password login password
-            if (showNewSignInPasswordDialog && email.isNotBlank() && selectedTab != "teacher_prefs") {
+            // Password setup dialog for Teachers only (Admin uses Google Auth only; Students have no auth)
+            if (showNewSignInPasswordDialog && currentRole == UserRole.TEACHER && email.isNotBlank() && selectedTab != "teacher_prefs") {
                 LoginPasswordSetupDialog(
                     email = email.trim().lowercase(),
                     hasExistingPassword = false,

@@ -298,8 +298,13 @@ expect suspend fun setOrUpdateLoginPassword(
     currentPassword: String? = null,
 ): Result<Unit>
 expect suspend fun checkHasLoginPassword(email: String): Boolean
+expect suspend fun registerTeacherAccount(
+    name: String,
+    email: String,
+    password: String,
+    confirmPassword: String,
+): EmailPasswordLoginResult
 expect suspend fun signInWithEmailAndPasswordAccount(email: String, password: String): EmailPasswordLoginResult
-expect suspend fun sendLoginPasswordResetEmail(email: String): Result<Unit>
 expect suspend fun saveStudentProfileDataInFirestore(profile: StudentProfile): Result<Unit>
 expect suspend fun fetchStudentProfileDataFromFirestore(email: String): StudentProfile?
 expect suspend fun updateStudentAddressInFirestore(email: String, address: String): Result<Unit>
@@ -311,7 +316,6 @@ expect suspend fun saveSignInControlInFirestore(config: SignInControlConfig): Re
 expect suspend fun fetchAppUpdateConfigFromFirestore(): AppUpdateConfig
 expect suspend fun saveAppUpdateConfigInFirestore(config: AppUpdateConfig): Result<Unit>
 expect suspend fun getAdminStatusFromFirestore(email: String): AdminStatus
-expect suspend fun submitAdminRequestToFirestore(email: String, name: String, photoUrl: String?): Result<Unit>
 expect suspend fun fetchPendingAdminRequestsFromFirestore(): List<AdminRequestItem>
 expect suspend fun updateAdminRequestStatusInFirestore(email: String, newStatus: String): Result<Unit>
 expect suspend fun fetchLoggedInTeachersFromFirestore(): List<TeacherDirectoryItem>
@@ -331,7 +335,7 @@ object RoleConfig {
         email: String,
         name: String,
         photoUrl: String?,
-        provider: String = "google",
+        provider: String = "teacher_account",
     ): Result<Unit> {
         if (email.isBlank()) return Result.failure(Exception("Invalid email"))
         val cleanEmail = email.trim().lowercase()
@@ -505,7 +509,6 @@ object RoleConfig {
     suspend fun saveAppUpdateConfig(config: AppUpdateConfig): Result<Unit> = saveAppUpdateConfigInFirestore(config)
     suspend fun deleteAccountFromFirebase(email: String, role: UserRole): Result<Unit> = deleteUserAccount(email, role)
     suspend fun getAdminStatusFromFirestore(email: String): AdminStatus = com.mpi.klass.getAdminStatusFromFirestore(email)
-    suspend fun submitAdminRequestToFirestore(email: String, name: String, photoUrl: String?): Result<Unit> = com.mpi.klass.submitAdminRequestToFirestore(email, name, photoUrl)
     suspend fun fetchPendingAdminRequestsFromFirestore(): List<AdminRequestItem> = com.mpi.klass.fetchPendingAdminRequestsFromFirestore()
     suspend fun updateAdminRequestStatusInFirestore(email: String, newStatus: String): Result<Unit> = com.mpi.klass.updateAdminRequestStatusInFirestore(email, newStatus)
     fun fetchLocalProfile(email: String): UserProfile? = com.mpi.klass.fetchLocalProfile(email)
@@ -529,6 +532,13 @@ object RoleConfig {
         setOrUpdateLoginPassword(email, newPassword, currentPassword)
     suspend fun hasPasswordSet(email: String): Boolean =
         checkHasLoginPassword(email)
+    suspend fun signUpTeacher(
+        name: String,
+        email: String,
+        password: String,
+        confirmPassword: String,
+    ): EmailPasswordLoginResult =
+        registerTeacherAccount(name, email, password, confirmPassword)
     suspend fun loginWithEmailPassword(email: String, password: String): EmailPasswordLoginResult =
         signInWithEmailAndPasswordAccount(email, password)
 }

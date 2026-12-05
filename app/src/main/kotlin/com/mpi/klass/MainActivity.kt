@@ -2,7 +2,6 @@ package com.mpi.klass
 
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -18,7 +17,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.core.content.FileProvider
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-import androidx.core.view.WindowCompat
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
@@ -79,10 +77,6 @@ class MainActivity : ComponentActivity() {
         applyAppLocale(this, AppLanguage.ENGLISH)
         installSplashScreen()
         enableEdgeToEdge()
-
-        window.statusBarColor = Color.TRANSPARENT
-        window.navigationBarColor = Color.TRANSPARENT
-        WindowCompat.setDecorFitsSystemWindows(window, false)
 
         super.onCreate(savedInstanceState)
         configureAppCheck(this, intent)
@@ -284,6 +278,7 @@ class MainActivity : ComponentActivity() {
         Locale.setDefault(locale)
         val config = context.resources.configuration
         config.setLocale(locale)
+        @Suppress("DEPRECATION")
         context.resources.updateConfiguration(config, context.resources.displayMetrics)
     }
 

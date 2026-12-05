@@ -412,7 +412,7 @@ actual suspend fun fetchRoutinePlanFromFirestore(docId: String): RoutinePlan? {
     val cached = readRoutineCacheString("routine_plan_$docId")?.let { raw ->
         WebJson.parseObj(raw)?.let(::routinePlanFromJObj)
     }
-    if (!WebFirebaseBridge.isSignedIn() && docId != "master_6m_published") {
+    if (loadUserSession() == null && docId != "master_6m_published") {
         return cached
     }
 
@@ -460,7 +460,7 @@ actual suspend fun submitRoutineEditRequestInFirestore(request: RoutineEditReque
 }
 
 actual suspend fun fetchRoutineEditRequestsFromFirestore(): List<RoutineEditRequest> {
-    if (!WebFirebaseBridge.isSignedIn()) return emptyList()
+    if (loadUserSession() == null) return emptyList()
     val (_, docs) = WebFirebaseBridge.getCollection("routine_edit_requests", mergeAllDbs = true)
     val map = linkedMapOf<String, RoutineEditRequest>()
     for (doc in docs) {
