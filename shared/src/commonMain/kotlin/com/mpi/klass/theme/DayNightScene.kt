@@ -189,9 +189,9 @@ fun DayNightScene(
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val isWideViewport = maxWidth >= 600.dp || maxWidth > maxHeight
-        val controlsReserve = if (isWideViewport) 196.dp else 224.dp
-        val stageHeight = (maxHeight - controlsReserve).coerceAtLeast(210.dp)
-        val artSize = minOf(maxWidth * 0.78f, stageHeight * 0.76f).coerceIn(190.dp, 350.dp)
+        val controlsReserve = if (isWideViewport) 264.dp else 286.dp
+        val stageHeight = (maxHeight - controlsReserve).coerceAtLeast(180.dp)
+        val artSize = minOf(maxWidth * 0.76f, stageHeight * 0.74f).coerceIn(164.dp, 320.dp)
         val artCenterY = (stageHeight * 0.54f).coerceAtLeast(artSize * 0.52f + 46.dp)
 
         // Full-bleed responsive atmospheric sky canvas spanning the entire mobile/web viewport.

@@ -4,6 +4,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -31,6 +32,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -423,21 +425,63 @@ fun AppearanceSubScreen(
     AppBackHandler(enabled = true) { onBack() }
 
     val cs = MaterialTheme.colorScheme
-    val topControlBg = cs.surface.copy(alpha = 0.78f)
-    val dockBg = cs.surface.copy(alpha = 0.88f)
-    val subtleBorder = cs.outlineVariant.copy(alpha = 0.45f)
+    val topControlBg = cs.surface.copy(alpha = 0.80f)
+    val cardBg = cs.surface.copy(alpha = 0.96f)
+    val subtleBorder = cs.outlineVariant.copy(alpha = 0.55f)
+    val isBengali = LocalAppLanguage.current == AppLanguage.BENGALI
+
+    val lightAccent = KlassFeaturePalette.books(isDark)
+    val darkAccent = KlassFeaturePalette.profile(isDark)
+    val defaultAccent = KlassFeaturePalette.teaching(isDark)
+
+    data class ThemeOptionRowSpec(
+        val mode: ThemeMode,
+        val title: String,
+        val subtitle: String,
+        val icon: ImageVector,
+        val accent: FeatureAccent,
+        val tag: String,
+    )
+
+    val options = listOf(
+        ThemeOptionRowSpec(
+            mode = ThemeMode.LIGHT,
+            title = if (isBengali) "লাইট মোড" else "Light Mode",
+            subtitle = "উজ্জ্বল ও পরিষ্কার পেস্টেল ক্যানভাস".localized(),
+            icon = LightModeIcon,
+            accent = lightAccent,
+            tag = "appearance_mode_light",
+        ),
+        ThemeOptionRowSpec(
+            mode = ThemeMode.DARK,
+            title = if (isBengali) "ডার্ক মোড" else "Dark Mode",
+            subtitle = "গাঢ় অরোরা স্লেট কন্ট্রাস্ট".localized(),
+            icon = DarkModeIcon,
+            accent = darkAccent,
+            tag = "appearance_mode_dark",
+        ),
+        ThemeOptionRowSpec(
+            mode = ThemeMode.DEFAULT,
+            title = if (isBengali) "সিস্টেম ডিফল্ট" else "System Default",
+            subtitle = "ডিভাইসের ব্রাইটনেস সেটিং অনুযায়ী".localized(),
+            icon = AutoModeIcon,
+            accent = defaultAccent,
+            tag = "appearance_mode_default",
+        ),
+    )
 
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            // Consume taps on the sky/illustration so touches never fall through to Menu/Home underneath.
+            // Consume taps on empty sky/illustration so touches never fall through to Menu/Home underneath.
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = {},
             ),
     ) {
-        val bottomDockPadding = if (maxHeight > 660.dp) 44.dp else 20.dp
+        val bottomDockPadding = if (maxHeight > 660.dp) 24.dp else 14.dp
+        val rowMinHeight = if (maxHeight > 640.dp) 70.dp else 56.dp
 
         // Non-interactive celestial sky & illustration (Light = Sun, Dark = Moon, Default = Sun + Moon).
         DayNightScene(
@@ -496,104 +540,129 @@ fun AppearanceSubScreen(
             }
         }
 
-        // Minimal lower-center theme selector (mode caption chip + single 3-segment capsule switcher).
-        Column(
+        // Bottom 3-row radio theme selector card matching reference design cleanly on Mobile & Web.
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = cardBg,
+            border = BorderStroke(1.dp, subtleBorder),
+            tonalElevation = 4.dp,
+            shadowElevation = 0.dp,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = 16.dp)
                 .padding(bottom = bottomDockPadding)
-                .widthIn(max = 400.dp)
+                .widthIn(max = 460.dp)
                 .fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Surface(
-                shape = CircleShape,
-                color = dockBg,
-                border = BorderStroke(1.dp, subtleBorder),
-            ) {
-                Text(
-                    text = currentThemeMode.getDisplayName().localized(),
-                    fontFamily = hindSiliguri,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
-                )
-            }
-
-            Surface(
-                shape = CircleShape,
-                color = dockBg,
-                border = BorderStroke(1.dp, subtleBorder),
-                tonalElevation = 4.dp,
-                shadowElevation = 0.dp,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(5.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val modes = listOf(
-                        Triple(ThemeMode.LIGHT, "লাইট".localized(), LightModeIcon) to "appearance_mode_light",
-                        Triple(ThemeMode.DARK, "ডার্ক".localized(), DarkModeIcon) to "appearance_mode_dark",
-                        Triple(ThemeMode.DEFAULT, "ডিফল্ট".localized(), AutoModeIcon) to "appearance_mode_default",
+            Column(modifier = Modifier.fillMaxWidth()) {
+                options.forEachIndexed { index, spec ->
+                    val selected = spec.mode == currentThemeMode
+                    val rowBg by animateColorAsState(
+                        targetValue = if (selected) spec.accent.softTint else Color.Transparent,
+                        animationSpec = tween(220),
+                        label = "ThemeRowBg_${spec.mode.name}",
+                    )
+                    val titleColor by animateColorAsState(
+                        targetValue = if (selected) spec.accent.primary else cs.onSurface,
+                        animationSpec = tween(220),
+                        label = "ThemeRowTitle_${spec.mode.name}",
+                    )
+                    val radioRingColor by animateColorAsState(
+                        targetValue = if (selected) spec.accent.primary else cs.onSurfaceVariant.copy(alpha = 0.65f),
+                        animationSpec = tween(220),
+                        label = "ThemeRowRadio_${spec.mode.name}",
                     )
 
-                    modes.forEach { (spec, tag) ->
-                        val (mode, label, icon) = spec
-                        val selected = mode == currentThemeMode
-                        val pillBg by animateColorAsState(
-                            targetValue = if (selected) cs.primary else Color.Transparent,
-                            animationSpec = tween(220),
-                            label = "ThemePillBg_${mode.name}",
-                        )
-                        val pillContent by animateColorAsState(
-                            targetValue = if (selected) cs.onPrimary else cs.onSurfaceVariant,
-                            animationSpec = tween(220),
-                            label = "ThemePillFg_${mode.name}",
-                        )
-
-                        Surface(
-                            onClick = { onThemeModeChange(mode) },
-                            shape = CircleShape,
-                            color = pillBg,
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp)
-                                .testTag(tag),
-                        ) {
-                            Row(
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = rowMinHeight)
+                            .background(rowBg)
+                            .clickable { onThemeModeChange(spec.mode) }
+                            .testTag(spec.tag),
+                    ) {
+                        if (selected) {
+                            Box(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 10.dp, vertical = 12.dp),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically,
+                                    .align(Alignment.CenterStart)
+                                    .padding(start = 6.dp)
+                                    .width(3.dp)
+                                    .height(42.dp)
+                                    .clip(CircleShape)
+                                    .background(spec.accent.primary.copy(alpha = 0.45f)),
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = spec.accent.softTint,
+                                border = BorderStroke(1.dp, spec.accent.borderTint),
+                                modifier = Modifier.size(42.dp),
                             ) {
-                                Icon(
-                                    imageVector = icon,
-                                    contentDescription = mode.getDisplayName().localized(),
-                                    tint = pillContent,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(Modifier.width(6.dp))
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                    Icon(
+                                        imageVector = spec.icon,
+                                        contentDescription = null,
+                                        tint = spec.accent.primary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
+
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
                                 Text(
-                                    text = label,
+                                    text = spec.title,
+                                    fontFamily = hindSiliguri,
+                                    fontSize = 15.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = titleColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = spec.subtitle,
                                     fontFamily = hindSiliguri,
                                     fontSize = 13.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    color = pillContent,
+                                    color = cs.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
+
+                            Box(
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .border(width = 2.dp, color = radioRingColor, shape = CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (selected) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(11.dp)
+                                            .clip(CircleShape)
+                                            .background(spec.accent.primary),
+                                    )
+                                }
+                            }
                         }
+                    }
+
+                    if (index < options.lastIndex) {
+                        HorizontalDivider(
+                            thickness = 0.75.dp,
+                            color = cs.outlineVariant.copy(alpha = 0.50f),
+                        )
                     }
                 }
             }
