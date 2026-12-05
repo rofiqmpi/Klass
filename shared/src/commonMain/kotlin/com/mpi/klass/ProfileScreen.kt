@@ -216,7 +216,7 @@ fun ProfileScreen(
         }
     }
 
-    // Photo & cover pickers live strictly for EditProfileContent (never triggered directly on Profile View)
+    // Photo picker lives strictly for EditProfileContent (never triggered directly on Profile View)
     val launchPhotoPicker = rememberPhotoPickerLauncher { pickedUri ->
         if (pickedUri.isNotBlank()) {
             currentPhotoUrl = pickedUri
@@ -226,22 +226,6 @@ fun ProfileScreen(
             coroutineScope.launch {
                 val result = RoleConfig.saveStudentProfile(updated)
                 onUpdateProfile?.invoke(activeName, pickedUri)
-                if (result.isSuccess) {
-                    showToast(AppStrings.translate("প্রোফাইল সফলভাবে সংরক্ষিত হয়েছে!", currentLang))
-                } else {
-                    showToast(AppStrings.translate("তথ্য সংরক্ষণ ব্যর্থ হয়েছে। আবার চেষ্টা করুন।", currentLang))
-                }
-            }
-        }
-    }
-
-    val launchCoverPhotoPicker = rememberPhotoPickerLauncher { pickedUri ->
-        if (pickedUri.isNotBlank()) {
-            currentCoverPhotoUrl = pickedUri
-            val updated = profileData.copy(coverPhotoUrl = pickedUri)
-            profileData = updated
-            coroutineScope.launch {
-                val result = RoleConfig.saveStudentProfile(updated)
                 if (result.isSuccess) {
                     showToast(AppStrings.translate("প্রোফাইল সফলভাবে সংরক্ষিত হয়েছে!", currentLang))
                 } else {
@@ -333,7 +317,7 @@ fun ProfileScreen(
                 hasLoginPassword = hasLoginPassword,
                 onOverlayStateChange = { isEditPickerOpen = it },
                 onAvatarClick = { launchPhotoPicker() },
-                onCoverPhotoClick = { launchCoverPhotoPicker() },
+                
                 onPasswordSetupClick = { showPasswordDialog = true },
                 onOpenTeachingPrefs = onOpenTeachingPrefs,
                 onViewProfileClick = {
