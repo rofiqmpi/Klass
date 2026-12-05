@@ -2159,7 +2159,7 @@ internal fun KlassRoutineEngineSkeleton(
             repeat(3) {
                 Box(
                     modifier = Modifier
-                        .width(160.dp)
+                        .weight(1f)
                         .height(34.dp)
                         .clip(CircleShape)
                         .background(shimmerBrush),
