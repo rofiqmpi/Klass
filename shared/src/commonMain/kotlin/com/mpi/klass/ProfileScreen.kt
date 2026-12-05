@@ -1113,7 +1113,7 @@ internal fun LoginPasswordSetupDialog(
                     isDark = isDark,
                     hindSiliguri = hindSiliguri,
                     isLoading = isSaving,
-                    enabled = !isSaving,
+                    enabled = !isSaving && (!hasExistingPassword || currentPassword.isNotBlank()) && validateLoginPassword(newPassword, confirmPassword, email) == null,
                     testTag = "password_setup_save_button",
                     onClick = {
                         if (hasExistingPassword && currentPassword.isBlank()) {
