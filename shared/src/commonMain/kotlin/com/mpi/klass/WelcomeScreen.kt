@@ -2,6 +2,7 @@ package com.mpi.klass
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
@@ -100,15 +101,14 @@ import com.mpi.klass.theme.ShieldIcon
 import com.mpi.klass.theme.ThemeMode
 import com.mpi.klass.theme.getHindSiliguriFontFamily
 import klass.shared.generated.resources.Res
-import klass.shared.generated.resources.admin
 import klass.shared.generated.resources.imgdk
 import klass.shared.generated.resources.imglt
 import klass.shared.generated.resources.imgwebdk
 import klass.shared.generated.resources.imgweblt
+import klass.shared.generated.resources.login_bg_dark
+import klass.shared.generated.resources.login_bg_light
 import klass.shared.generated.resources.policy
 import klass.shared.generated.resources.splash
-import klass.shared.generated.resources.student
-import klass.shared.generated.resources.teacher
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 
@@ -141,12 +141,13 @@ fun WelcomeScreen(
 
     // Web uses its own wide welcome backgrounds (built from the institute photo);
     // Android and iOS keep their existing portrait backgrounds.
-    val backgroundImage = when {
+    val welcomeBackgroundImage = when {
         isWebPlatform && isDark -> Res.drawable.imgwebdk
         isWebPlatform -> Res.drawable.imgweblt
         isDark -> Res.drawable.imgdk
         else -> Res.drawable.imglt
     }
+    val loginBackgroundImage = if (isDark) Res.drawable.login_bg_dark else Res.drawable.login_bg_light
 
     val hindSiliguri = getHindSiliguriFontFamily()
 
@@ -174,6 +175,7 @@ fun WelcomeScreen(
         mutableStateOf(if (initialLoginStage) WelcomeStage.EMAIL_LOGIN else WelcomeStage.INITIAL)
     }
     val isLoginMode = welcomeStage == WelcomeStage.EMAIL_LOGIN
+    val activeBackgroundImage = if (isLoginMode) loginBackgroundImage else welcomeBackgroundImage
     var emailText by remember { mutableStateOf("") }
     var passwordText by remember { mutableStateOf("") }
     var activeLoginField by remember { mutableStateOf<LoginInputField?>(null) }
@@ -262,13 +264,20 @@ fun WelcomeScreen(
                 }
             },
     ) {
-        // Fullscreen Background Image
-        Image(
-            painter = painterResource(backgroundImage),
-            contentDescription = "Welcome Background".localized(),
+        // Fullscreen Background Image (crossfades smoothly between Welcome & Login backgrounds)
+        Crossfade(
+            targetState = activeBackgroundImage,
+            animationSpec = tween(durationMillis = 320),
+            label = "welcome_login_background",
             modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.FillBounds,
-        )
+        ) { targetRes ->
+            Image(
+                painter = painterResource(targetRes),
+                contentDescription = "Welcome Background".localized(),
+                modifier = Modifier.fillMaxSize(),
+                contentScale = if (isWebPlatform && isLoginMode) ContentScale.Crop else ContentScale.FillBounds,
+            )
+        }
 
         // Background Backdrop for collapsing theme menu when clicking outside
         if (isThemeExpanded) {
@@ -589,11 +598,6 @@ fun WelcomeScreen(
                                         activeLoginField = field
                                     },
                                     onLoginSubmit = { submitEmailPasswordLogin() },
-                                    onAdminGoogleLogin = {
-                                        activeLoginField = null
-                                        isThemeExpanded = false
-                                        onAdminClick()
-                                    },
                                 )
                             } else {
                                 RoleSelectionScreen(
@@ -944,7 +948,7 @@ fun WelcomeScreen(
                     Triple(
                         LoginIcon,
                         supportAccent,
-                        "শিক্ষক সাইন আপ ও লগইন" to "নতুন শিক্ষক হিসেবে 'শুরু করুন > শিক্ষক সাইন আপ' থেকে ধাপে ধাপে অ্যাকাউন্ট তৈরি করুন, অথবা উপরের 'লগইন' বাটন থেকে শিক্ষক বা অনুমোদিত এডমিন হিসেবে প্রবেশ করুন।",
+                        "শিক্ষক সাইন আপ ও লগইন" to "নতুন শিক্ষক হিসেবে 'শুরু করুন > শিক্ষক সাইন আপ' থেকে ধাপে ধাপে অ্যাকাউন্ট তৈরি করুন, অথবা উপরের 'লগইন' বাটন থেকে শিক্ষক হিসেবে প্রবেশ করুন।",
                     ),
                     Triple(
                         LockIcon,
@@ -1464,7 +1468,6 @@ private fun EmailLoginPanel(
     isCustomKeyboardVisible: Boolean,
     onSelectField: (LoginInputField) -> Unit,
     onLoginSubmit: () -> Unit,
-    onAdminGoogleLogin: () -> Unit,
 ) {
     val accent = KlassFeaturePalette.routine(isDark).primary
     val bgColor = MaterialTheme.colorScheme.surfaceContainerLow
@@ -1763,57 +1766,18 @@ private fun EmailLoginPanel(
             ) + fadeOut(animationSpec = tween(durationMillis = 120)),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(0.5.dp)
-                            .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.22f)),
-                    )
-                    Text(
-                        text = "অথবা".localized(currentLanguage),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        fontFamily = hindSiliguri,
-                        color = placeholderColor,
-                    )
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(0.5.dp)
-                            .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.22f)),
-                    )
-                }
-
-                RoleButton(
-                    text = "এডমিন লগইন (Google)".localized(currentLanguage),
-                    painter = Res.drawable.admin,
-                    isDark = isDark,
-                    fontFamily = hindSiliguri,
-                    accentColor = MaterialTheme.colorScheme.primary,
-                    testTag = "login_admin_google_button",
-                    onClick = onAdminGoogleLogin,
-                )
-
-                Text(
-                    text = "নতুন শিক্ষক? 'শুরু করুন > শিক্ষক সাইন আপ' ব্যবহার করুন।".localized(currentLanguage),
-                    style = MaterialTheme.typography.bodySmall,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    fontFamily = hindSiliguri,
-                    color = placeholderColor,
-                    textAlign = TextAlign.Center,
-                )
-            }
+            Text(
+                text = "নতুন শিক্ষক? 'শুরু করুন > শিক্ষক সাইন আপ' ব্যবহার করুন।".localized(currentLanguage),
+                style = MaterialTheme.typography.bodySmall,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                fontFamily = hindSiliguri,
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f),
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp),
+            )
         }
     }
 }
