@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -96,7 +95,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.zIndex
 import com.mpi.klass.theme.BackArrowIcon
 import com.mpi.klass.theme.CheckIcon
 import com.mpi.klass.theme.CloseIcon
@@ -1827,8 +1825,8 @@ internal fun KlassRowListSkeleton(
 }
 
 /**
- * Facebook-style Profile shimmer skeleton mirroring Cover + Rounded Shoulder + Avatar +
- * Centered Name/Category/Bio + Dual CTA Pills + Tabs + Detail Rows.
+ * Minimal Profile shimmer skeleton mirroring the redesigned layout:
+ * Centered 96dp Avatar + Name/Role/Bio + Centered Edit Pill + Plain Detail Rows.
  */
 @Composable
 internal fun KlassProfileSkeleton(
@@ -1837,19 +1835,7 @@ internal fun KlassProfileSkeleton(
     modifier: Modifier = Modifier,
 ) {
     val shimmerBrush = rememberKlassShimmerBrush(isDark)
-    val sheetBg = if (isDark) {
-        MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.68f)
-    } else {
-        Color.White.copy(alpha = 0.72f)
-    }
-    val statusBarTop = if (topContentPadding == 0.dp) {
-        WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    } else {
-        0.dp
-    }
-    val coverHeight = statusBarTop + 138.dp
-    val avatarSize = 140.dp
-    val headerContainerHeight = coverHeight + 76.dp
+    val avatarSize = 96.dp
 
     Column(
         modifier = modifier
@@ -1865,36 +1851,15 @@ internal fun KlassProfileSkeleton(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(headerContainerHeight),
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(coverHeight)
-                    .align(Alignment.TopCenter)
-                    .zIndex(0f)
-                    .background(shimmerBrush),
-            )
-            Surface(
-                shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
-                color = sheetBg,
-                shadowElevation = 0.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(98.dp)
-                    .align(Alignment.BottomCenter)
-                    .zIndex(1f),
-            ) {}
             Surface(
                 shape = CircleShape,
-                color = sheetBg,
-                border = BorderStroke(4.dp, sheetBg),
                 shadowElevation = 0.dp,
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 8.dp)
+                    .align(Alignment.Center)
+                    .statusBarsPadding()
+                    .padding(top = 24.dp)
                     .size(avatarSize)
-                    .zIndex(2f),
             ) {
                 Box(
                     modifier = Modifier
@@ -1908,9 +1873,8 @@ internal fun KlassProfileSkeleton(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(sheetBg)
                 .padding(horizontal = 16.dp)
-                .padding(top = 6.dp, bottom = 14.dp),
+                .padding(top = 4.dp, bottom = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
@@ -1920,7 +1884,7 @@ internal fun KlassProfileSkeleton(
                     .clip(RoundedCornerShape(11.dp))
                     .background(shimmerBrush),
             )
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(3.dp))
             Box(
                 modifier = Modifier
                     .width(140.dp)
@@ -1928,7 +1892,7 @@ internal fun KlassProfileSkeleton(
                     .clip(RoundedCornerShape(7.dp))
                     .background(shimmerBrush),
             )
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(6.dp))
             Box(
                 modifier = Modifier
                     .fillMaxWidth(0.76f)
@@ -1936,49 +1900,26 @@ internal fun KlassProfileSkeleton(
                     .clip(RoundedCornerShape(6.dp))
                     .background(shimmerBrush),
             )
-            Spacer(modifier = Modifier.height(16.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(42.dp)
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(shimmerBrush),
-                )
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(42.dp)
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(shimmerBrush),
-                )
-            }
             Spacer(modifier = Modifier.height(14.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.Center,
             ) {
-                repeat(3) { idx ->
-                    Box(
-                        modifier = Modifier
-                            .width(if (idx == 0) 64.dp else 86.dp)
-                            .height(34.dp)
-                            .clip(CircleShape)
-                            .background(shimmerBrush),
-                    )
-                }
+                Box(
+                    modifier = Modifier
+                        .width(160.dp)
+                        .height(48.dp)
+                        .clip(CircleShape)
+                        .background(shimmerBrush),
+                )
             }
         }
 
-        SocialSectionDividerBand(isDark = isDark, height = 8.dp)
+        Spacer(Modifier.height(28.dp))
         repeat(6) { idx ->
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(sheetBg)
                     .padding(horizontal = 16.dp, vertical = 13.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
