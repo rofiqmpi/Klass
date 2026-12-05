@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsTopHeight
@@ -426,7 +427,6 @@ internal fun FacebookProfileContent(
     val profileAccent = KlassFeaturePalette.routine(isDark)
     val routineAccent = KlassFeaturePalette.routine(isDark)
     val primaryAccent = profileAccent.primary
-    val sheetGlassBg = cs.surfaceContainerLow
 
     val currentLang = LocalAppLanguage.current
     val roleCategoryLine = remember(role, profile, isBengali, currentLang) {
@@ -506,18 +506,7 @@ internal fun FacebookProfileContent(
             add(GoogleContactField("marital_status", "বৈবাহিক অবস্থা".localized(), profile.maritalStatus.localized(), false, RingIcon, privacy = privacyOf("marital_status")))
         }
     }
-
-    val statusBarTop = if (topContentPadding == 0.dp) {
-        WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    } else {
-        0.dp
-    }
-    val coverHeight = statusBarTop + 138.dp
-    val avatarSize = 140.dp
-    val headerContainerHeight = coverHeight + 76.dp
-    val shoulderOverlap = 22.dp
-
-    var selectedProfileTab by remember(cleanEmail) { mutableIntStateOf(0) } // 0=All, 1=About, 2=Connections
+    val avatarSize = 96.dp
 
     MinimalBackdrop(isDark = isDark, focusAccent = profileAccent.primary) {
         if (isLoading) {
@@ -549,63 +538,19 @@ internal fun FacebookProfileContent(
                     Spacer(modifier = Modifier.height(topContentPadding))
                 }
 
-                // ── FACEBOOK HEADER: COVER + ROUNDED SHOULDER + CENTERED AVATAR + NAME + BADGES + CTAs ──
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(headerContainerHeight),
-                ) {
-                    // Cover Photo layer strictly underneath rounded shoulder and avatar
+                    // Centered 96dp circular Profile Picture (strictly read-only)
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(coverHeight)
-                            .align(Alignment.TopCenter)
-                            .zIndex(0f)
-                            .clipToBounds(),
-                    ) {
-                        val resolvedCover = resolveProfileImageModel(coverPhotoUrl)
-                        if (resolvedCover != null) {
-                            AsyncImage(
-                                model = resolvedCover,
-                                contentDescription = "কভার ফটো".localized(),
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        } else {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(cs.surfaceContainerLow),
-                            )
-                        }
-                    }
-
-                    // Rounded top shoulder overlapping cover bottom (sits cleanly above cover layer)
-                    Surface(
-                        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-                        color = sheetGlassBg,
-                        shadowElevation = 0.dp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(76.dp + shoulderOverlap)
-                            .align(Alignment.BottomCenter)
-                            .zIndex(1f),
-                    ) {}
-
-                    // Centered large circular shadow-free Profile Picture (strictly read-only, topmost in hero)
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = 8.dp)
+                            .align(Alignment.CenterHorizontally)
+                            .statusBarsPadding()
                             .size(avatarSize)
-                            .zIndex(2f),
+                            .padding(top = 24.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Surface(
                             shape = CircleShape,
                             color = cs.surfaceContainerHigh,
-                            border = BorderStroke(4.dp, sheetGlassBg),
+                            border = BorderStroke(3.dp, cs.background),
                             shadowElevation = 0.dp,
                             tonalElevation = 0.dp,
                             modifier = Modifier
@@ -632,13 +577,12 @@ internal fun FacebookProfileContent(
                             }
                         }
                     }
-                }
 
-                // Translucent identity sheet below avatar
+                // Minimal identity block: name, role and bio on plain background
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(sheetGlassBg)
+                        .background(cs.background)
                         .padding(horizontal = 16.dp)
                         .padding(top = 4.dp, bottom = 14.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -712,39 +656,9 @@ internal fun FacebookProfileContent(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        val selected = selectedProfileTab == 0
-                        val chipBg by animateColorAsState(
-                            targetValue = if (selected) profileAccent.softTint else Color.Transparent,
-                            animationSpec = tween(160),
-                            label = "fb_tab_all",
-                        )
-                        Surface(
-                            onClick = { selectedProfileTab = 0 },
-                            shape = CircleShape,
-                            color = chipBg,
-                            border = if (selected) BorderStroke(0.75.dp, profileAccent.borderTint) else null,
-                            shadowElevation = 0.dp,
-                            modifier = Modifier
-                                .height(36.dp)
-                                .testTag("profile_tab_0"),
-                        ) {
-                            Box(
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = "All".localized(),
-                                    color = if (selected) primaryAccent else cs.onSurfaceVariant,
-                                    fontSize = 14.5.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                                    fontFamily = hindSiliguri,
-                                )
-                            }
-                        }
                         if (isOwnProfile && onEditProfileClick != null) {
                             Surface(
                                 onClick = onEditProfileClick,
@@ -753,7 +667,7 @@ internal fun FacebookProfileContent(
                                 border = BorderStroke(0.75.dp, profileAccent.borderTint),
                                 shadowElevation = 0.dp,
                                 modifier = Modifier
-                                    .height(36.dp)
+                                    .height(48.dp)
                                     .testTag("profile_cta_edit_button"),
                             ) {
                                 Row(
@@ -793,7 +707,7 @@ internal fun FacebookProfileContent(
                         hindSiliguri = hindSiliguri,
                     )
                 } else {
-                    SocialSectionDividerBand(isDark = isDark, height = 8.dp)
+                    Spacer(Modifier.height(28.dp))
                     Box(modifier = Modifier.padding(horizontal = 16.dp)) {
                         KlassEmptyState(
                             icon = LockIcon,
@@ -920,7 +834,7 @@ private fun ProfileAllDetailsSections(
     }
 
     if (academicFields.isNotEmpty()) {
-        SocialSectionDividerBand(isDark = isDark, height = 8.dp)
+        Spacer(Modifier.height(28.dp))
         ProSectionLabel(
             title = "Academic".localized(),
             accent = KlassFeaturePalette.routine(isDark).primary,
@@ -930,7 +844,7 @@ private fun ProfileAllDetailsSections(
     }
 
     if (contactFields.isNotEmpty()) {
-        SocialSectionDividerBand(isDark = isDark, height = 8.dp)
+        Spacer(Modifier.height(28.dp))
         ProSectionLabel(
             title = "Contact".localized(),
             accent = KlassFeaturePalette.routine(isDark).primary,
@@ -940,7 +854,7 @@ private fun ProfileAllDetailsSections(
     }
 
     if (personalFields.isNotEmpty()) {
-        SocialSectionDividerBand(isDark = isDark, height = 8.dp)
+        Spacer(Modifier.height(28.dp))
         ProSectionLabel(
             title = "Personal".localized(),
             accent = KlassFeaturePalette.routine(isDark).primary,
@@ -1568,7 +1482,7 @@ internal fun LoginPasswordSetupDialog(
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.Center,
                     ) {
                         Icon(
                             imageVector = WarningIcon,
@@ -1621,7 +1535,7 @@ internal fun LoginPasswordSetupDialog(
                     )
                     Spacer(modifier = Modifier.width(5.dp))
                     Text(
-                        text = "PBKDF2-SHA256 এনক্রিপ্টেড ও নিরাপদ স্টোরেজ".localized(),
+                        text = "Firebase Authentication দিয়ে সুরক্ষিত".localized(),
                         fontFamily = hindSiliguri,
                         fontSize = 11.5.sp,
                         color = cs.onSurfaceVariant.copy(alpha = 0.82f),
