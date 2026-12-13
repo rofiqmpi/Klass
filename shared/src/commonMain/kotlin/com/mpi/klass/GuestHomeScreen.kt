@@ -141,15 +141,6 @@ fun GuestHomeScreen(
         }
     }
 
-    // Web shell (header / left menu column) navigation requests.
-    val webNavRequest = LocalKlassWebNavRequest.current
-    LaunchedEffect(webNavRequest.value) {
-        webNavRequest.value?.let { route ->
-            navigateTo(route)
-            webNavRequest.value = null
-        }
-    }
-
     fun goBack() {
         if (tabBackStack.size > 1) {
             tabBackStack.removeAt(tabBackStack.lastIndex)

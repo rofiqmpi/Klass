@@ -208,15 +208,6 @@ fun RoleHomeScreen(
         }
     }
 
-    // Web shell (header / left menu column) navigation requests.
-    val webNavRequest = LocalKlassWebNavRequest.current
-    LaunchedEffect(webNavRequest.value) {
-        webNavRequest.value?.let { route ->
-            navigateTo(route)
-            webNavRequest.value = null
-        }
-    }
-
     fun goBack() {
         val mustLockTeacherPrefs = selectedTab == "teacher_prefs" &&
             currentRole == UserRole.TEACHER &&

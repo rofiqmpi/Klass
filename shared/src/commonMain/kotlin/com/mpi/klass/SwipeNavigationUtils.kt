@@ -165,7 +165,7 @@ fun HomeRoutineHeader(
     }
 
     // All 4 header items sit in uniform 48.dp touch slots with 42.dp visual height (exact 24.dp vertical center!)
-    val fadeTopColor = if (isWebPlatform) Color.Transparent else if (isDark) cs.surface.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.76f)
+    val fadeTopColor = if (isDark) cs.surface.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.76f)
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -175,7 +175,7 @@ fun HomeRoutineHeader(
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = if (isWebPlatform) 16.dp else 8.dp, vertical = if (isWebPlatform) 10.dp else 4.dp),
+            .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.Top,
     ) {
         // 1. Profile Avatar Button (48.dp touch box, 42.dp visual circle centered at y = 24.dp)
@@ -956,8 +956,6 @@ fun HomeMenuBottomBar(
     onHomeClick: () -> Unit,
     onMenuClick: () -> Unit,
 ) {
-    // Web uses header + left menu column navigation, never a bottom bar.
-    if (isWebPlatform) return
     val isMenuSelected = !isHomeSelected
     val isGesture = remember { isGestureNavigation() }
     val horizontalPad = if (isGesture) 6.dp else 0.dp
