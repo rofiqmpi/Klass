@@ -48,6 +48,17 @@
     font-family: inherit;
     box-shadow: 0 6px 18px rgba(0, 0, 0, .18), inset 0 -3px 0 rgba(0, 0, 0, .14);
   }
+  .web-fab {
+    position: fixed; right: 78px; bottom: 14px; z-index: 5;
+    height: 52px; padding: 0 20px; border-radius: 26px;
+    background: #FFC93C; color: #3A2410;
+    font-size: 18px; font-weight: 700; line-height: 1;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    text-decoration: none;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, .18), inset 0 -3px 0 rgba(0, 0, 0, .14);
+    animation: btnPulse 2.6s ease-in-out infinite;
+  }
+  .web-fab .tri { font-size: 14px; line-height: 1; display: block; transform: translateY(1px); }
   .btn {
     position: relative; overflow: hidden;
     display: inline-block; background: #FFC93C; color: #3A2410;
@@ -157,6 +168,7 @@
       <li>If an older version is already installed, just open the app — the update popup will appear.</li>
     </ol>
   </div>
+  <a class="web-fab" href="../" title="Open Klass Web Version" aria-label="Open Klass Web Version"><span class="tri">&#9654;</span>Open Web Version</a>
   <button class="about-fab" id="aboutBtn" title="About Klass" aria-label="About Klass">?</button>
 
   <div class="about" id="about" role="dialog" aria-label="About Klass">
