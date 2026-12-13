@@ -1,6 +1,8 @@
 package com.mpi.klass
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -72,6 +74,11 @@ fun ClassRoutineTable(
     showGroupOrRoomHint: Boolean = false,
     onSlotClick: ((RoutineEntry) -> Unit)? = null,
 ) {
+    // Web medium/wide: routin-style table; phone web + Android keep mobile UI.
+    if (isWebPlatform && LocalKlassLayoutClass.current != KlassLayoutClass.PHONE) {
+        WebRoutineTable(modifier, entries, periodsPerDay, shift, config, onSlotClick)
+        return
+    }
     val cs = MaterialTheme.colorScheme
     val routineAccent = com.mpi.klass.theme.KlassFeaturePalette.routine(isDark)
     val labAccent = com.mpi.klass.theme.KlassFeaturePalette.teaching(isDark)
@@ -350,6 +357,188 @@ private fun androidx.compose.foundation.layout.RowScope.RoutineDataCell(
                 softWrap = !singleLineClip,
                 overflow = if (singleLineClip) TextOverflow.Clip else TextOverflow.Ellipsis,
             )
+        }
+    }
+}
+
+// ── Web (medium/wide) routine table ─────────────────────────────────────────
+// Faithful to the user's routin site (rofiqmpi.github.io/routin): white page,
+// centered institute/department/group headings, one bordered table with
+// Day/Time + period columns, 4-line subject cells, "X" for empty periods,
+// multi-period classes merged. Data comes from the app's own routine entries.
+@Composable
+private fun WebRoutineTable(
+    modifier: Modifier,
+    entries: List<RoutineEntry>,
+    periodsPerDay: Int,
+    shift: String,
+    config: RoutineConfig,
+    onSlotClick: ((RoutineEntry) -> Unit)?,
+) {
+    val border = Color(0xFF6C6A6A).copy(alpha = 0.68f)
+    val ink = Color(0xFF222222)
+    val cellInk = Color(0xFF333333)
+    val first = entries.firstOrNull()
+    val departmentName = when (first?.department?.trim()?.uppercase()) {
+        "CST" -> "Computer Science & Technology"
+        "CT" -> "Civil Technology"
+        "ET" -> "Electrical Technology"
+        "MT" -> "Mechanical Technology"
+        "PT" -> "Power Technology"
+        "ENT" -> "Electronics Technology"
+        "EMT" -> "Electromedical Technology"
+        else -> first?.department.orEmpty()
+    }
+    val groupLabel = listOfNotNull(
+        first?.semester?.takeIf { it.isNotBlank() },
+        first?.group?.takeIf { it.isNotBlank() },
+    ).joinToString("/")
+    val ordinals = listOf("1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th", "10th")
+    val entriesByDay = remember(entries) {
+        entries.groupBy { it.day.trim().lowercase() }
+            .mapValues { (_, list) -> list.associateBy { it.periodIndex } }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color(0xFFF7F7F7))
+            .padding(10.dp)
+            .testTag("web_routine_table"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = "Mymensingh Polytechnic Institute",
+            color = ink, fontSize = 30.sp, fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+        )
+        if (departmentName.isNotBlank()) {
+            Text(
+                text = departmentName,
+                color = ink, fontSize = 21.sp, fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+        Row(modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)) {
+            if (groupLabel.isNotBlank()) {
+                Text(
+                    text = "$groupLabel ",
+                    color = ink, fontSize = 19.sp, fontWeight = FontWeight.Bold,
+                )
+            }
+            Text(
+                text = "Class Routine",
+                color = ink, fontSize = 19.sp,
+                style = androidx.compose.ui.text.TextStyle(
+                    textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
+                ),
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color.White, RoundedCornerShape(10.dp))
+                .padding(0.5.dp),
+        ) {
+            // Header row
+            Row(modifier = Modifier.fillMaxWidth()) {
+                WebRoutineCell(
+                    text = "Day/Time", weight = 0.85f, bg = Color(0xFFE0E0E0),
+                    border = border, ink = cellInk, bold = true,
+                )
+                for (period in 0 until periodsPerDay) {
+                    val (start, end) = RoutineRules.periodTimeRange(shift, period, config)
+                    WebRoutineCell(
+                        text = "${ordinals.getOrElse(period) { "${period + 1}th" }}\n$start–$end",
+                        weight = 1f, bg = Color(0xFFE0E0E0),
+                        border = border, ink = cellInk, bold = true,
+                    )
+                }
+            }
+            RoutineRules.WORKING_DAYS.forEach { day ->
+                val dayEntries = entriesByDay[day.lowercase()] ?: emptyMap()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                ) {
+                    WebRoutineCell(
+                        text = day, weight = 0.85f, bg = Color(0xFFF0F4F8),
+                        border = border, ink = cellInk, bold = true, fillHeight = true,
+                    )
+                    var period = 0
+                    while (period < periodsPerDay) {
+                        val entry = dayEntries[period]
+                        if (entry == null) {
+                            WebRoutineCell(
+                                text = "X", weight = 1f, bg = Color.White,
+                                border = border, ink = cellInk, fillHeight = true,
+                            )
+                            period++
+                        } else {
+                            var span = 1
+                            while (period + span < periodsPerDay) {
+                                val next = dayEntries[period + span] ?: break
+                                if (next.subjectCode == entry.subjectCode &&
+                                    next.subjectTitle == entry.subjectTitle &&
+                                    next.teacherName == entry.teacherName &&
+                                    next.roomNumber == entry.roomNumber
+                                ) span++ else break
+                            }
+                            val lines = listOf(
+                                entry.subjectTitle,
+                                if (entry.subjectCode.isNotBlank()) "(${entry.subjectCode})" else "",
+                                entry.teacherName,
+                                entry.roomNumber,
+                            ).filter { it.isNotBlank() }
+                            WebRoutineCell(
+                                text = lines.joinToString("\n"),
+                                weight = span.toFloat(), bg = Color.White,
+                                border = border, ink = cellInk, fillHeight = true,
+                                onClick = onSlotClick?.let { cb -> { cb(entry) } },
+                            )
+                            period += span
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.WebRoutineCell(
+    text: String,
+    weight: Float,
+    bg: Color,
+    border: Color,
+    ink: Color,
+    bold: Boolean = false,
+    fillHeight: Boolean = false,
+    onClick: (() -> Unit)? = null,
+) {
+    Box(
+        modifier = Modifier
+            .weight(weight)
+            .then(if (fillHeight) Modifier.fillMaxHeight() else Modifier)
+            .background(bg)
+            .border(0.5.dp, border)
+            .then(
+                if (onClick != null) Modifier.clickable { onClick() } else Modifier
+            )
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            color = ink,
+            fontSize = 14.sp,
+            fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal,
+            textAlign = TextAlign.Center,
+            lineHeight = 18.sp,
+        )
         }
     }
 }
