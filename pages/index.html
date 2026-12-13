@@ -61,8 +61,8 @@
       <span class="badge">Students · Teachers · Admin</span><span class="badge">7 Departments</span>
     </div>
     <div class="cta">
-      <a class="btn primary" href="Klass-latest-release.apk" download>⬇ Download APK <span class="ver" id="ver">v__VERSION_NAME__</span></a>
-      <a class="btn ghost" href="web/">🌐 Open Web Version</a>
+      <a class="btn primary" href="../Klass-latest-release.apk" download>⬇ Download APK <span class="ver" id="ver">v__VERSION_NAME__</span></a>
+      <a class="btn ghost" href="../">🌐 Open Web Version</a>
     </div>
     <div class="hint">Class routines, teachers, books, classrooms and Zed AI — everything of your campus in one app.</div>
   </div>
@@ -97,7 +97,7 @@
   Version <span id="ver2">__VERSION_NAME__</span>
 </footer>
 <script>
-  fetch('version.json').then(r=>r.json()).then(v=>{
+  fetch('../version.json').then(r=>r.json()).then(v=>{
     if(v && v.versionName){
       document.getElementById('ver').textContent='v'+v.versionName;
       document.getElementById('ver2').textContent=v.versionName;

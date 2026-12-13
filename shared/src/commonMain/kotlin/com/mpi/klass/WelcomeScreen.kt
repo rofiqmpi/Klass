@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -747,6 +748,38 @@ fun WelcomeScreen(
             horizontalArrangement = Arrangement.spacedBy(1.dp),
             verticalAlignment = Alignment.Top,
         ) {
+            // Web-only Download App button (opens the /download/ page; hidden on Android)
+            if (isWebPlatform) {
+                val downloadUriHandler = LocalUriHandler.current
+                Surface(
+                    onClick = {
+                        downloadUriHandler.openUri("https://rofiqmpi.github.io/Klass/download/")
+                    },
+                    modifier = Modifier
+                        .height(36.dp)
+                        .padding(end = 8.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(0.5.dp, Color(0xFF8E7864)),
+                    color = Color(0xFF8CB9D9),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .padding(horizontal = 14.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "Download App",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = hindSiliguri,
+                            color = Color(0xFF1E293B),
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+
             // Theme 3D Button (Expands leftwards & downwards without covering the Login/Close button!)
             Box(
                 modifier = Modifier
