@@ -66,8 +66,8 @@ fun KlassResponsiveShell(content: @Composable () -> Unit) {
         }
         val contentMaxWidth = when (layoutClass) {
             KlassLayoutClass.PHONE -> maxWidth
-            KlassLayoutClass.MEDIUM -> 880.dp
-            KlassLayoutClass.WIDE -> 1240.dp
+            KlassLayoutClass.MEDIUM -> 820.dp
+            KlassLayoutClass.WIDE -> 900.dp
         }
         CompositionLocalProvider(LocalKlassLayoutClass provides layoutClass) {
             Column(
@@ -83,18 +83,40 @@ fun KlassResponsiveShell(content: @Composable () -> Unit) {
                     ),
             ) {
                 KlassWebHeader(layoutClass)
-                Box(
+                Row(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth(),
-                    contentAlignment = Alignment.TopCenter,
+                        .fillMaxWidth()
+                        .padding(
+                            horizontal = if (layoutClass == KlassLayoutClass.PHONE) 0.dp else 18.dp,
+                            vertical = if (layoutClass == KlassLayoutClass.PHONE) 0.dp else 16.dp,
+                        ),
                 ) {
+                    if (layoutClass != KlassLayoutClass.PHONE) {
+                        KlassWebMenuColumn(
+                            modifier = Modifier.width(
+                                if (layoutClass == KlassLayoutClass.WIDE) 272.dp else 216.dp,
+                            ),
+                        )
+                        Spacer(modifier = Modifier.width(18.dp))
+                    }
                     Box(
                         modifier = Modifier
-                            .widthIn(max = contentMaxWidth)
-                            .fillMaxWidth()
+                            .weight(1f)
                             .fillMaxHeight(),
-                    ) { content() }
+                        contentAlignment = Alignment.TopCenter,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .widthIn(max = contentMaxWidth)
+                                .fillMaxWidth()
+                                .fillMaxHeight(),
+                        ) { content() }
+                    }
+                    if (layoutClass == KlassLayoutClass.WIDE) {
+                        Spacer(modifier = Modifier.width(18.dp))
+                        KlassWebInfoColumn(modifier = Modifier.width(312.dp))
+                    }
                 }
             }
         }
@@ -162,6 +184,102 @@ private fun KlassWebHeader(layoutClass: KlassLayoutClass) {
                 fontSize = 13.5.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun KlassWebMenuColumn(modifier: Modifier = Modifier) {
+    val items = listOf(
+        "Home" to Color(0xFF2563EB),
+        "Menu" to Color(0xFF7C3AED),
+        "BTEB Books" to Color(0xFFB45309),
+        "Classrooms & Labs" to Color(0xFFBE123C),
+        "Notifications" to Color(0xFF0F766E),
+        "Profile" to Color(0xFF4338CA),
+    )
+    Column(modifier = modifier.fillMaxHeight()) {
+        items.forEach { (label, dot) ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .padding(horizontal = 14.dp, vertical = 13.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(dot),
+                )
+                Spacer(modifier = Modifier.width(13.dp))
+                Text(
+                    text = label,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 15.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(18.dp))
+        Text(
+            text = "এসো প্রযুক্তির পানে, প্রযুক্তিতে নিয়োজিত হও",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            lineHeight = 19.sp,
+            modifier = Modifier.padding(horizontal = 14.dp),
+        )
+    }
+}
+
+@Composable
+private fun KlassWebInfoColumn(modifier: Modifier = Modifier) {
+    Column(modifier = modifier.fillMaxHeight()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .padding(18.dp),
+        ) {
+            Text(
+                text = "Notifications",
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 15.5.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "Class reminders and institute notices appear here.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 13.5.sp,
+                lineHeight = 19.sp,
+            )
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .padding(18.dp),
+        ) {
+            Text(
+                text = "Mymensingh Polytechnic Institute",
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 15.5.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "Est. 1963 · Class routines, teachers directory, BTEB books, " +
+                    "classroom availability, Zed AI and blood donor finder.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 13.5.sp,
+                lineHeight = 19.sp,
             )
         }
     }
