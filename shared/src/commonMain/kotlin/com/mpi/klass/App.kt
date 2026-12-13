@@ -562,6 +562,7 @@ fun App(
                     .navigationBarsPadding(),
                 color = MaterialTheme.colorScheme.background,
             ) {
+            KlassResponsiveShell {
             Box(modifier = Modifier.fillMaxSize()) {
                 AnimatedContent(
                     targetState = currentScreen,
@@ -886,6 +887,7 @@ fun App(
                         .align(Alignment.BottomCenter)
                         .zIndex(120f),
                 )
+            }
             }
         }
     }

@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MPI Klass — Mymensingh Polytechnic Institute</title>
+<meta name="description" content="MPI Klass: class routines, teachers directory, BTEB books, classroom availability and Zed AI for Mymensingh Polytechnic Institute students, teachers and admins. Free Android app and web version.">
+<meta property="og:title" content="MPI Klass — Mymensingh Polytechnic Institute">
+<meta property="og:description" content="Class routines, teachers, books and more — free on Android and Web.">
+<meta property="og:image" content="https://rofiqmpi.github.io/Klass/hero.webp">
+<link rel="icon" href="logo.webp">
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  :root{--cobalt:#2563eb;--deep:#0b1120;--teal:#0f766e;--slate:#f8fafc;--ink:#0f172a;--muted:#475569}
+  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Hind Siliguri",sans-serif;background:var(--slate);color:var(--ink)}
+  .hero{position:relative;min-height:92svh;display:flex;align-items:center;justify-content:center;text-align:center;color:#fff;overflow:hidden}
+  .hero img.bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+  .hero .shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(11,17,32,.25),rgba(11,17,32,.55) 55%,rgba(11,17,32,.88))}
+  .hero .inner{position:relative;z-index:2;padding:48px 20px;max-width:860px}
+  .logo{width:104px;height:104px;border-radius:50%;border:4px solid rgba(255,255,255,.9);box-shadow:0 18px 44px rgba(0,0,0,.45);object-fit:cover}
+  h1{font-size:clamp(44px,8vw,76px);font-weight:900;letter-spacing:-.02em;margin-top:18px;text-shadow:0 4px 24px rgba(0,0,0,.5)}
+  .sub{font-size:clamp(17px,3vw,23px);font-weight:600;opacity:.96;margin-top:6px}
+  .bn{font-size:clamp(15px,2.6vw,19px);opacity:.9;margin-top:10px}
+  .badges{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:20px}
+  .badge{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.45);backdrop-filter:blur(6px);padding:6px 14px;border-radius:999px;font-size:13.5px;font-weight:700}
+  .cta{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin-top:30px}
+  .btn{display:inline-flex;align-items:center;gap:10px;text-decoration:none;font-weight:800;font-size:18px;padding:16px 30px;border-radius:999px;transition:transform .15s,box-shadow .15s}
+  .btn:hover{transform:translateY(-2px)}
+  .btn.primary{background:linear-gradient(180deg,#3b82f6,var(--cobalt));color:#fff;box-shadow:0 14px 34px rgba(37,99,235,.55),inset 0 1px 0 rgba(255,255,255,.5)}
+  .btn.ghost{background:rgba(255,255,255,.94);color:var(--deep);box-shadow:0 14px 34px rgba(0,0,0,.35)}
+  .ver{font-size:13px;font-weight:700;opacity:.85}
+  .hint{margin-top:16px;font-size:14px;opacity:.88}
+  section{max-width:1080px;margin:0 auto;padding:64px 20px 8px}
+  h2{font-size:clamp(26px,4vw,36px);font-weight:900;text-align:center;letter-spacing:-.01em}
+  .lead{text-align:center;color:var(--muted);margin:10px auto 34px;max-width:640px;font-size:16.5px;line-height:1.55}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
+  .card{background:#fff;border:1px solid #e2e8f0;border-radius:20px;padding:24px;box-shadow:0 6px 22px rgba(15,23,42,.05)}
+  .card .ic{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;font-size:22px;color:#fff;margin-bottom:14px}
+  .card h3{font-size:17.5px;font-weight:800;margin-bottom:6px}
+  .card p{color:var(--muted);font-size:14.5px;line-height:1.55}
+  .steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;counter-reset:s}
+  .step{background:#fff;border:1px solid #e2e8f0;border-radius:20px;padding:24px;text-align:center}
+  .step::before{counter-increment:s;content:counter(s);display:grid;place-items:center;width:40px;height:40px;margin:0 auto 12px;border-radius:50%;background:var(--cobalt);color:#fff;font-weight:900;font-size:18px}
+  .step p{color:var(--muted);font-size:14.5px;line-height:1.55}
+  .step b{color:var(--ink)}
+  footer{margin-top:70px;background:var(--deep);color:#cbd5e1;text-align:center;padding:38px 20px 44px;font-size:14px;line-height:1.7}
+  footer b{color:#fff}
+</style>
+</head>
+<body>
+<header class="hero">
+  <img class="bg" src="hero.webp" alt="Mymensingh Polytechnic Institute main gate">
+  <div class="shade"></div>
+  <div class="inner">
+    <img class="logo" src="logo.webp" alt="MPI Klass logo">
+    <h1>MPI Klass</h1>
+    <div class="sub">Mymensingh Polytechnic Institute · Est. 1963</div>
+    <div class="bn">এসো প্রযুক্তির পথে, প্রযুক্তিতে নিয়োজিত হও</div>
+    <div class="badges">
+      <span class="badge">Free</span><span class="badge">Android + Web</span>
+      <span class="badge">Students · Teachers · Admin</span><span class="badge">7 Departments</span>
+    </div>
+    <div class="cta">
+      <a class="btn primary" href="Klass-latest-release.apk" download>⬇ Download APK <span class="ver" id="ver">v__VERSION_NAME__</span></a>
+      <a class="btn ghost" href="web/">🌐 Open Web Version</a>
+    </div>
+    <div class="hint">Class routines, teachers, books, classrooms and Zed AI — everything of your campus in one app.</div>
+  </div>
+</header>
+
+<section>
+  <h2>Everything of your campus, in one place</h2>
+  <p class="lead">Built for the students, teachers and admins of Mymensingh Polytechnic Institute.</p>
+  <div class="grid">
+    <div class="card"><div class="ic" style="background:#2563eb">🗓</div><h3>Class Routines</h3><p>Your routine filtered by department, semester, shift and group — with class reminders before every period.</p></div>
+    <div class="card"><div class="ic" style="background:#0f766e">👩‍🏫</div><h3>Teachers Directory</h3><p>Find teachers by department and subject, and call them directly from the app.</p></div>
+    <div class="card"><div class="ic" style="background:#b45309">📚</div><h3>BTEB Books Library</h3><p>179 official BTEB Probidhan-2022 books across all seven departments and semesters.</p></div>
+    <div class="card"><div class="ic" style="background:#be123c">🏫</div><h3>Classrooms &amp; Labs</h3><p>See which classrooms and labs are free or occupied, period by period.</p></div>
+    <div class="card"><div class="ic" style="background:#6d28d9">✨</div><h3>Zed AI Assistant</h3><p>Ask about routines, books and campus life in English or Bengali — Zed answers from real institute data.</p></div>
+    <div class="card"><div class="ic" style="background:#dc2626">🩸</div><h3>Blood Donor Finder</h3><p>Search institute members by blood group and department, and call a donor in one tap.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>Install in three steps</h2>
+  <p class="lead">No Play Store needed — the app updates itself when a new version arrives.</p>
+  <div class="steps">
+    <div class="step"><p><b>Download</b> the APK with the blue button above.</p></div>
+    <div class="step"><p><b>Open</b> the downloaded file on your Android phone.</p></div>
+    <div class="step"><p>Tap <b>Install</b> — then pick your department, semester, shift and group.</p></div>
+  </div>
+</section>
+
+<footer>
+  <b>MPI Klass</b> · Mymensingh Polytechnic Institute<br>
+  Free for students, teachers and admins · Android app + Web version<br>
+  Version <span id="ver2">__VERSION_NAME__</span>
+</footer>
+<script>
+  fetch('version.json').then(r=>r.json()).then(v=>{
+    if(v && v.versionName){
+      document.getElementById('ver').textContent='v'+v.versionName;
+      document.getElementById('ver2').textContent=v.versionName;
+    }
+  }).catch(()=>{});
+</script>
+</body>
+</html>

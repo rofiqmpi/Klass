@@ -45,8 +45,14 @@ android {
         applicationId = "com.klass.mpi"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = providers.gradleProperty("VERSION_CODE").orNull?.toIntOrNull() ?: 1
-        versionName = providers.gradleProperty("VERSION_NAME").orNull ?: "1.0"
+        val versionProps = Properties().apply {
+            val f = rootProject.file("version.properties")
+            if (f.exists()) f.inputStream().use { load(it) }
+        }
+        versionCode = providers.gradleProperty("VERSION_CODE").orNull?.toIntOrNull()
+            ?: versionProps.getProperty("VERSION_CODE")?.toIntOrNull() ?: 1
+        versionName = providers.gradleProperty("VERSION_NAME").orNull
+            ?: versionProps.getProperty("VERSION_NAME") ?: "1.0"
 
         val parsedEnvProps = Properties()
         listOf(".env.example", ".env").forEach { fileName ->

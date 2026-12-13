@@ -53,7 +53,7 @@ import kotlinx.coroutines.withContext
 
 private const val AUTH_TAG = "KlassAuth"
 private const val UPDATE_TAG = "KlassUpdate"
-private const val LATEST_RELEASE_URL = "https://api.github.com/repos/rofiqmpi/Klass-Releases/releases/latest"
+private const val LATEST_RELEASE_URL = "https://rofiqmpi.github.io/Klass/version.json"
 
 class MainActivity : ComponentActivity() {
 

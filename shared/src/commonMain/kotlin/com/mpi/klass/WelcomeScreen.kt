@@ -107,6 +107,8 @@ import klass.shared.generated.resources.imgwebdk
 import klass.shared.generated.resources.imgweblt
 import klass.shared.generated.resources.login_bg_dark
 import klass.shared.generated.resources.login_bg_light
+import klass.shared.generated.resources.login_bg_web_dark
+import klass.shared.generated.resources.login_bg_web_light
 import klass.shared.generated.resources.policy
 import klass.shared.generated.resources.splash
 import org.jetbrains.compose.resources.DrawableResource
@@ -147,7 +149,12 @@ fun WelcomeScreen(
         isDark -> Res.drawable.imgdk
         else -> Res.drawable.imglt
     }
-    val loginBackgroundImage = if (isDark) Res.drawable.login_bg_dark else Res.drawable.login_bg_light
+    val loginBackgroundImage = when {
+        isWebPlatform && isDark -> Res.drawable.login_bg_web_dark
+        isWebPlatform -> Res.drawable.login_bg_web_light
+        isDark -> Res.drawable.login_bg_dark
+        else -> Res.drawable.login_bg_light
+    }
 
     val hindSiliguri = getHindSiliguriFontFamily()
 
