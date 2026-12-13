@@ -197,6 +197,8 @@ fun HomeRoutineHeader(
         val pillDisplayTitle = when {
             titleText.isNotBlank() -> titleText
             isExpanded -> workingFilter.toBadgeText()
+            // Web: never show an empty pill — always label the active filter.
+            isWebPlatform -> workingFilter.toBadgeText()
             else -> ""
         }
 
