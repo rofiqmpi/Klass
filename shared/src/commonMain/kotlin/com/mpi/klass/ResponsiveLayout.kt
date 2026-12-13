@@ -61,7 +61,7 @@ val LocalKlassLayoutClass = staticCompositionLocalOf { KlassLayoutClass.PHONE }
 
 /** Web shell navigation request (route name), consumed by the home screens. */
 val LocalKlassWebNavRequest = staticCompositionLocalOf<MutableState<String?>> {
-    mutableStateOf(null)
+    mutableStateOf<String?>(null)
 }
 
 @Composable
