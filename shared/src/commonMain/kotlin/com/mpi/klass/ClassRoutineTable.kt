@@ -20,7 +20,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
@@ -376,10 +375,9 @@ private fun WebRoutineTable(
     config: RoutineConfig,
     onSlotClick: ((RoutineEntry) -> Unit)?,
 ) {
-    val border = Color(0xFFD7DEE8)
-    val ink = Color(0xFF0F172A)
-    val cellInk = Color(0xFF1E293B)
-    val cobalt = Color(0xFF2563EB)
+    val border = Color(0xFF6C6A6A).copy(alpha = 0.68f)
+    val ink = Color(0xFF222222)
+    val cellInk = Color(0xFF333333)
     val first = entries.firstOrNull()
     val departmentName = when (first?.department?.trim()?.uppercase()) {
         "CST" -> "Computer Science & Technology"
@@ -404,60 +402,62 @@ private fun WebRoutineTable(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFFF8FAFC))
-            .padding(horizontal = 22.dp, vertical = 20.dp)
+            .background(Color(0xFFF7F7F7))
+            .padding(10.dp)
             .testTag("web_routine_table"),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
             text = "Mymensingh Polytechnic Institute",
-            color = ink, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold,
+            color = ink, fontSize = 30.sp, fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
         )
         if (departmentName.isNotBlank()) {
             Text(
                 text = departmentName,
-                color = cobalt, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                color = ink, fontSize = 21.sp, fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(top = 4.dp),
             )
         }
-        Row(modifier = Modifier.padding(top = 6.dp, bottom = 16.dp)) {
+        Row(modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)) {
             if (groupLabel.isNotBlank()) {
                 Text(
                     text = "$groupLabel ",
-                    color = ink, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                    color = ink, fontSize = 19.sp, fontWeight = FontWeight.Bold,
                 )
             }
             Text(
                 text = "Class Routine",
-                color = ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                color = ink, fontSize = 19.sp,
+                style = androidx.compose.ui.text.TextStyle(
+                    textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
+                ),
             )
         }
 
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(Color.White)
-                .border(1.dp, border, RoundedCornerShape(16.dp)),
+                .background(Color.White, RoundedCornerShape(10.dp))
+                .padding(0.5.dp),
         ) {
             // Header row
             Row(modifier = Modifier.fillMaxWidth()) {
                 WebRoutineCell(
-                    text = "Day/Time", weight = 0.85f, bg = cobalt,
-                    border = border, ink = Color.White, bold = true,
+                    text = "Day/Time", weight = 0.85f, bg = Color(0xFFE0E0E0),
+                    border = border, ink = cellInk, bold = true,
                 )
                 for (period in 0 until periodsPerDay) {
                     val (start, end) = RoutineRules.periodTimeRange(shift, period, config)
                     WebRoutineCell(
                         text = "${ordinals.getOrElse(period) { "${period + 1}th" }}\n$start–$end",
-                        weight = 1f, bg = cobalt,
-                        border = border, ink = Color.White, bold = true,
+                        weight = 1f, bg = Color(0xFFE0E0E0),
+                        border = border, ink = cellInk, bold = true,
                     )
                 }
             }
-            RoutineRules.WORKING_DAYS.forEachIndexed { dayIndex, day ->
+            RoutineRules.WORKING_DAYS.forEach { day ->
                 val dayEntries = entriesByDay[day.lowercase()] ?: emptyMap()
                 Row(
                     modifier = Modifier
@@ -465,7 +465,7 @@ private fun WebRoutineTable(
                         .weight(1f),
                 ) {
                     WebRoutineCell(
-                        text = day, weight = 0.85f, bg = Color(0xFFEFF6FF),
+                        text = day, weight = 0.85f, bg = Color(0xFFF0F4F8),
                         border = border, ink = cellInk, bold = true, fillHeight = true,
                     )
                     var period = 0
@@ -473,7 +473,7 @@ private fun WebRoutineTable(
                         val entry = dayEntries[period]
                         if (entry == null) {
                             WebRoutineCell(
-                                text = "X", weight = 1f, bg = if (dayIndex % 2 == 0) Color.White else Color(0xFFF8FAFC),
+                                text = "X", weight = 1f, bg = Color.White,
                                 border = border, ink = cellInk, fillHeight = true,
                             )
                             period++
@@ -495,7 +495,7 @@ private fun WebRoutineTable(
                             ).filter { it.isNotBlank() }
                             WebRoutineCell(
                                 text = lines.joinToString("\n"),
-                                weight = span.toFloat(), bg = if (dayIndex % 2 == 0) Color.White else Color(0xFFF8FAFC),
+                                weight = span.toFloat(), bg = Color.White,
                                 border = border, ink = cellInk, fillHeight = true,
                                 onClick = onSlotClick?.let { cb -> { cb(entry) } },
                             )
