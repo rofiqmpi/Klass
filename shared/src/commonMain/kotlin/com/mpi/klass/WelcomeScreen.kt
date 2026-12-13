@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
@@ -64,7 +65,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
@@ -142,17 +145,20 @@ fun WelcomeScreen(
         ThemeMode.DEFAULT -> systemInDark
     }
 
-    // Web uses its own wide welcome backgrounds (built from the institute photo);
-    // Android and iOS keep their existing portrait backgrounds.
+    // Backgrounds follow the device size class, not just the platform:
+    // phone-width web gets the mobile app's portrait backgrounds exactly like
+    // Android; medium/wide web gets the wide backgrounds. Android/iOS unchanged.
+    val useWideBackgrounds =
+        isWebPlatform && LocalKlassLayoutClass.current != KlassLayoutClass.PHONE
     val welcomeBackgroundImage = when {
-        isWebPlatform && isDark -> Res.drawable.imgwebdk
-        isWebPlatform -> Res.drawable.imgweblt
+        useWideBackgrounds && isDark -> Res.drawable.imgwebdk
+        useWideBackgrounds -> Res.drawable.imgweblt
         isDark -> Res.drawable.imgdk
         else -> Res.drawable.imglt
     }
     val loginBackgroundImage = when {
-        isWebPlatform && isDark -> Res.drawable.login_bg_web_dark
-        isWebPlatform -> Res.drawable.login_bg_web_light
+        useWideBackgrounds && isDark -> Res.drawable.login_bg_web_dark
+        useWideBackgrounds -> Res.drawable.login_bg_web_light
         isDark -> Res.drawable.login_bg_dark
         else -> Res.drawable.login_bg_light
     }
@@ -282,8 +288,30 @@ fun WelcomeScreen(
             Image(
                 painter = painterResource(targetRes),
                 contentDescription = "Welcome Background".localized(),
-                modifier = Modifier.fillMaxSize(),
-                contentScale = if (isWebPlatform && isLoginMode) ContentScale.Crop else ContentScale.FillBounds,
+                modifier = if (isWebPlatform) {
+                    Modifier.fillMaxSize().blur(14.dp)
+                } else {
+                    Modifier.fillMaxSize()
+                },
+                contentScale = if (useWideBackgrounds) ContentScale.Crop else ContentScale.FillBounds,
+                alpha = if (isWebPlatform) 0.5f else 1f,
+            )
+        }
+
+        // Web-only scrim over the photo background: keeps foreground text readable.
+        if (isWebPlatform) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                MaterialTheme.colorScheme.background.copy(alpha = 0.55f),
+                                MaterialTheme.colorScheme.background.copy(alpha = 0.25f),
+                                MaterialTheme.colorScheme.background.copy(alpha = 0.65f),
+                            ),
+                        ),
+                    ),
             )
         }
 
@@ -308,7 +336,7 @@ fun WelcomeScreen(
                 .fillMaxWidth()
                 .statusBarsPadding()
                 .padding(horizontal = 24.dp)
-                .padding(top = 44.dp),
+                .padding(top = if (isWebPlatform) 18.dp else 44.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // 3D Circular Logo
@@ -355,6 +383,7 @@ fun WelcomeScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 0.dp)
+                .widthIn(max = if (isWebPlatform) 560.dp else 10000.dp)
                 .fillMaxWidth()
                 .zIndex(20f),
             contentAlignment = Alignment.BottomCenter,
@@ -376,7 +405,7 @@ fun WelcomeScreen(
                             text = AppStrings.quote(currentLanguage),
                             style = MaterialTheme.typography.bodyMedium,
                             fontSize = 20.sp,
-                            fontWeight = FontWeight.ExtraLight,
+                            fontWeight = if (isWebPlatform) FontWeight.SemiBold else FontWeight.ExtraLight,
                             fontFamily = hindSiliguri,
                             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.88f),
                             textAlign = TextAlign.Center,
@@ -748,38 +777,6 @@ fun WelcomeScreen(
             horizontalArrangement = Arrangement.spacedBy(1.dp),
             verticalAlignment = Alignment.Top,
         ) {
-            // Web-only Download App button (opens the /download/ page; hidden on Android)
-            if (isWebPlatform) {
-                val downloadUriHandler = LocalUriHandler.current
-                Surface(
-                    onClick = {
-                        downloadUriHandler.openUri("https://rofiqmpi.github.io/Klass/download/")
-                    },
-                    modifier = Modifier
-                        .height(36.dp)
-                        .padding(end = 8.dp),
-                    shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(0.5.dp, Color(0xFF8E7864)),
-                    color = Color(0xFF8CB9D9),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .padding(horizontal = 14.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = "Download App",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = hindSiliguri,
-                            color = Color(0xFF1E293B),
-                            maxLines = 1,
-                        )
-                    }
-                }
-            }
-
             // Theme 3D Button (Expands leftwards & downwards without covering the Login/Close button!)
             Box(
                 modifier = Modifier
