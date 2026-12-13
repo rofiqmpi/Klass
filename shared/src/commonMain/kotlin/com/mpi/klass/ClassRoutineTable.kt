@@ -539,6 +539,5 @@ private fun androidx.compose.foundation.layout.RowScope.WebRoutineCell(
             textAlign = TextAlign.Center,
             lineHeight = 18.sp,
         )
-        }
     }
 }
