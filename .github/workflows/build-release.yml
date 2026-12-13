@@ -1,0 +1,462 @@
+# Klass — build & auto-release (same tree style as PenFight)
+name: Build & Release Klass
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: klass-release
+  cancel-in-progress: false
+jobs:
+  prepare-version:
+    name: Prepare Version
+    if: ${{ !contains(github.event.head_commit.message || '', '[skip ci]') }}
+    runs-on: ubuntu-latest
+    outputs:
+      version_code: ${{ steps.bump.outputs.version_code }}
+      version_name: ${{ steps.bump.outputs.version_name }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Compute next version (no commit yet)
+        id: bump
+        run: |
+          python3 - <<'PY'
+          import os, re
+          text = open("version.properties").read()
+          code = int(re.search(r"VERSION_CODE=(\d+)", text).group(1))
+          new_code = code + 1
+          new_name = f"1.0.{new_code - 10000}"
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write(f"version_code={new_code}\n")
+              f.write(f"version_name={new_name}\n")
+          print(f"Next version: versionCode={new_code} versionName={new_name}")
+          PY
+          if git rev-parse "v${{ steps.bump.outputs.version_name }}" >/dev/null 2>&1; then
+            echo "Tag already exists" >&2
+            exit 1
+          fi
+  android-apks:
+    name: Android APKs
+    needs: prepare-version
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: zulu
+          java-version: "21"
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
+      - name: Cache Gradle
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-klass-${{ runner.os }}-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties', 'gradle/libs.versions.toml') }}-android
+          restore-keys: |
+            gradle-klass-${{ runner.os }}-
+      - name: Write build configuration and keystore
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          RECAPTCHA_SITE_KEY: ${{ secrets.RECAPTCHA_SITE_KEY }}
+          FIRESTORE_DATABASE_ID: ${{ secrets.FIRESTORE_DATABASE_ID }}
+        run: |
+          set -euo pipefail
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then
+            echo "::error::GOOGLE_SERVICES_JSON secret is not configured."
+            exit 1
+          fi
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 secret is not configured."
+            exit 1
+          fi
+          printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/klass-release.jks"
+          : > .env
+          [ -n "${GEMINI_API_KEY:-}" ] && printf 'GEMINI_API_KEY=%s\n' "$GEMINI_API_KEY" >> .env
+          [ -n "${RECAPTCHA_SITE_KEY:-}" ] && printf 'RECAPTCHA_SITE_KEY=%s\n' "$RECAPTCHA_SITE_KEY" >> .env
+          [ -n "${FIRESTORE_DATABASE_ID:-}" ] && printf 'FIRESTORE_DATABASE_ID=%s\n' "$FIRESTORE_DATABASE_ID" >> .env
+          printf 'APP_UPDATE_URL=https://rofiqmpi.github.io/Klass/version.json\n' >> .env
+          true
+      - name: Run unit tests
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --console=plain :shared:testAndroidHostTest
+      - name: Build debug + signed release APKs
+        env:
+          ANDROID_KEYSTORE_FILE: ${{ runner.temp }}/klass-release.jks
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --console=plain :app:assembleDebug :app:assembleRelease \
+            -PVERSION_NAME="${{ needs.prepare-version.outputs.version_name }}" \
+            -PVERSION_CODE="${{ needs.prepare-version.outputs.version_code }}" --stacktrace
+      - name: Verify signature
+        run: |
+          build_tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          "$build_tools/apksigner" verify --verbose app/build/outputs/apk/release/app-release.apk
+      - name: Rename APKs
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk "Klass-v${{ needs.prepare-version.outputs.version_name }}-debug.apk"
+          cp app/build/outputs/apk/release/app-release.apk "Klass-v${{ needs.prepare-version.outputs.version_name }}-release.apk"
+          ls -lh Klass-*.apk
+      - name: Upload APKs
+        uses: actions/upload-artifact@v7
+        with:
+          name: Klass-v${{ needs.prepare-version.outputs.version_name }}-apks
+          path: |
+            Klass-v${{ needs.prepare-version.outputs.version_name }}-debug.apk
+            Klass-v${{ needs.prepare-version.outputs.version_name }}-release.apk
+          if-no-files-found: error
+  web-build:
+    name: Web Build
+    needs: prepare-version
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: zulu
+          java-version: "21"
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
+      - name: Cache Gradle
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-klass-${{ runner.os }}-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties', 'gradle/libs.versions.toml') }}-web
+          restore-keys: |
+            gradle-klass-${{ runner.os }}-
+      - name: Configure Firebase Web runtime
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          FIRESTORE_DATABASE_ID: ${{ secrets.FIRESTORE_DATABASE_ID }}
+          FIREBASE_WEB_CONFIG: ${{ secrets.FIREBASE_WEB_CONFIG }}
+          FIREBASE_WEB_APP_ID: ${{ secrets.FIREBASE_WEB_APP_ID }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib
+
+          out_path = pathlib.Path("shared/src/wasmJsMain/resources/firebase-config.js")
+          web_cfg_raw = os.environ.get("FIREBASE_WEB_CONFIG", "").strip()
+          gs_raw = os.environ.get("GOOGLE_SERVICES_JSON", "").strip()
+          db_id = os.environ.get("FIRESTORE_DATABASE_ID", "").strip()
+          web_app_id = os.environ.get("FIREBASE_WEB_APP_ID", "").strip()
+
+          if not web_cfg_raw and not gs_raw and not db_id and not web_app_id:
+              print("Using checked-in firebase-config.js defaults.")
+              raise SystemExit(0)
+
+          cfg = {
+              "apiKey": "AIzaSyBpMzS2jU_vylEcW1_S4XA4EqX7h36F8cQ",
+              "authDomain": "gen-lang-client-0286475017.firebaseapp.com",
+              "projectId": "gen-lang-client-0286475017",
+              "storageBucket": "gen-lang-client-0286475017.firebasestorage.app",
+              "messagingSenderId": "269911028282",
+              "appId": "1:269911028282:web:klassmpi",
+              "databaseId": "ai-studio-android-klass-8e28a555-75a6-4902-af9c-0b216450601b",
+          }
+
+          if gs_raw:
+              gs = json.loads(gs_raw)
+              pinfo = gs.get("project_info", {})
+              project_id = pinfo.get("project_id") or cfg["projectId"]
+              cfg["projectId"] = project_id
+              cfg["authDomain"] = f"{project_id}.firebaseapp.com"
+              cfg["storageBucket"] = pinfo.get("storage_bucket") or f"{project_id}.firebasestorage.app"
+              if pinfo.get("project_number"):
+                  cfg["messagingSenderId"] = str(pinfo["project_number"])
+              clients = gs.get("client") or []
+              if clients:
+                  api_keys = clients[0].get("api_key") or []
+                  if api_keys and api_keys[0].get("current_key"):
+                      cfg["apiKey"] = api_keys[0]["current_key"]
+                  mobile_id = (clients[0].get("client_info") or {}).get("mobilesdk_app_id")
+                  if mobile_id and not web_app_id:
+                      cfg["appId"] = mobile_id
+
+          if web_cfg_raw:
+              cfg.update(json.loads(web_cfg_raw))
+          if web_app_id:
+              cfg["appId"] = web_app_id
+          if db_id:
+              cfg["databaseId"] = db_id
+
+          out_path.write_text(
+              "// Generated during GitHub Actions build\n"
+              f"window.__KLASS_FIREBASE_CONFIG__ = {json.dumps(cfg, indent=2)};\n",
+              encoding="utf-8",
+          )
+          print(f"Configured Firebase Web runtime for project={cfg['projectId']} database={cfg['databaseId']}")
+          PY
+      - name: Build web distribution
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --console=plain :shared:wasmJsBrowserDistribution -PenableWeb=true --stacktrace
+      - name: Upload web distribution
+        uses: actions/upload-artifact@v7
+        with:
+          name: klass-web-dist
+          path: shared/build/dist/wasmJs/productionExecutable
+          if-no-files-found: error
+  site-assets:
+    name: Site Assets
+    needs: prepare-version
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Prepare download-page assets
+        run: |
+          rm -rf site-assets
+          mkdir -p site-assets
+          sed -e "s/__VERSION_NAME__/${{ needs.prepare-version.outputs.version_name }}/g" -e "s/__VERSION_CODE__/${{ needs.prepare-version.outputs.version_code }}/g" pages/index.html > site-assets/index.html
+          cp pages/hero.webp pages/logo.webp site-assets/
+          printf '{"versionCode": %s, "versionName": "%s", "tag": "v%s", "apkUrl": "https://rofiqmpi.github.io/Klass/Klass-latest-release.apk", "notes": "Klass v%s release update"}' "${{ needs.prepare-version.outputs.version_code }}" "${{ needs.prepare-version.outputs.version_name }}" "${{ needs.prepare-version.outputs.version_name }}" "${{ needs.prepare-version.outputs.version_name }}" > site-assets/version.json
+          ls -lh site-assets
+      - name: Upload site assets
+        uses: actions/upload-artifact@v7
+        with:
+          name: klass-site-assets
+          path: site-assets
+          if-no-files-found: error
+  github-release:
+    name: GitHub Release
+    needs: [prepare-version, android-apks, web-build, site-assets]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Download APKs
+        uses: actions/download-artifact@v8
+        with:
+          name: Klass-v${{ needs.prepare-version.outputs.version_name }}-apks
+      - name: Commit bump, tag release
+        env:
+          VERSION_CODE: ${{ needs.prepare-version.outputs.version_code }}
+          VERSION_NAME: ${{ needs.prepare-version.outputs.version_name }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          if git rev-parse "v$VERSION_NAME" >/dev/null 2>&1; then
+            echo "Tag already exists from this run; reusing."
+          else
+            printf 'VERSION_CODE=%s\nVERSION_NAME=%s\n' "$VERSION_CODE" "$VERSION_NAME" > version.properties
+            git add version.properties
+            git commit -m "chore(release): bump to v$VERSION_NAME [skip ci]"
+            git push origin HEAD:master
+            git tag "v$VERSION_NAME"
+            git push origin "v$VERSION_NAME"
+          fi
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: v${{ needs.prepare-version.outputs.version_name }}
+          name: Klass v${{ needs.prepare-version.outputs.version_name }}
+          body: |
+            versionCode: ${{ needs.prepare-version.outputs.version_code }}
+            MPI Klass v${{ needs.prepare-version.outputs.version_name }} — নতুন আপডেট এসেছে!
+            Install: download Klass-v${{ needs.prepare-version.outputs.version_name }}-release.apk, open on phone, tap Install.
+            Download page: https://rofiqmpi.github.io/Klass/
+          files: |
+            Klass-v${{ needs.prepare-version.outputs.version_name }}-debug.apk
+            Klass-v${{ needs.prepare-version.outputs.version_name }}-release.apk
+      - name: Prepare Firestore sync inputs
+        id: release
+        run: |
+          echo "version=${{ needs.prepare-version.outputs.version_name }}" >> "$GITHUB_OUTPUT"
+          echo "apk_url=https://rofiqmpi.github.io/Klass/Klass-latest-release.apk" >> "$GITHUB_OUTPUT"
+      - name: Sync Firestore app_update config
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          FIRESTORE_DATABASE_ID: ${{ secrets.FIRESTORE_DATABASE_ID }}
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
+          RELEASE_APK_URL: ${{ steps.release.outputs.apk_url }}
+        run: |
+          set -euo pipefail
+          if [ -z "${FIREBASE_SERVICE_ACCOUNT:-}" ]; then
+            echo "FIREBASE_SERVICE_ACCOUNT secret is not configured. Skipping Firestore config sync."
+            exit 0
+          fi
+          mkdir -p app
+          printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          node << 'EOF'
+          const crypto = require('crypto');
+          const fs = require('fs');
+          async function main() {
+            const sa = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
+            const googleServices = JSON.parse(fs.readFileSync('app/google-services.json', 'utf8'));
+            const projectId = sa.project_id || googleServices.project_info.project_id;
+            const dbId = (process.env.FIRESTORE_DATABASE_ID || '').trim() || 'ai-studio-android-klass-8e28a555-75a6-4902-af9c-0b216450601b';
+            const nowSec = Math.floor(Date.now() / 1000);
+            const header = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' })).toString('base64url');
+            const claim = Buffer.from(JSON.stringify({
+              iss: sa.client_email,
+              scope: 'https://www.googleapis.com/auth/datastore',
+              aud: 'https://oauth2.googleapis.com/token',
+              iat: nowSec,
+              exp: nowSec + 3600,
+            })).toString('base64url');
+            const signer = crypto.createSign('RSA-SHA256');
+            signer.update(`${header}.${claim}`);
+            const signature = signer.sign(sa.private_key).toString('base64url');
+            const jwt = `${header}.${claim}.${signature}`;
+            const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+              body: new URLSearchParams({
+                grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+                assertion: jwt,
+              }),
+            });
+            if (!tokenRes.ok) throw new Error(`OAuth token error: ${tokenRes.status} ${await tokenRes.text()}`);
+            const { access_token } = await tokenRes.json();
+            const docUrl = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/${encodeURIComponent(dbId)}/documents/config/app_update`;
+            const currentRes = await fetch(docUrl, {
+              headers: { 'Authorization': `Bearer ${access_token}` },
+            });
+            if (currentRes.ok) {
+              const currentDoc = await currentRes.json();
+              const currentVersion = currentDoc.fields?.latest_version?.stringValue
+                || currentDoc.fields?.version?.stringValue;
+              if (currentVersion) {
+                const parseVersion = (value) => value.split('.').map(Number);
+                const compareVersions = (left, right) => {
+                  const a = parseVersion(left);
+                  const b = parseVersion(right);
+                  for (let i = 0; i < 3; i += 1) {
+                    if (a[i] !== b[i]) return a[i] - b[i];
+                  }
+                  return 0;
+                };
+                if (compareVersions(currentVersion, process.env.RELEASE_VERSION) >= 0) {
+                  console.log(`Firestore already has v${currentVersion}; skipping stale v${process.env.RELEASE_VERSION} update.`);
+                  return;
+                }
+              }
+            } else if (currentRes.status !== 404) {
+              throw new Error(`Firestore GET failed: ${currentRes.status} ${await currentRes.text()}`);
+            }
+            const body = {
+              fields: {
+                enabled: { booleanValue: true },
+                latest_version: { stringValue: process.env.RELEASE_VERSION },
+                version: { stringValue: process.env.RELEASE_VERSION },
+                apk_url: { stringValue: process.env.RELEASE_APK_URL },
+                notes: { stringValue: `Klass v${process.env.RELEASE_VERSION} release update` },
+                force: { booleanValue: false },
+                updated_at: { integerValue: String(Date.now()) },
+              },
+            };
+            const patchRes = await fetch(docUrl, {
+              method: 'PATCH',
+              headers: {
+                'Authorization': `Bearer ${access_token}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify(body),
+            });
+            if (!patchRes.ok) throw new Error(`Firestore PATCH failed: ${patchRes.status} ${await patchRes.text()}`);
+            console.log(`Synced config/app_update to v${process.env.RELEASE_VERSION} -> ${process.env.RELEASE_APK_URL}`);
+          }
+          main().catch((e) => { console.error(e); process.exit(1); });
+          EOF
+  prepare-pages:
+    name: Prepare Pages Site
+    needs: [prepare-version, android-apks, web-build, site-assets]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    steps:
+      - name: Download site assets
+        uses: actions/download-artifact@v8
+        with:
+          name: klass-site-assets
+          path: site
+      - name: Download web distribution
+        uses: actions/download-artifact@v8
+        with:
+          name: klass-web-dist
+          path: site/web
+      - name: Download APKs
+        uses: actions/download-artifact@v8
+        with:
+          name: Klass-v${{ needs.prepare-version.outputs.version_name }}-apks
+          path: apks
+      - name: Assemble Pages site
+        run: |
+          cp "apks/Klass-v${{ needs.prepare-version.outputs.version_name }}-release.apk" site/Klass-latest-release.apk
+          touch site/.nojekyll
+          ls -lh site site/web
+      - name: Configure Pages
+        uses: actions/configure-pages@v6
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+  deploy-pages:
+    name: Deploy to GitHub Pages
+    needs: prepare-pages
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
+  live-check:
+    name: Live Check
+    needs: [prepare-version, github-release, deploy-pages]
+    runs-on: ubuntu-latest
+    steps:
+      - name: version.json live?
+        run: |
+          EXPECTED="${{ needs.prepare-version.outputs.version_code }}"
+          for i in $(seq 1 30); do
+            BODY="$(curl -fsS "https://rofiqmpi.github.io/Klass/version.json?v=$EXPECTED&try=$i" || true)"
+            echo "try $i: $BODY"
+            if echo "$BODY" | grep -q "\"versionCode\": $EXPECTED"; then
+              echo "Live versionCode $EXPECTED"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "version.json did not flip" >&2
+          exit 1
