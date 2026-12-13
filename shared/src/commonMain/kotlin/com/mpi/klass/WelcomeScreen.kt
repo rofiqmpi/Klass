@@ -289,12 +289,12 @@ fun WelcomeScreen(
                 painter = painterResource(targetRes),
                 contentDescription = "Welcome Background".localized(),
                 modifier = if (isWebPlatform) {
-                    Modifier.fillMaxSize().blur(14.dp)
+                    Modifier.fillMaxSize().blur(8.dp)
                 } else {
                     Modifier.fillMaxSize()
                 },
                 contentScale = if (useWideBackgrounds) ContentScale.Crop else ContentScale.FillBounds,
-                alpha = if (isWebPlatform) 0.5f else 1f,
+                alpha = if (isWebPlatform) 0.85f else 1f,
             )
         }
 
@@ -306,9 +306,9 @@ fun WelcomeScreen(
                     .background(
                         Brush.verticalGradient(
                             listOf(
-                                MaterialTheme.colorScheme.background.copy(alpha = 0.55f),
-                                MaterialTheme.colorScheme.background.copy(alpha = 0.25f),
-                                MaterialTheme.colorScheme.background.copy(alpha = 0.65f),
+                                MaterialTheme.colorScheme.background.copy(alpha = 0.28f),
+                                MaterialTheme.colorScheme.background.copy(alpha = 0.10f),
+                                MaterialTheme.colorScheme.background.copy(alpha = 0.38f),
                             ),
                         ),
                     ),

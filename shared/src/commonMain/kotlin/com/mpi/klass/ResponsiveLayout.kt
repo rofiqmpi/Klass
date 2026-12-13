@@ -82,7 +82,6 @@ fun KlassResponsiveShell(content: @Composable () -> Unit) {
                         ),
                     ),
             ) {
-                KlassWebHeader(layoutClass)
                 Row(
                     modifier = Modifier
                         .weight(1f)
