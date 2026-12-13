@@ -1,4 +1,6 @@
 # Klass — build & auto-release (same tree style as PenFight)
+# Verify blocks run in parallel inside this workflow; no separate Verify KMP.
+# All actions on Node 24 majors; Android SDK via inline sdkmanager.
 name: Build & Release Klass
 on:
   push:
@@ -54,10 +56,19 @@ jobs:
         with:
           distribution: zulu
           java-version: "21"
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
+      - name: Set up Android SDK (sdkmanager, no Node 20 action)
+        run: |
+          export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | sort | tail -n 1)"
+          fi
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
       - name: Cache Gradle
         uses: actions/cache@v6
         with:
@@ -138,10 +149,19 @@ jobs:
         with:
           distribution: zulu
           java-version: "21"
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
+      - name: Set up Android SDK (sdkmanager, no Node 20 action)
+        run: |
+          export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | sort | tail -n 1)"
+          fi
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
       - name: Cache Gradle
         uses: actions/cache@v6
         with:
@@ -246,9 +266,226 @@ jobs:
           name: klass-site-assets
           path: site-assets
           if-no-files-found: error
+  verify-shared-tests:
+    name: Verify · Shared Tests
+    needs: prepare-version
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: zulu
+          java-version: "21"
+      - name: Set up Android SDK (sdkmanager, no Node 20 action)
+        run: |
+          export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | sort | tail -n 1)"
+          fi
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+      - name: Cache Gradle
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-klass-${{ runner.os }}-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties', 'gradle/libs.versions.toml') }}-verify-tests
+          restore-keys: |
+            gradle-klass-${{ runner.os }}-
+      - name: Shared Android host tests
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --console=plain :shared:testAndroidHostTest --stacktrace
+  verify-android-compile:
+    name: Verify · Android Compile
+    needs: prepare-version
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: zulu
+          java-version: "21"
+      - name: Set up Android SDK (sdkmanager, no Node 20 action)
+        run: |
+          export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | sort | tail -n 1)"
+          fi
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+      - name: Cache Gradle
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-klass-${{ runner.os }}-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties', 'gradle/libs.versions.toml') }}-verify-android
+          restore-keys: |
+            gradle-klass-${{ runner.os }}-
+      - name: Write build configuration
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          RECAPTCHA_SITE_KEY: ${{ secrets.RECAPTCHA_SITE_KEY }}
+          FIRESTORE_DATABASE_ID: ${{ secrets.FIRESTORE_DATABASE_ID }}
+        run: |
+          set -euo pipefail
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then
+            echo "::error::GOOGLE_SERVICES_JSON secret is not configured."
+            exit 1
+          fi
+          printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          : > .env
+          [ -n "${GEMINI_API_KEY:-}" ] && printf 'GEMINI_API_KEY=%s\n' "$GEMINI_API_KEY" >> .env
+          [ -n "${RECAPTCHA_SITE_KEY:-}" ] && printf 'RECAPTCHA_SITE_KEY=%s\n' "$RECAPTCHA_SITE_KEY" >> .env
+          [ -n "${FIRESTORE_DATABASE_ID:-}" ] && printf 'FIRESTORE_DATABASE_ID=%s\n' "$FIRESTORE_DATABASE_ID" >> .env
+          printf 'APP_UPDATE_URL=https://rofiqmpi.github.io/Klass/version.json\n' >> .env
+          true
+      - name: App compiles (debug APK)
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --console=plain :app:assembleDebug --stacktrace
+  verify-web-build:
+    name: Verify · Web Build
+    needs: prepare-version
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: zulu
+          java-version: "21"
+      - name: Set up Android SDK (sdkmanager, no Node 20 action)
+        run: |
+          export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | sort | tail -n 1)"
+          fi
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+      - name: Cache Gradle
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-klass-${{ runner.os }}-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties', 'gradle/libs.versions.toml') }}-verify-web
+          restore-keys: |
+            gradle-klass-${{ runner.os }}-
+      - name: Configure Firebase Web runtime
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          FIRESTORE_DATABASE_ID: ${{ secrets.FIRESTORE_DATABASE_ID }}
+          FIREBASE_WEB_CONFIG: ${{ secrets.FIREBASE_WEB_CONFIG }}
+          FIREBASE_WEB_APP_ID: ${{ secrets.FIREBASE_WEB_APP_ID }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib
+
+          out_path = pathlib.Path("shared/src/wasmJsMain/resources/firebase-config.js")
+          web_cfg_raw = os.environ.get("FIREBASE_WEB_CONFIG", "").strip()
+          gs_raw = os.environ.get("GOOGLE_SERVICES_JSON", "").strip()
+          db_id = os.environ.get("FIRESTORE_DATABASE_ID", "").strip()
+          web_app_id = os.environ.get("FIREBASE_WEB_APP_ID", "").strip()
+
+          if not web_cfg_raw and not gs_raw and not db_id and not web_app_id:
+              print("Using checked-in firebase-config.js defaults.")
+              raise SystemExit(0)
+
+          cfg = {
+              "apiKey": "AIzaSyBpMzS2jU_vylEcW1_S4XA4EqX7h36F8cQ",
+              "authDomain": "gen-lang-client-0286475017.firebaseapp.com",
+              "projectId": "gen-lang-client-0286475017",
+              "storageBucket": "gen-lang-client-0286475017.firebasestorage.app",
+              "messagingSenderId": "269911028282",
+              "appId": "1:269911028282:web:klassmpi",
+              "databaseId": "ai-studio-android-klass-8e28a555-75a6-4902-af9c-0b216450601b",
+          }
+
+          if gs_raw:
+              gs = json.loads(gs_raw)
+              pinfo = gs.get("project_info", {})
+              project_id = pinfo.get("project_id") or cfg["projectId"]
+              cfg["projectId"] = project_id
+              cfg["authDomain"] = f"{project_id}.firebaseapp.com"
+              cfg["storageBucket"] = pinfo.get("storage_bucket") or f"{project_id}.firebasestorage.app"
+              if pinfo.get("project_number"):
+                  cfg["messagingSenderId"] = str(pinfo["project_number"])
+              clients = gs.get("client") or []
+              if clients:
+                  api_keys = clients[0].get("api_key") or []
+                  if api_keys and api_keys[0].get("current_key"):
+                      cfg["apiKey"] = api_keys[0]["current_key"]
+                  mobile_id = (clients[0].get("client_info") or {}).get("mobilesdk_app_id")
+                  if mobile_id and not web_app_id:
+                      cfg["appId"] = mobile_id
+
+          if web_cfg_raw:
+              cfg.update(json.loads(web_cfg_raw))
+          if web_app_id:
+              cfg["appId"] = web_app_id
+          if db_id:
+              cfg["databaseId"] = db_id
+
+          out_path.write_text(
+              "// Generated during GitHub Actions build\n"
+              f"window.__KLASS_FIREBASE_CONFIG__ = {json.dumps(cfg, indent=2)};\n",
+              encoding="utf-8",
+          )
+          print(f"Configured Firebase Web runtime for project={cfg['projectId']} database={cfg['databaseId']}")
+          PY
+      - name: Web wasmJs distribution build
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --console=plain :shared:wasmJsBrowserDistribution -PenableWeb=true --stacktrace
+  verify-summary:
+    name: Verify Summary
+    needs: [verify-shared-tests, verify-android-compile, verify-web-build]
+    if: ${{ always() && needs.verify-shared-tests.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: All verify checks passed?
+        run: |
+          echo "Shared Tests: ${{ needs.verify-shared-tests.result }}"
+          echo "Android Compile: ${{ needs.verify-android-compile.result }}"
+          echo "Web Build: ${{ needs.verify-web-build.result }}"
+          if [ "${{ needs.verify-shared-tests.result }}" != "success" ] || [ "${{ needs.verify-android-compile.result }}" != "success" ] || [ "${{ needs.verify-web-build.result }}" != "success" ]; then
+            echo "One or more verify checks failed." >&2
+            exit 1
+          fi
+          echo "All verify checks passed."
   github-release:
     name: GitHub Release
-    needs: [prepare-version, android-apks, web-build, site-assets]
+    needs: [prepare-version, android-apks, web-build, site-assets, verify-summary]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -297,6 +534,11 @@ jobs:
         run: |
           echo "version=${{ needs.prepare-version.outputs.version_name }}" >> "$GITHUB_OUTPUT"
           echo "apk_url=https://rofiqmpi.github.io/Klass/Klass-latest-release.apk" >> "$GITHUB_OUTPUT"
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          package-manager-cache: false
       - name: Sync Firestore app_update config
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
@@ -395,7 +637,7 @@ jobs:
           EOF
   prepare-pages:
     name: Prepare Pages Site
-    needs: [prepare-version, android-apks, web-build, site-assets]
+    needs: [prepare-version, android-apks, web-build, site-assets, verify-summary]
     runs-on: ubuntu-latest
     permissions:
       contents: read
