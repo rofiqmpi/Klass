@@ -235,9 +235,9 @@ jobs:
       - name: Prepare download-page assets
         run: |
           rm -rf site-assets
-          mkdir -p site-assets
-          sed -e "s/__VERSION_NAME__/${{ needs.prepare-version.outputs.version_name }}/g" -e "s/__VERSION_CODE__/${{ needs.prepare-version.outputs.version_code }}/g" pages/index.html > site-assets/index.html
-          cp pages/hero.webp pages/logo.webp site-assets/
+          mkdir -p site-assets/download
+          sed -e "s/__VERSION_NAME__/${{ needs.prepare-version.outputs.version_name }}/g" -e "s/__VERSION_CODE__/${{ needs.prepare-version.outputs.version_code }}/g" pages/index.html > site-assets/download/index.html
+          cp pages/hero.webp pages/logo.webp site-assets/download/
           printf '{"versionCode": %s, "versionName": "%s", "tag": "v%s", "apkUrl": "https://rofiqmpi.github.io/Klass/Klass-latest-release.apk", "notes": "Klass v%s release update"}' "${{ needs.prepare-version.outputs.version_code }}" "${{ needs.prepare-version.outputs.version_name }}" "${{ needs.prepare-version.outputs.version_name }}" "${{ needs.prepare-version.outputs.version_name }}" > site-assets/version.json
           ls -lh site-assets
       - name: Upload site assets
@@ -287,7 +287,8 @@ jobs:
             versionCode: ${{ needs.prepare-version.outputs.version_code }}
             MPI Klass v${{ needs.prepare-version.outputs.version_name }} — নতুন আপডেট এসেছে!
             Install: download Klass-v${{ needs.prepare-version.outputs.version_name }}-release.apk, open on phone, tap Install.
-            Download page: https://rofiqmpi.github.io/Klass/
+            Web app: https://rofiqmpi.github.io/Klass/
+            Download page: https://rofiqmpi.github.io/Klass/download/
           files: |
             Klass-v${{ needs.prepare-version.outputs.version_name }}-debug.apk
             Klass-v${{ needs.prepare-version.outputs.version_name }}-release.apk
@@ -401,16 +402,16 @@ jobs:
       pages: write
       id-token: write
     steps:
-      - name: Download site assets
+      - name: Download web distribution (site root = web app)
+        uses: actions/download-artifact@v8
+        with:
+          name: klass-web-dist
+          path: site
+      - name: Download site assets (download/ page + version.json at root)
         uses: actions/download-artifact@v8
         with:
           name: klass-site-assets
           path: site
-      - name: Download web distribution
-        uses: actions/download-artifact@v8
-        with:
-          name: klass-web-dist
-          path: site/web
       - name: Download APKs
         uses: actions/download-artifact@v8
         with:
@@ -420,7 +421,7 @@ jobs:
         run: |
           cp "apks/Klass-v${{ needs.prepare-version.outputs.version_name }}-release.apk" site/Klass-latest-release.apk
           touch site/.nojekyll
-          ls -lh site site/web
+          ls -lh site site/download
       - name: Configure Pages
         uses: actions/configure-pages@v6
       - name: Upload Pages artifact
