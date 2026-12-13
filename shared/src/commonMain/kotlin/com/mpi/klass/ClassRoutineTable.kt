@@ -534,7 +534,7 @@ private fun WebRoutineTable(
                     WebRoutineCell(
                         text = "Day/Time", weight = 0.95f, bg = fbBlue,
                         border = border, ink = Color.White, bold = true,
-                        fontSize = 14,
+                        fontSize = 14f,
                     )
                     for (period in 0 until periodsPerDay) {
                         val (start, end) = RoutineRules.periodTimeRange(shift, period, config)
@@ -542,7 +542,7 @@ private fun WebRoutineTable(
                             text = "${ordinals.getOrElse(period) { "${period + 1}th" }}\n$start–$end",
                             weight = 1f, bg = fbBlue,
                             border = border, ink = Color.White, bold = true,
-                            fontSize = 13,
+                            fontSize = 13f,
                         )
                     }
                 }
@@ -560,7 +560,7 @@ private fun WebRoutineTable(
                             bg = if (isToday) fbBlue else Color(0xFFF0F2F5),
                             border = border,
                             ink = if (isToday) Color.White else cellInk,
-                            bold = true, fillHeight = true, fontSize = 14,
+                            bold = true, fillHeight = true, fontSize = 14f,
                         )
                         var period = 0
                         while (period < periodsPerDay) {
@@ -572,7 +572,7 @@ private fun WebRoutineTable(
                                         else if (dayIndex % 2 == 0) Color.White
                                         else Color(0xFFF8FAFC),
                                     border = border, ink = grey.copy(alpha = 0.55f),
-                                    fillHeight = true, fontSize = 15,
+                                    fillHeight = true, fontSize = 15f,
                                 )
                                 period++
                             } else {
