@@ -3,70 +3,222 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Klass — Download</title>
-<meta name="description" content="Download MPI Klass for Android — class routines, teachers, BTEB books and more for Mymensingh Polytechnic Institute. Free, no sign-up.">
-<meta property="og:title" content="MPI Klass — Download">
-<meta property="og:description" content="Free Android app for Mymensingh Polytechnic Institute.">
+<title>Klass — Download APK</title>
+<meta name="description" content="Download Klass free for Android — class routines, teachers, BTEB books and more for Mymensingh Polytechnic Institute. Free, no sign-up.">
+<meta name="author" content="ROFIQUL">
+<meta name="theme-color" content="#FFFFFF">
+<link rel="canonical" href="https://rofiqmpi.github.io/Klass/">
 <link rel="icon" href="logo.webp">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Klass">
+<meta property="og:title" content="Klass — Download APK">
+<meta property="og:description" content="Download Klass free for Android — class routines, teachers, BTEB books and more for Mymensingh Polytechnic Institute. Free, no sign-up.">
+<meta property="og:url" content="https://rofiqmpi.github.io/Klass/">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
-  *{margin:0;padding:0;box-sizing:border-box}
-  html,body{height:100%;overflow:hidden}
-  body{font-family:"Fredoka",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#fff;color:#1c1917;display:flex;align-items:center;justify-content:center;text-align:center}
-  .wrap{padding:24px 20px;max-width:560px;width:100%}
-  .logo{width:112px;height:112px;border-radius:50%;border:4px solid #f5c518;box-shadow:0 14px 36px rgba(245,197,24,.45);object-fit:cover}
-  h1{font-size:clamp(40px,9vw,60px);font-weight:900;letter-spacing:-.02em;margin-top:16px}
-  .sub{font-size:clamp(15px,3.4vw,18px);font-weight:600;color:#57534e;margin-top:6px}
-  .bn{font-size:15px;color:#78716c;margin-top:8px}
-  .btn{display:inline-flex;flex-direction:column;align-items:center;gap:2px;text-decoration:none;font-weight:800;font-size:19px;padding:17px 34px;border-radius:999px;margin-top:34px;background:linear-gradient(180deg,#ffd94d,#f5b301);color:#3a2a00;box-shadow:0 14px 34px rgba(245,179,1,.45),inset 0 1px 0 rgba(255,255,255,.7);transition:transform .15s}
-  .btn:hover{transform:translateY(-2px)}
-  .ver{font-size:13.5px;font-weight:800;opacity:.75}
-  .web{display:block;margin-top:22px;font-size:15.5px;font-weight:700;color:#b45309;text-decoration:none}
-  .web:hover{text-decoration:underline}
-  .hint{margin-top:14px;font-size:13.5px;color:#a8a29e}
-  .about-btn{position:fixed;right:18px;bottom:18px;width:46px;height:46px;border-radius:50%;border:0;background:linear-gradient(180deg,#ffd94d,#f5b301);color:#3a2a00;font-family:inherit;font-size:22px;font-weight:700;cursor:pointer;box-shadow:0 8px 24px rgba(245,179,1,.35)}
-  .about{position:fixed;inset:0;background:#fff;display:none;z-index:5}
-  .about.open{display:flex}
-  .about-card{background:#fff;width:100%;height:100%;overflow:auto;padding:44px 26px;text-align:left}
-  .about-card h2{font-size:30px;text-align:center;font-weight:700;margin-bottom:12px}
-  .about-card p{font-size:16.5px;max-width:640px;margin-left:auto;margin-right:auto;line-height:1.6;color:#44403c;margin-bottom:12px}
-  .about-card b{color:#1c1917}
-  .close{display:block;margin:18px auto 0;border:0;border-radius:999px;padding:11px 28px;background:linear-gradient(180deg,#ffd94d,#f5b301);color:#3a2a00;font-family:inherit;font-size:15px;font-weight:700;cursor:pointer}
-  .dl-icon{width:34px;height:34px;animation:dl-bounce 1.4s ease-in-out infinite}
-  @keyframes dl-bounce{0%,100%{transform:translateY(0)}50%{transform:translateY(6px)}}
-  .btn .row1{display:inline-flex;align-items:center;gap:12px}
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  body {
+    height: 100vh; height: 100dvh;
+    display: flex; align-items: flex-start; justify-content: center;
+    background: #FFFFFF;
+    color: #222222;
+    font-family: 'Fredoka', system-ui, -apple-system, "Segoe UI", sans-serif;
+    text-align: center;
+    padding: 2.5vh 16px 16px;
+    position: relative;
+  }
+  .card { position: relative; z-index: 1; max-width: 320px; width: 100%; }
+  .title-img {
+    display: block;
+    width: min(40vw, 150px); height: auto;
+    margin: 0 auto 10px;
+    border-radius: 50%;
+  }
+  h1.title-h { margin: 0; padding: 0; font-size: 44px; font-weight: 700; color: #3A2410; line-height: 1.1; }
+  .about-fab {
+    position: fixed; right: 14px; bottom: 14px; z-index: 5;
+    width: 52px; height: 52px; border-radius: 50%;
+    background: #FFC93C; color: #3A2410;
+    font-size: 26px; font-weight: 700; line-height: 1;
+    display: flex; align-items: center; justify-content: center;
+    text-decoration: none; border: 0; cursor: pointer;
+    font-family: inherit;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, .18), inset 0 -3px 0 rgba(0, 0, 0, .14);
+  }
+  .btn {
+    position: relative; overflow: hidden;
+    display: inline-block; background: #FFC93C; color: #3A2410;
+    font-size: 22px; font-weight: 700; padding: 12px 28px; border-radius: 18px;
+    text-decoration: none;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, .18), inset 0 -3px 0 rgba(0, 0, 0, .14);
+    animation: btnPulse 2.6s ease-in-out infinite;
+  }
+  .btn-main { display: block; font-size: 22px; font-weight: 700; }
+  .btn-sub { display: block; font-size: 13px; font-weight: 600; margin-top: 4px; }
+  .btn-ver {
+    display: inline-block; margin-top: 8px;
+    background: rgba(58, 36, 16, .16); color: #3A2410;
+    font-size: 12px; font-weight: 700; letter-spacing: .3px;
+    padding: 3px 12px; border-radius: 999px;
+  }
+  @keyframes btnPulse {
+    0%, 100% { transform: scale(1);    box-shadow: 0 6px 18px rgba(0,0,0,.18), inset 0 -3px 0 rgba(0,0,0,.14), 0 0 0 0 rgba(255,201,60,.55); }
+    50%      { transform: scale(1.04); box-shadow: 0 8px 22px rgba(0,0,0,.20), inset 0 -3px 0 rgba(0,0,0,.14), 0 0 0 14px rgba(255,201,60,0); }
+  }
+  .btn::after {
+    content: ""; position: absolute; top: 0; left: -80%;
+    width: 50%; height: 100%;
+    background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .65), transparent);
+    transform: skewX(-20deg);
+    animation: shine 3.2s ease-in-out infinite;
+  }
+  @keyframes shine {
+    0%, 55%  { left: -80%; }
+    90%, 100% { left: 130%; }
+  }
+  .btn:hover { transform: translateY(-2px); }
+  ol {
+    position: relative;
+    text-align: left; max-width: 320px; margin: 14px auto 0;
+    line-height: 1.55; font-size: 14px; color: #333333; padding-left: 22px;
+  }
+  ol li { margin-bottom: 4px; }
+  .rise { animation: rise .6s ease-out both; }
+  .d1 { animation-delay: .08s; }
+  .d2 { animation-delay: .16s; }
+  .d3 { animation-delay: .24s; }
+  @keyframes rise {
+    from { transform: translateY(14px); opacity: 0; }
+    to   { transform: translateY(0); opacity: 1; }
+  }
+  @media (max-height: 560px) {
+    body { padding: 2vh 10px 10px; }
+    .title-img { width: min(40vw, 110px); margin-bottom: 8px; }
+    h1.title-h { font-size: 34px; }
+    .btn { padding: 10px 24px; font-size: 18px; }
+    .btn-main { font-size: 18px; }
+    .btn-sub { font-size: 12px; }
+    ol { font-size: 13px; margin-top: 12px; line-height: 1.5; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; }
+  }
+  .feature-line {
+    position: relative; z-index: 2;
+    width: min(94vw, 1000px); left: 50%; translate: -50% 0;
+    margin: 14px 0 0; padding: 8px 20px;
+    text-align: center; font-size: clamp(15px, 1.5vw, 17px);
+    line-height: 1.45; color: #5b4326;
+    background: rgba(255, 255, 255, .86);
+    border-radius: 999px;
+    box-shadow: 0 4px 18px rgba(255, 255, 255, .9), 0 2px 10px rgba(58, 36, 16, .10);
+  }
+  @media (max-width: 560px) {
+    .feature-line { border-radius: 20px; padding: 8px 16px; }
+  }
+
+  /* ---- Details (About) screen: same design as PenFight about page,
+     full-screen overlay opened by the ? button ---- */
+  .about {
+    position: fixed; inset: 0; z-index: 10;
+    background: #FFFFFF; color: #222222;
+    display: none; overflow-y: auto;
+    touch-action: auto; user-select: text; -webkit-user-select: text;
+    text-align: left;
+  }
+  .about.open { display: block; }
+  .about main { max-width: 640px; margin: 0 auto; padding: 24px 20px 48px; }
+  .about .back { display: inline-block; color: #8A6D3B; text-decoration: none; font-weight: 600; margin-bottom: 16px; background: none; border: 0; cursor: pointer; font-family: inherit; font-size: 16px; padding: 0; }
+  .about .title-img { display: block; width: min(45vw, 170px); height: auto; margin: 0 auto 8px; border-radius: 50%; }
+  .about h1 { text-align: center; font-size: 30px; margin: 8px 0 16px; color: #3A2410; }
+  .about h2 { font-size: 22px; margin: 28px 0 10px; color: #3A2410; border-bottom: 3px solid #FFC93C; padding-bottom: 6px; }
+  .about h3 { font-size: 17px; margin: 18px 0 6px; color: #3A2410; }
+  .about p, .about li { font-size: 16px; line-height: 1.6; }
+  .about p { margin: 6px 0 12px; }
+  .about ul, .about ol { margin: 6px 0 12px; padding-left: 22px; max-width: none; }
+  .about li { margin-bottom: 6px; }
+  .about .btn { display: block; width: fit-content; margin: 28px auto 8px; background: #FFC93C; color: #3A2410; font-size: 20px; font-weight: 700; padding: 12px 28px; border-radius: 18px; text-decoration: none; box-shadow: 0 6px 18px rgba(0, 0, 0, .18), inset 0 -3px 0 rgba(0, 0, 0, .14); animation: none; }
+  .about .foot { text-align: center; margin-top: 20px; }
+  .about .foot a { color: #8A6D3B; }
 </style>
 </head>
 <body>
-<main class="wrap">
-  <img class="logo" src="logo.webp" alt="MPI Klass logo">
-  <h1>Klass</h1>
-  <div class="sub">Mymensingh Polytechnic Institute · Est. 1963</div>
-  <a class="btn" href="../Klass-latest-release.apk" download><span class="row1"><svg class="dl-icon" viewBox="0 0 24 24" fill="none" stroke="#3a2a00" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m6.5 10.5 5.5 5.5 5.5-5.5"/><path d="M4 20h16"/></svg>Download APK</span><span class="ver" id="ver">v__VERSION_NAME__</span></a>
-  <div class="hint">Free · No sign-up · Android</div>
-</main>
-<button class="about-btn" id="aboutBtn" aria-label="About Klass">?</button>
-<div class="about" id="about">
-  <div class="about-card">
-    <h2>About Klass</h2>
-    <p><b>Klass</b> is the free app of <b>Mymensingh Polytechnic Institute</b> (Est. 1963) for students, teachers and admins — on Android.</p>
-    <p><b>Class routines</b> for every department, semester, shift and group, with reminders before every period.</p>
-    <p><b>Teachers directory</b> and <b>BTEB books library</b> — 179 official Probidhan-2022 books across all seven departments.</p>
-    <p><b>Classrooms &amp; labs</b> availability period by period, the <b>Zed AI</b> academic assistant, and a <b>blood donor finder</b> for everyone.</p>
-    <p><b>Install:</b> tap Download APK, open the downloaded file on your Android phone, then tap Install. No Play Store and no sign-up needed — the app updates itself when a new version arrives.</p>
-    <button class="close" id="aboutClose">Close</button>
+  <div class="card">
+    <img class="title-img rise d1" src="logo.webp" alt="Klass logo" fetchpriority="high">
+    <h1 class="title-h rise d1">Klass</h1>
+    <div class="rise d2" id="btnWrap"><a class="btn" href="../Klass-latest-release.apk"><span class="btn-main">Download APK</span><span class="btn-sub">Free · No sign-up · Install directly</span><span class="btn-ver">v__VERSION_NAME__ (versionCode __VERSION_CODE__)</span></a></div>
+    <p class="feature-line rise d2">Mymensingh Polytechnic Institute — class routines · teachers · BTEB books · classrooms &amp; labs · Free, no sign-up</p>
+    <ol class="rise d3">
+      <li>Download the APK file.</li>
+      <li>Open it on your phone and tap Install. If it asks for the "Install unknown apps" permission the first time, tap Allow.</li>
+      <li>If an older version is already installed, just open the app — the update popup will appear.</li>
+    </ol>
   </div>
-</div>
+  <button class="about-fab" id="aboutBtn" title="About Klass" aria-label="About Klass">?</button>
+
+  <div class="about" id="about" role="dialog" aria-label="About Klass">
+    <main>
+      <button class="back" id="aboutClose">&larr; Back to download</button>
+      <img class="title-img" src="logo.webp" alt="Klass logo">
+      <h1>About Klass</h1>
+      <p>Klass is the free Android app of Mymensingh Polytechnic Institute (Est. 1963), made for its students, teachers and admins. Your class routine, teachers, BTEB books and classrooms — everything in one place, right on your phone.</p>
+      <h2>What you can do</h2>
+      <ul>
+        <li><strong>Class routines</strong> &mdash; routines for every department, semester, shift and group, with reminders before every period.</li>
+        <li><strong>Teachers directory</strong> &mdash; find your teachers and their information in one place.</li>
+        <li><strong>BTEB books library</strong> &mdash; 179 official Probidhan-2022 books across all seven departments.</li>
+        <li><strong>Classrooms &amp; labs</strong> &mdash; see which rooms and labs are free, period by period.</li>
+        <li><strong>Zed AI</strong> &mdash; an academic assistant to help with your studies.</li>
+        <li><strong>Blood donor finder</strong> &mdash; find a blood donor when someone needs one.</li>
+      </ul>
+      <h2>Why Klass?</h2>
+      <ul>
+        <li>Free to download and use. No sign-up needed to get started.</li>
+        <li>Never miss a class — period reminders keep you on time.</li>
+        <li>All your BTEB books in your pocket, department by department.</li>
+        <li>The app updates itself when a new version arrives.</li>
+      </ul>
+      <h2>Frequently asked questions</h2>
+      <h3>Is Klass free?</h3>
+      <p>Yes. Klass is completely free to download and use.</p>
+      <h3>How do I download and install Klass?</h3>
+      <p>Download the APK from this page, open it on your phone and tap Install. If it asks for the "Install unknown apps" permission the first time, tap Allow.</p>
+      <h3>Who is Klass for?</h3>
+      <p>Klass is for the students, teachers and admins of Mymensingh Polytechnic Institute.</p>
+      <h3>How do updates work?</h3>
+      <p>If an older version is already installed, just open the app — the update popup will appear when a new version is available.</p>
+      <a class="btn" href="../Klass-latest-release.apk">Download Klass &mdash; Free</a>
+      <p class="foot"><a href="#" id="aboutFootBack">Back to the Klass download page</a></p>
+    </main>
+  </div>
 <script>
-  const about=document.getElementById('about');
-  document.getElementById('aboutBtn').onclick=()=>about.classList.add('open');
-  document.getElementById('aboutClose').onclick=()=>about.classList.remove('open');
-  about.onclick=e=>{if(e.target===about)about.classList.remove('open')};
-  fetch('../version.json').then(r=>r.json()).then(v=>{
-    if(v && v.versionName) document.getElementById('ver').textContent='v'+v.versionName;
-  }).catch(()=>{});
+(function () {
+  // Button position: title stays at the top; the download button moves
+  // down so its centre sits at ~44% of viewport height (same as PenFight).
+  var btnWrap = document.getElementById("btnWrap");
+  var title = document.querySelector(".title-h");
+  function positionButton() {
+    if (!btnWrap || !title) return;
+    var btn = btnWrap.querySelector(".btn");
+    if (!btn) return;
+    var titleBottom = title.offsetTop + title.offsetHeight + 10;
+    var gap = Math.round(window.innerHeight * 0.44 - titleBottom - btn.offsetHeight / 2);
+    btnWrap.style.marginTop = Math.max(8, gap) + "px";
+  }
+  positionButton();
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(positionButton);
+  }
+  window.addEventListener("resize", positionButton);
+
+  var about = document.getElementById("about");
+  document.getElementById("aboutBtn").onclick = function () { about.classList.add("open"); about.scrollTop = 0; };
+  document.getElementById("aboutClose").onclick = function () { about.classList.remove("open"); };
+  document.getElementById("aboutFootBack").onclick = function (e) { e.preventDefault(); about.classList.remove("open"); };
+})();
 </script>
 </body>
 </html>
