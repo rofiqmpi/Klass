@@ -27,9 +27,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,11 +56,6 @@ enum class KlassLayoutClass { PHONE, MEDIUM, WIDE }
 
 val LocalKlassLayoutClass = staticCompositionLocalOf { KlassLayoutClass.PHONE }
 
-/** Web shell navigation request (route name), consumed by the home screens. */
-val LocalKlassWebNavRequest = staticCompositionLocalOf<MutableState<String?>> {
-    mutableStateOf<String?>(null)
-}
-
 @Composable
 fun KlassResponsiveShell(content: @Composable () -> Unit) {
     if (!isWebPlatform) {
@@ -72,23 +64,19 @@ fun KlassResponsiveShell(content: @Composable () -> Unit) {
         }
         return
     }
-    val navRequest = remember { mutableStateOf<String?>(null) }
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val layoutClass = when {
             maxWidth > 1024.dp -> KlassLayoutClass.WIDE
             maxWidth >= 600.dp -> KlassLayoutClass.MEDIUM
             else -> KlassLayoutClass.PHONE
         }
-        CompositionLocalProvider(
-            LocalKlassLayoutClass provides layoutClass,
-            LocalKlassWebNavRequest provides navRequest,
-        ) {
+        CompositionLocalProvider(LocalKlassLayoutClass provides layoutClass) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.surfaceContainerLow),
             ) {
-                KlassWebHeader(layoutClass) { navRequest.value = it }
+                KlassWebHeader(layoutClass) { }
                 Row(
                     modifier = Modifier
                         .weight(1f)
@@ -106,7 +94,7 @@ fun KlassResponsiveShell(content: @Composable () -> Unit) {
                             modifier = Modifier.width(
                                 if (layoutClass == KlassLayoutClass.WIDE) 272.dp else 216.dp,
                             ),
-                        ) { navRequest.value = it }
+                        ) { }
                     }
                     Box(
                         modifier = Modifier
@@ -144,7 +132,7 @@ fun KlassResponsiveShell(content: @Composable () -> Unit) {
                     if (layoutClass == KlassLayoutClass.WIDE) {
                         KlassWebInfoColumn(
                             modifier = Modifier.width(312.dp),
-                        ) { navRequest.value = it }
+                        ) { }
                     }
                 }
             }
