@@ -1,0 +1,66 @@
+# Klass — auto-delete old build artifacts (Actions storage).
+# Deletes only Actions artifacts older than 7 days.
+# Never touches GitHub Release assets/APKs (different API).
+name: Cleanup Old Artifacts
+on:
+  schedule:
+    - cron: "30 3 * * 1" # Mondays 03:30 UTC
+  workflow_dispatch:
+    inputs:
+      max_age_days:
+        description: "Delete artifacts older than this many days"
+        required: false
+        default: "7"
+permissions:
+  actions: write
+  contents: read
+concurrency:
+  group: cleanup-artifacts
+  cancel-in-progress: false
+jobs:
+  cleanup:
+    name: Delete artifacts older than 7 days
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete old artifacts via GitHub API
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAX_AGE_DAYS: ${{ inputs.max_age_days || '7' }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          from datetime import datetime, timedelta, timezone
+          repo = os.environ["GITHUB_REPOSITORY"]
+          max_age = int(os.environ.get("MAX_AGE_DAYS") or "7")
+          cutoff = datetime.now(timezone.utc) - timedelta(days=max_age)
+          headers = {
+              "Authorization": f"Bearer {os.environ['GH_TOKEN']}",
+              "Accept": "application/vnd.github+json",
+              "X-GitHub-Api-Version": "2022-11-28",
+          }
+          def call(method, url):
+              req = urllib.request.Request(url, method=method, headers=headers)
+              with urllib.request.urlopen(req) as r:
+                  body = r.read()
+                  return json.loads(body) if body else None
+          deleted = kept = freed = 0
+          page = 1
+          while True:
+              data = call("GET", f"https://api.github.com/repos/{repo}/actions/artifacts?per_page=100&page={page}")
+              artifacts = data.get("artifacts", [])
+              if not artifacts:
+                  break
+              for a in artifacts:
+                  created = datetime.fromisoformat(a["created_at"].replace("Z", "+00:00"))
+                  if created < cutoff and not a.get("expired"):
+                      call("DELETE", f"https://api.github.com/repos/{repo}/actions/artifacts/{a['id']}")
+                      deleted += 1
+                      freed += a.get("size_in_bytes", 0)
+                      print(f"deleted {a['name']} ({a['created_at']}, {a.get('size_in_bytes',0)} bytes)")
+                  else:
+                      kept += 1
+              if len(artifacts) < 100:
+                  break
+              page += 1
+          print(f"Done: deleted={deleted} kept={kept} freed_bytes={freed} cutoff={cutoff.isoformat()}")
+          PY
