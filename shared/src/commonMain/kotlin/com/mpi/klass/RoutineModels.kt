@@ -51,16 +51,31 @@ enum class EditRequestStatus(val key: String, val label: String) {
     }
 }
 
+/**
+ * A teacher's own information, added and updated by the teacher.
+ * No password or credential field belongs here; login is handled by the
+ * auth system only. [preferredSubjectCodes] is the flat list of board
+ * subject codes the teacher wants to teach; [semesterSubjects] is the
+ * older per-semester form kept until the preference screen is rebuilt.
+ * [unavailableTimes] entries are "Day:periodIndex" (e.g. "Sunday:0").
+ */
 data class TeacherSchedulingPref(
     val email: String = "",
     val name: String = "",
     val department: String = "",
     val shift: String = "",
     val timePreference: TeacherTimePreference = TeacherTimePreference.ANY,
+    val preferredSubjectCodes: List<String> = emptyList(),
+    val maxClassesPerWeek: Int = 0,
+    val unavailableTimes: List<String> = emptyList(),
     val semesterSubjects: Map<String, List<String>> = emptyMap(),
     val schedulingSetupComplete: Boolean = false,
     val updatedAt: Long = 0L,
-)
+) {
+    /** Preferred codes from the flat list, falling back to the legacy map. */
+    fun effectivePreferredSubjectCodes(): List<String> =
+        preferredSubjectCodes.ifEmpty { semesterSubjects.values.flatten() }.distinct()
+}
 
 data class ClassroomItem(
     val id: String = "",
@@ -184,16 +199,29 @@ data class RoutineConflict(
     val reason: String = "",
 )
 
+enum class RoutinePlanStatus(val key: String) {
+    DRAFT("DRAFT"),
+    PUBLISHED("PUBLISHED");
+
+    companion object {
+        fun fromRaw(raw: String?): RoutinePlanStatus =
+            entries.firstOrNull { it.key.equals(raw?.trim(), ignoreCase = true) } ?: DRAFT
+    }
+}
+
 data class RoutinePlan(
     val id: String = "master_6m",
-    val status: String = "DRAFT", // DRAFT or PUBLISHED
+    val status: String = RoutinePlanStatus.DRAFT.key,
     val config: RoutineConfig = RoutineConfig(),
     val entries: List<RoutineEntry> = emptyList(),
     val conflicts: List<RoutineConflict> = emptyList(),
     val generatedAt: Long = 0L,
     val publishedAt: Long = 0L,
     val generatedBy: String = "",
-)
+) {
+    fun planStatus(): RoutinePlanStatus = RoutinePlanStatus.fromRaw(status)
+    fun isPublished(): Boolean = planStatus() == RoutinePlanStatus.PUBLISHED
+}
 
 data class RoutineEditRequest(
     val id: String = "",

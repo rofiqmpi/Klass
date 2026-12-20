@@ -1474,7 +1474,10 @@ private fun bookToFirestoreMap(book: LibraryBook): Map<String, Any> = mapOf(
     "department_semesters" to book.departmentSemesters,
     "theory_classes_per_week" to book.theoryClassesPerWeek,
     "practical_classes_per_week" to book.practicalClassesPerWeek,
+    "practical_block_periods" to book.practicalBlockPeriods,
+    "lab_specialty" to book.labSpecialty,
     "credit" to book.credit,
+    "department_credits" to book.departmentCredits,
     "created_at" to book.createdAt,
     "updated_at" to book.updatedAt,
 )
@@ -1514,7 +1517,12 @@ private fun readLocalBooksCache(): List<LibraryBook> {
                     departmentSemesters = deptSemMap,
                     theoryClassesPerWeek = obj.optInt("theory_classes_per_week", 0),
                     practicalClassesPerWeek = obj.optInt("practical_classes_per_week", 0),
+                    practicalBlockPeriods = obj.optInt("practical_block_periods", 0),
+                    labSpecialty = obj.optString("lab_specialty"),
                     credit = obj.optString("credit"),
+                    departmentCredits = obj.optJSONObject("department_credits")?.let { dc ->
+                        dc.keys().asSequence().associateWith { dc.optString(it) }
+                    } ?: emptyMap(),
                     createdAt = obj.optLong("created_at", 0L),
                     updatedAt = obj.optLong("updated_at", 0L),
                 )
@@ -1546,7 +1554,10 @@ private fun writeLocalBooksCache(books: List<LibraryBook>) {
             obj.put("department_semesters", deptObj)
             obj.put("theory_classes_per_week", book.theoryClassesPerWeek)
             obj.put("practical_classes_per_week", book.practicalClassesPerWeek)
+            obj.put("practical_block_periods", book.practicalBlockPeriods)
+            obj.put("lab_specialty", book.labSpecialty)
             obj.put("credit", book.credit)
+            obj.put("department_credits", JSONObject(book.departmentCredits))
             obj.put("created_at", book.createdAt)
             obj.put("updated_at", book.updatedAt)
             arr.put(obj)
@@ -1739,6 +1750,14 @@ actual suspend fun fetchLibraryBooksFromFirestore(): List<LibraryBook> {
                         departmentSemesters = deptSemMap,
                         theoryClassesPerWeek = (data["theory_classes_per_week"] as? Number)?.toInt() ?: 0,
                         practicalClassesPerWeek = (data["practical_classes_per_week"] as? Number)?.toInt() ?: 0,
+                        practicalBlockPeriods = (data["practical_block_periods"] as? Number)?.toInt() ?: 0,
+                        labSpecialty = (data["lab_specialty"] as? String)?.trim() ?: "",
+                        departmentCredits = (data["department_credits"] as? Map<*, *>)?.entries
+                            ?.mapNotNull { (k, v) ->
+                                val dept = (k as? String)?.trim().orEmpty()
+                                val cr = (v as? String)?.trim().orEmpty()
+                                if (dept.isNotBlank() && cr.isNotBlank()) dept to cr else null
+                            }?.toMap() ?: emptyMap(),
                         credit = (data["credit"] as? String)?.trim() ?: ((data["credit"] as? Number)?.toString() ?: ""),
                         createdAt = (data["created_at"] as? Number)?.toLong() ?: 0L,
                         updatedAt = (data["updated_at"] as? Number)?.toLong() ?: 0L,

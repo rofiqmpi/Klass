@@ -2078,56 +2078,11 @@ object RoutineGeneratorEngine {
     }
 
     /**
-     * Infers the required specialized laboratory for a BTEB subject so Physics practicals run in
-     * Physics Lab, Chemistry practicals run in Chemistry Lab, Drawing in Drawing/CAD Lab, etc.
+     * The lab a subject's practical needs comes from explicit catalog data
+     * (LibraryBook.labSpecialty), never guessed from the title. A book
+     * without explicit data falls back to the shared general lab so old
+     * stored books still schedule; the fixed board catalog always sets it.
      */
-    fun inferSubjectLabSpecialty(book: LibraryBook): LabSpecialty {
-        val code = book.subjectCode.trim()
-        val title = book.title.trim().lowercase()
-        return when {
-            code == "25912" || code == "25922" ||
-                ((title.contains("physics") || title.contains("ফিজিক্স") || title.contains("পদার্থ")) && !title.contains("medical physics")) ->
-                LabSpecialty.PHYSICS
-            code == "25913" || title.contains("chemistry") || title.contains("কেমিস্ট্রি") || title.contains("রসায়ন") || title.contains("রসায়ন") ->
-                LabSpecialty.CHEMISTRY
-            code == "21011" || code == "26421" || code == "26722" || code == "27021" ||
-                code == "26443" || code == "26452" || code == "27063" || code == "28664" ||
-                title.contains("drawing") || title.contains("drafting") || title.contains("cad") || title.contains("ড্রইং") ->
-                LabSpecialty.DRAWING
-            code.startsWith("286") || title.contains("biomedical") || title.contains("electro-medical") ||
-                title.contains("medical") || title.contains("dental") || title.contains("anesthesia") ||
-                title.contains("radiology") || title.contains("physiotherapy") || title.contains("icu") ->
-                LabSpecialty.BIOMEDICAL
-            code.startsWith("285") || code.startsWith("666") || title.contains("computer") ||
-                title.contains("programming") || title.contains("python") || title.contains("java") ||
-                title.contains("data structure") || title.contains("algorithm") || title.contains("database") ||
-                title.contains("web ") || title.contains("software") || title.contains("network") ||
-                title.contains("microprocessor") || title.contains("operating system") || title.contains("cyber") ||
-                title.contains("iot") || title.contains("graphics") || title.contains("multimedia") || title.contains("it support") ->
-                LabSpecialty.COMPUTER
-            code.startsWith("268") || title.contains("electronic") || title.contains("digital") ||
-                title.contains("communication") || title.contains("pcb") || title.contains("television") || title.contains("microwave") ->
-                LabSpecialty.ELECTRONICS
-            code.startsWith("267") || title.contains("electricity") || title.contains("electrical") ||
-                title.contains("circuit") || title.contains("switchgear") || title.contains("ac machine") ||
-                title.contains("dc machine") || title.contains("wiring") ->
-                LabSpecialty.ELECTRICAL
-            code.startsWith("264") || code.startsWith("288") || title.contains("civil") ||
-                title.contains("surveying") || title.contains("hydraulics") || title.contains("geotech") ||
-                title.contains("hydrology") || title.contains("concrete") || title.contains("construction") ||
-                title.contains("transportation") || title.contains("estimating") || title.contains("sanitary") || title.contains("water supply") ->
-                LabSpecialty.CIVIL
-            code.startsWith("270") || code == "26521" || code == "29231" || title.contains("workshop") ||
-                title.contains("machine shop") || title.contains("welding") || title.contains("foundry") ||
-                title.contains("metallurgy") || title.contains("metrology") || title.contains("applied mechanics") ||
-                title.contains("fluid mechanics") || title.contains("heat treatment") || title.contains("tool design") ->
-                LabSpecialty.MECHANICAL_WORKSHOP
-            code.startsWith("271") || code.startsWith("272") || code.startsWith("262") ||
-                title.contains("power") || title.contains("automobile") || title.contains("automotive") ||
-                title.contains("ic engine") || title.contains("thermodynamics") || title.contains("fuels") ||
-                title.contains("rac") || title.contains("hybrid") || title.contains("service station") ->
-                LabSpecialty.POWER_AUTO
-            else -> LabSpecialty.GENERAL
-        }
-    }
+    fun inferSubjectLabSpecialty(book: LibraryBook): LabSpecialty =
+        book.requiredLabSpecialty() ?: LabSpecialty.GENERAL
 }

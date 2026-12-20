@@ -51,7 +51,14 @@ enum class ProfilePrivacy(
 
 const val PRIMARY_ADMIN_EMAIL = "mdrofiqmpi@gmail.com"
 
-// Student / User Profile model supporting all Personal and Academic fields
+/**
+ * LEGACY profile model. Students have no account and no personal data is
+ * collected from them (see StudentLocalSetup: department/semester/shift/
+ * section, on-device only). This type survives only because existing
+ * teacher/admin profile screens still use it as a generic profile holder;
+ * it is removed with those screens in the screen-restructure batch.
+ * Do not add new student fields or new usages.
+ */
 data class StudentProfile(
     val email: String = "",
     val name: String = "",
@@ -135,6 +142,16 @@ data class TeacherDirectoryItem(
     val isDemo: Boolean = false,
 )
 
+/**
+ * One subject from the fixed BTEB Diploma in Engineering board list.
+ * Admin cannot add or remove subjects; the catalog in BtebBooksCatalog is
+ * the single source. [labSpecialty] is explicit data (LabSpecialty key),
+ * never guessed from the title at runtime: it is required whenever
+ * [practicalClassesPerWeek] > 0 and blank for theory-only subjects.
+ * [practicalBlockPeriods] is the length of one practical block.
+ * [departmentCredits] holds a credit override only where the board gives
+ * a different credit for the same subject in one department.
+ */
 data class LibraryBook(
     val id: String = "",
     val title: String = "",
@@ -142,10 +159,19 @@ data class LibraryBook(
     val departmentSemesters: Map<String, List<String>> = emptyMap(),
     val theoryClassesPerWeek: Int = 0,
     val practicalClassesPerWeek: Int = 0,
+    val practicalBlockPeriods: Int = 0,
+    val labSpecialty: String = "",
     val credit: String = "",
+    val departmentCredits: Map<String, String> = emptyMap(),
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L,
-)
+) {
+    fun creditFor(department: String): String =
+        departmentCredits[department] ?: credit
+
+    fun requiredLabSpecialty(): LabSpecialty? =
+        if (practicalClassesPerWeek > 0) LabSpecialty.fromRaw(labSpecialty) else null
+}
 
 sealed class EmailPasswordLoginResult {
     data class Success(

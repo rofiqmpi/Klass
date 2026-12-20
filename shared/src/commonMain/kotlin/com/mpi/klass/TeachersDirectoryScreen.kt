@@ -118,12 +118,8 @@ fun TeachersDirectoryScreen(
         scope.launch {
             isLoading = true
             try {
-                // Demo teachers are the base (330 teachers); real Firestore
-                // teachers are merged on top and win on email conflict — so
-                // the directory shows full staffing even before anyone
-                // signs up. Demo rows are app-bundled, not Firestore data,
-                // and stay until the user deletes the demo data himself.
-                teachers = CampusDemoCatalog.mergeDirectoryTeachers(RoleConfig.fetchLoggedInTeachers())
+                // Real teachers only; no demo rows in the directory.
+                teachers = RoleConfig.fetchLoggedInTeachers()
             } finally {
                 isLoading = false
             }

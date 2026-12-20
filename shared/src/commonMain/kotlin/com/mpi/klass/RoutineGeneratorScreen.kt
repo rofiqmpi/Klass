@@ -200,12 +200,9 @@ fun RoutineGeneratorScreen(
             isLoading = true
             try {
                 books = RoleConfig.fetchLibraryBooks().ifEmpty { BtebBooksCatalog.books }
-                // Demo teachers are the base staffing (330 teachers); real
-                // Firestore teachers are merged on top and win on email
-                // conflict. Previously the demo list was used only when
-                // Firestore was completely empty, so one real teacher meant
-                // the routine was generated with just a handful of teachers.
-                teachers = CampusDemoCatalog.mergeTeachers(fetchAllTeacherSchedulingPrefsFromFirestore())
+                // Real teachers only: teachers add and update their own
+                // information; no demo staffing is mixed into generation.
+                teachers = fetchAllTeacherSchedulingPrefsFromFirestore()
                 classrooms = fetchClassroomsFromFirestore()
 
                 val allTeacherKeys = teachers.map { it.email.trim().lowercase() }.toSet()
@@ -331,21 +328,7 @@ fun RoutineGeneratorScreen(
                         onRefreshData = { refreshAll() },
                         onOpenBookLibrary = onOpenBookLibrary,
                         onSeedDemoCampus = {
-                            if (isSeedingDemo) return@ZedEngineWizardHost
-                            scope.launch {
-                                isSeedingDemo = true
-                                try {
-                                    val res = CampusDemoCatalog.seedDemoCampusToFirestore()
-                                    res.onSuccess { (rCount, tCount) ->
-                                        showToast("Loaded $rCount rooms & $tCount teachers!")
-                                        refreshAll()
-                                    }.onFailure { err ->
-                                        showToast(err.message ?: "Failed to load demo campus data.")
-                                    }
-                                } finally {
-                                    isSeedingDemo = false
-                                }
-                            }
+                            showToast("Demo data is removed. Add rooms and teachers first.")
                         },
                         onHoldCompleteGenerate = {
                             if (isProcessing) return@ZedEngineWizardHost

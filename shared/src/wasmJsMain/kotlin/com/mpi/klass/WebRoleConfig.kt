@@ -1087,7 +1087,17 @@ private fun bookToJObj(book: LibraryBook): JValue.JObj = jObj {
     )
     put("theory_classes_per_week", book.theoryClassesPerWeek)
     put("practical_classes_per_week", book.practicalClassesPerWeek)
+    put("practical_block_periods", book.practicalBlockPeriods)
+    put("lab_specialty", book.labSpecialty)
     put("credit", book.credit)
+    put(
+        "department_credits",
+        jObj {
+            for ((dept, cr) in book.departmentCredits) {
+                put(dept, cr)
+            }
+        }
+    )
     put("created_at", book.createdAt)
     put("updated_at", book.updatedAt)
 }
@@ -1114,7 +1124,14 @@ private fun bookFromJObj(idFallback: String, obj: JValue.JObj): LibraryBook? {
         departmentSemesters = deptSemMap,
         theoryClassesPerWeek = obj.optInt("theory_classes_per_week", 0),
         practicalClassesPerWeek = obj.optInt("practical_classes_per_week", 0),
+        practicalBlockPeriods = obj.optInt("practical_block_periods", 0),
+        labSpecialty = obj.optStr("lab_specialty").trim(),
         credit = obj.optStr("credit").trim(),
+        departmentCredits = obj.optObj("department_credits")?.entries
+            ?.mapNotNull { (dept, raw) ->
+                val cr = raw.asStr().trim()
+                if (dept.isNotBlank() && cr.isNotBlank()) dept.trim() to cr else null
+            }?.toMap() ?: emptyMap(),
         createdAt = obj.optLong("created_at", 0L),
         updatedAt = obj.optLong("updated_at", 0L),
     )

@@ -180,7 +180,7 @@ class SharedLogicAndroidHostTest {
     @Test
     fun primaryAdminEmailAndFullBtebCatalogConfigured() {
         assertEquals("mdrofiqmpi@gmail.com", PRIMARY_ADMIN_EMAIL)
-        assertEquals(179, BtebBooksCatalog.books.size)
+        assertEquals(178, BtebBooksCatalog.books.size)
         assertTrue(BtebBooksCatalog.books.all { it.id.startsWith("bteb_") })
     }
 

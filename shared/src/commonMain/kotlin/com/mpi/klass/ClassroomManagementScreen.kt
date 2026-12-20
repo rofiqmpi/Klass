@@ -272,7 +272,7 @@ fun ClassroomManagementScreen(
                                         icon = DoorOpenIcon,
                                         title = "No Classrooms Found".localized(),
                                         subtitle = if (canEdit) {
-                                            "Tap Add Room to configure theory rooms and labs, or load realistic MPI demo campus rooms & teachers."
+                                            "Tap Add Room to add theory rooms and labs."
                                         } else {
                                             "No classroom schedule data is available yet."
                                         },
@@ -289,32 +289,6 @@ fun ClassroomManagementScreen(
                                             null
                                         },
                                     )
-                                    if (canEdit && rooms.isEmpty()) {
-                                        KlassTonalButton(
-                                            text = if (isBusy) "Loading Demo Campus..." else "Load Demo Campus (Rooms & Teachers)",
-                                            icon = SparkleIcon,
-                                            accent = theoryAccent.primary,
-                                            isDark = isDark,
-                                            hindSiliguri = hindSiliguri,
-                                            enabled = !isBusy,
-                                            onClick = {
-                                                scope.launch {
-                                                    isBusy = true
-                                                    try {
-                                                        val res = CampusDemoCatalog.seedDemoCampusToFirestore()
-                                                        res.onSuccess { (rCount, tCount) ->
-                                                            showToast("Loaded $rCount rooms & $tCount teachers!")
-                                                            refreshAll()
-                                                        }.onFailure { err ->
-                                                            showToast(err.message ?: "Failed to load demo campus data.")
-                                                        }
-                                                    } finally {
-                                                        isBusy = false
-                                                    }
-                                                }
-                                            },
-                                        )
-                                    }
                                 }
                             }
                         }
