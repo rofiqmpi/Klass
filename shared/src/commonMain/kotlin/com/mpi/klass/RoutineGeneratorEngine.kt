@@ -2260,7 +2260,11 @@ object RoutineGeneratorEngine {
      * demand is not a shortfall — the group's timetable is simply light and no
      * classes exist to fill it. Days with zero classes at all are reported too
      * (classCount 0): the group has demand the generator could not place, yet the
-     * day sits empty. Never invents classes; it only reports.
+     * day sits empty. A group with no placed classes at all is not reported
+     * here: every one of its subjects already carries an unplaced-class ERROR
+     * (e.g. no teacher selected them in that shift), so five extra day
+     * warnings would only duplicate that reason. Never invents classes; it
+     * only reports.
      */
     fun findDayShortfalls(
         entries: List<RoutineEntry>,
@@ -2279,6 +2283,8 @@ object RoutineGeneratorEngine {
         for (groupKey in groupsWithUnplacedDemand) {
             val parts = groupKey.split("|")
             if (parts.size != 4) continue
+            // Wholly unplaced group: already covered by per-subject ERRORs.
+            if (counts.keys.none { it.startsWith("$groupKey|") }) continue
             for (day in RoutineRules.WORKING_DAYS) {
                 val key = "$groupKey|$day"
                 if (key in counts) continue // handled above, or at/above the minimum

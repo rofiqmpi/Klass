@@ -302,9 +302,16 @@ class RoutineGeneratorEngineTest {
         assertTrue(entries.size <= 50, "5-per-day cap allows at most 50 lectures, got ${entries.size}")
         assertTrue(dayClasses.values.all { it in 3..5 }, "Every group-day must have 3–5 classes: $dayClasses")
 
-        // No spurious shortfalls when every day is full.
+        // No spurious shortfalls when every day is full. Scoped to shift 1:
+        // the fixture teachers are shift-1 only, so shift 2 legitimately has
+        // unplaced-class ERRORs (no teacher selected the subjects there) —
+        // fixture noise, as in the PE tests below. The shift-1 invariant
+        // itself is unchanged: full days must not report a shortfall.
         assertTrue(
-            plan.conflicts.none { it.reason.contains("minimum 3 classes per day") },
+            plan.conflicts.none {
+                it.shift == RoutineRules.SHIFT_1 &&
+                    it.reason.contains("minimum 3 classes per day")
+            },
             "No day-shortfall conflict expected when all days have 5 classes",
         )
     }
@@ -465,6 +472,14 @@ class RoutineGeneratorEngineTest {
             listOf("Sunday" to 1, "Monday" to 0, "Tuesday" to 0, "Wednesday" to 0, "Thursday" to 0),
             otherGroup.map { it.day to it.classCount },
         )
+
+        // A wholly unplaced group (no entries at all, e.g. no teacher in
+        // that shift) gets no day shortfalls: its subjects already carry
+        // unplaced-class ERRORs, so day warnings would only duplicate them.
+        val absentGroup = RoutineGeneratorEngine.findDayShortfalls(
+            entries, setOf("${RoutineRules.SHIFT_2}|CST|১ম সেমিস্টার|Group A"),
+        )
+        assertEquals(emptyList(), absentGroup)
     }
 
     @Test
