@@ -2,6 +2,8 @@ package com.mpi.klass
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -42,6 +44,7 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import java.util.Locale
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -309,7 +312,15 @@ class MainActivity : ComponentActivity() {
                 ?.trim()
         }.orEmpty()
         val finalUrl = KlassUpdateUtils.normalizeApkDownloadUrl(directApkUrl.ifBlank { assetApkUrl })
-        return if (tag.isBlank() || finalUrl.isBlank()) null else RemoteReleaseInfo(tag, finalUrl, notes, force)
+        val apkSha256 = json.optString("sha256")
+            .ifBlank { json.optString("apk_sha256") }
+            .ifBlank { json.optString("apkSha256") }
+            .trim().lowercase()
+        return if (tag.isBlank() || finalUrl.isBlank()) {
+            null
+        } else {
+            RemoteReleaseInfo(tag, finalUrl, notes, force, apkSha256)
+        }
     }
 
     private fun fetchReleaseFromHttp(rawFeedUrl: String): RemoteReleaseInfo? {
@@ -370,9 +381,15 @@ class MainActivity : ComponentActivity() {
                     val apkUrl = KlassUpdateUtils.normalizeApkDownloadUrl(rawApkUrl)
                     val notes = doc.getString("notes").orEmpty().trim()
                     val force = doc.getBoolean("force") ?: false
+                    val apkSha256 = (doc.getString("sha256")
+                        ?: doc.getString("apk_sha256")
+                        ?: doc.getString("apkSha256")).orEmpty().trim().lowercase()
                     if (version.isNotBlank() && apkUrl.isNotBlank()) {
                         FirestoreResolver.markWorkingDatabase(label)
-                        FirestoreReleaseFetchResult(RemoteReleaseInfo(version, apkUrl, notes, force), false)
+                        FirestoreReleaseFetchResult(
+                            RemoteReleaseInfo(version, apkUrl, notes, force, apkSha256),
+                            false,
+                        )
                     } else {
                         null
                     }
@@ -497,12 +514,130 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun sha256Hex(bytes: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(bytes)
+            .joinToString("") { "%02x".format(it.toInt() and 0xFF) }
+
+    private fun fileSha256Hex(file: File): String? = try {
+        val digest = MessageDigest.getInstance("SHA-256")
+        FileInputStream(file).use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val read = input.read(buffer)
+                if (read == -1) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xFF) }
+    } catch (_: Exception) {
+        null
+    }
+
+    @Suppress("DEPRECATION")
+    private fun signingCertDigests(info: PackageInfo?, includeHistory: Boolean): Set<String> {
+        if (info == null) return emptySet()
+        val certs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val signingInfo = info.signingInfo ?: return emptySet()
+            val current = signingInfo.apkContentsSigners?.toList().orEmpty()
+            val history = if (includeHistory) {
+                signingInfo.signingCertificateHistory?.toList().orEmpty()
+            } else {
+                emptyList()
+            }
+            current + history
+        } else {
+            info.signatures?.toList().orEmpty()
+        }
+        return certs.map { sha256Hex(it.toByteArray()) }.toSet()
+    }
+
+    /**
+     * Self-update gate (REQUEST_INSTALL_PACKAGES risk): an APK is only
+     * handed to the installer when it is this app's package, a newer
+     * version than installed, signed with the installed app's signing
+     * certificate, and — when the feed/config provides one — matches
+     * the published SHA-256 exactly. Anything else is rejected and the
+     * file deleted, even if the update feed itself was tampered with.
+     */
+    private fun verifyApkForInstall(file: File, release: RemoteReleaseInfo): String? {
+        if (!isValidApkFile(file)) return "Downloaded file is not a valid APK."
+
+        val expectedSha = release.apkSha256.trim().lowercase()
+        if (expectedSha.isNotEmpty()) {
+            if (!expectedSha.matches(Regex("[0-9a-f]{64}"))) {
+                return "Update feed provided an invalid APK checksum."
+            }
+            if (fileSha256Hex(file) != expectedSha) {
+                return "Update APK checksum mismatch. Install blocked."
+            }
+        }
+
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            PackageManager.GET_SIGNING_CERTIFICATES
+        } else {
+            @Suppress("DEPRECATION")
+            PackageManager.GET_SIGNATURES
+        }
+        val archiveInfo = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                packageManager.getPackageArchiveInfo(
+                    file.absolutePath,
+                    PackageManager.PackageInfoFlags.of(flags.toLong()),
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                packageManager.getPackageArchiveInfo(file.absolutePath, flags)
+            }
+        } catch (_: Exception) {
+            null
+        } ?: return "Could not read the update APK package information."
+
+        if (archiveInfo.packageName != packageName) {
+            return "Update APK package does not match this app. Install blocked."
+        }
+        val archiveVersion = archiveInfo.versionName.orEmpty()
+        if (archiveVersion.isBlank() ||
+            KlassUpdateUtils.compareSemanticVersions(archiveVersion, currentInstalledVersionName()) <= 0
+        ) {
+            return "Update APK is not a newer version. Install blocked."
+        }
+        if (KlassUpdateUtils.compareSemanticVersions(archiveVersion, release.version) != 0) {
+            return "Update APK version does not match the update feed. Install blocked."
+        }
+
+        val installedInfo = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                packageManager.getPackageInfo(
+                    packageName,
+                    PackageManager.PackageInfoFlags.of(flags.toLong()),
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                packageManager.getPackageInfo(packageName, flags)
+            }
+        } catch (_: Exception) {
+            null
+        }
+        val installedDigests = signingCertDigests(installedInfo, includeHistory = true)
+        val archiveDigests = signingCertDigests(archiveInfo, includeHistory = false)
+        if (installedDigests.isEmpty() || archiveDigests.isEmpty() ||
+            !installedDigests.containsAll(archiveDigests)
+        ) {
+            return "Update APK signing certificate does not match this app. Install blocked."
+        }
+        return null
+    }
+
     private fun downloadAndInstallUpdate(release: RemoteReleaseInfo) {
         val cachedApk = cachedApkFileFor(release)
         if (isValidApkFile(cachedApk)) {
-            updateUiState = InAppUpdateUiState.ReadyToInstall(release)
-            launchApkFileInstaller(cachedApk)
-            return
+            if (verifyApkForInstall(cachedApk, release) == null) {
+                updateUiState = InAppUpdateUiState.ReadyToInstall(release)
+                launchApkFileInstaller(cachedApk, release)
+                return
+            }
+            // Stale/tampered cache: never install it; download fresh.
+            cachedApk.delete()
         }
 
         updateDownloadJob?.cancel()
@@ -517,6 +652,9 @@ class MainActivity : ComponentActivity() {
             try {
                 val apk = withContext(Dispatchers.IO) {
                     var currentUrl = KlassUpdateUtils.normalizeApkDownloadUrl(release.apkUrl)
+                    if (!currentUrl.startsWith("https://", ignoreCase = true)) {
+                        error("Update APK URL must use HTTPS. Install blocked.")
+                    }
                     var redirects = 0
                     var activeConnection: HttpURLConnection? = null
                     while (redirects < 6) {
@@ -534,6 +672,9 @@ class MainActivity : ComponentActivity() {
                             conn.disconnect()
                             if (location.isBlank()) error("Empty redirect location")
                             currentUrl = URL(URL(currentUrl), location).toString()
+                            if (!currentUrl.startsWith("https://", ignoreCase = true)) {
+                                error("Update APK redirect must use HTTPS. Install blocked.")
+                            }
                             redirects++
                             continue
                         }
@@ -592,6 +733,11 @@ class MainActivity : ComponentActivity() {
                             tmpFile.delete()
                             error("Invalid APK payload (the link did not return a direct APK binary).")
                         }
+                        val verifyError = verifyApkForInstall(tmpFile, release)
+                        if (verifyError != null) {
+                            tmpFile.delete()
+                            error(verifyError)
+                        }
                         if (cachedApk.exists()) cachedApk.delete()
                         if (!tmpFile.renameTo(cachedApk)) {
                             tmpFile.copyTo(cachedApk, overwrite = true)
@@ -603,7 +749,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 updateUiState = InAppUpdateUiState.ReadyToInstall(release)
-                launchApkFileInstaller(apk)
+                launchApkFileInstaller(apk, release)
             } catch (e: CancellationException) {
                 tmpFile.delete()
                 throw e
@@ -622,14 +768,22 @@ class MainActivity : ComponentActivity() {
 
     private fun launchCachedApkInstaller(release: RemoteReleaseInfo) {
         val file = cachedApkFileFor(release)
-        if (isValidApkFile(file)) {
-            launchApkFileInstaller(file)
+        if (isValidApkFile(file) && verifyApkForInstall(file, release) == null) {
+            launchApkFileInstaller(file, release)
         } else {
+            if (file.exists()) file.delete()
             downloadAndInstallUpdate(release)
         }
     }
 
-    private fun launchApkFileInstaller(apk: File) {
+    private fun launchApkFileInstaller(apk: File, release: RemoteReleaseInfo) {
+        // Final gate: re-verify immediately before handing to installer.
+        val verifyError = verifyApkForInstall(apk, release)
+        if (verifyError != null) {
+            apk.delete()
+            updateUiState = InAppUpdateUiState.Error(release = release, message = verifyError)
+            return
+        }
         val apkUri = FileProvider.getUriForFile(
             this@MainActivity,
             "$packageName.fileprovider",

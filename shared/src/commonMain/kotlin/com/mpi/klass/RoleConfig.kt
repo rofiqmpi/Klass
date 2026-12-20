@@ -59,8 +59,11 @@ data class AccountProfile(
  *
  * These control sign-up only: teacher registration and admin registration.
  * Login/sign-in for existing accounts is always open and is never switched
- * off. Admin accounts are normally added manually in the database, so admin
- * registration defaults to off.
+ * off. Teacher sign-up is Firebase Auth (email/password + email
+ * verification); the teacher document is created on first verified
+ * sign-in and Firestore rules enforce this toggle there. Admin accounts
+ * are added manually in the database only — no client request can create
+ * an admin, whatever the admin toggle says — so it defaults to off.
  */
 data class RegistrationControlConfig(
     val teacherRegistrationEnabled: Boolean = true,

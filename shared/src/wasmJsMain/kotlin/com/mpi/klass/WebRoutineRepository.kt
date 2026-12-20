@@ -261,6 +261,9 @@ actual suspend fun saveTeacherSchedulingPrefInFirestore(pref: TeacherSchedulingP
     val now = jsNowMillis().toLong()
     val updated = pref.copy(email = cleanEmail, updatedAt = now, schedulingSetupComplete = true)
     val payload = teacherPrefToJObj(updated)
+    if (WebFirebaseBridge.currentEmail() == cleanEmail) {
+        WebFirebaseBridge.currentUid()?.let { payload.entries["uid"] = JValue.JStr(it) }
+    }
     cacheRoutineString("teacher_pref_$cleanEmail", WebJson.stringify(payload))
     return WebFirebaseBridge.setDoc("users", cleanEmail, payload, merge = true, writeAllDbs = true)
 }
@@ -461,17 +464,27 @@ actual suspend fun submitRoutineEditRequestInFirestore(request: RoutineEditReque
         put("requested_room_id", clean.requestedRoomId)
         put("requested_room_number", clean.requestedRoomNumber)
         put("reason", clean.reason)
-        put("status", clean.status.key)
-        put("admin_note", clean.adminNote)
+        // Rules only accept a teacher's own PENDING request.
+        put("status", EditRequestStatus.PENDING.key)
+        put("admin_note", "")
         put("created_at", clean.createdAt)
-        put("resolved_at", clean.resolvedAt)
+        put("resolved_at", 0L)
     }
     return WebFirebaseBridge.setDoc("routine_edit_requests", reqId, data, merge = true, writeAllDbs = true)
 }
 
 actual suspend fun fetchRoutineEditRequestsFromFirestore(): List<RoutineEditRequest> {
-    if (loadUserSession() == null) return emptyList()
-    val (_, docs) = WebFirebaseBridge.getCollection("routine_edit_requests", mergeAllDbs = true)
+    val session = loadUserSession() ?: return emptyList()
+    val docs = if (session.role.trim().uppercase() == UserRole.ADMIN.name) {
+        WebFirebaseBridge.getCollection("routine_edit_requests", mergeAllDbs = true).second
+    } else {
+        WebFirebaseBridge.queryEquals(
+            "routine_edit_requests",
+            "requested_by_email",
+            session.email.trim().lowercase(),
+            mergeAllDbs = true,
+        )
+    }
     val map = linkedMapOf<String, RoutineEditRequest>()
     for (doc in docs) {
         val d = doc.data

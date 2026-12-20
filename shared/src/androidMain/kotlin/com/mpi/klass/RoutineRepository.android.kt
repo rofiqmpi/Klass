@@ -2,6 +2,7 @@ package com.mpi.klass
 
 import android.content.Context
 import android.util.Log
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import com.mpi.klass.theme.getAppContext
@@ -303,7 +304,9 @@ actual suspend fun saveTeacherSchedulingPrefInFirestore(pref: TeacherSchedulingP
 
     cacheString("teacher_pref_$cleanEmail", teacherPrefToJson(updated).toString())
 
-    val data = mapOf(
+    val ownerUid = runCatching { FirebaseAuth.getInstance().currentUser }.getOrNull()
+        ?.takeIf { it.email?.trim()?.lowercase() == cleanEmail }?.uid
+    val data = mutableMapOf<String, Any>(
         "email" to cleanEmail,
         "name" to updated.name,
         // Scheduling prefs live in the teacher's single 'users' document.
@@ -319,6 +322,7 @@ actual suspend fun saveTeacherSchedulingPrefInFirestore(pref: TeacherSchedulingP
         "scheduling_setup_complete" to true,
         "updated_at" to now,
     )
+    if (!ownerUid.isNullOrBlank()) data["uid"] = ownerUid
 
     var ok = false
     var err: Exception? = null
@@ -724,10 +728,11 @@ actual suspend fun submitRoutineEditRequestInFirestore(request: RoutineEditReque
         "requested_room_id" to clean.requestedRoomId,
         "requested_room_number" to clean.requestedRoomNumber,
         "reason" to clean.reason,
-        "status" to clean.status.key,
-        "admin_note" to clean.adminNote,
+        // Rules only accept a teacher's own PENDING request.
+        "status" to EditRequestStatus.PENDING.key,
+        "admin_note" to "",
         "created_at" to clean.createdAt,
-        "resolved_at" to clean.resolvedAt,
+        "resolved_at" to 0L,
     )
 
     var ok = false
@@ -746,12 +751,19 @@ actual suspend fun submitRoutineEditRequestInFirestore(request: RoutineEditReque
 }
 
 actual suspend fun fetchRoutineEditRequestsFromFirestore(): List<RoutineEditRequest> {
-    if (!hasActiveRoleSession()) return emptyList()
+    val session = loadUserSession() ?: return emptyList()
+    val isAdmin = session.role.trim().uppercase() == UserRole.ADMIN.name
     val map = linkedMapOf<String, RoutineEditRequest>()
     withTimeoutOrNull(8.seconds) {
         for ((db, _) in getRepoFirestoreInstances()) {
             try {
-                val snap = db.collection("routine_edit_requests").get().awaitTask()
+                val snap = if (isAdmin) {
+                    db.collection("routine_edit_requests").get().awaitTask()
+                } else {
+                    db.collection("routine_edit_requests")
+                        .whereEqualTo("requested_by_email", session.email.trim().lowercase())
+                        .get().awaitTask()
+                }
                 for (doc in snap.documents) {
                     val d = doc.data ?: continue
                     val id = ((d["id"] as? String)?.ifBlank { null } ?: doc.id).trim()

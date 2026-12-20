@@ -1,9 +1,6 @@
 package com.mpi.klass
 
 
-private const val PW_MAX_FAILED_ATTEMPTS = 5
-private const val PW_LOCKOUT_DURATION_MS = 60_000L
-
 private fun localDbKey(cleanEmail: String, field: String): String =
     "klass_local_${cleanEmail}_$field"
 
@@ -89,63 +86,36 @@ actual fun updateLocalCategory(email: String, category: String) {
     jsStorageSet(localDbKey(cleanEmail, "category"), category)
 }
 
-// ─── Password Auth Helpers ─────────────────────────────────────────
+// ─── Firebase Auth (teacher email/password) ────────────────────────────────
+// Teachers authenticate with Firebase Auth only (see firebase-web.js).
+// There is no client-side password hash and no /teacher_credentials
+// access any more: Firestore rules deny that legacy collection to
+// every client. Sign-up sends a verification email; the /users teacher
+// document is created on the first verified sign-in, gated by the
+// registration toggle in rules. Legacy teachers migrate by signing up
+// with the same email, verifying it, then signing in.
 
-private fun getLockoutRemainingSeconds(cleanEmail: String): Long {
-    val lockUntil = jsStorageGet(localDbKey(cleanEmail, "pw_lock_until"))?.toLongOrNull() ?: 0L
-    val remainingMs = lockUntil - jsNowMillis().toLong()
-    return if (remainingMs > 0L) ((remainingMs + 999L) / 1000L) else 0L
+private fun clearLegacyPasswordPrefs(cleanEmail: String) {
+    listOf("pw_salt", "pw_hash", "pw_algo", "has_pw", "pw_fail_count", "pw_lock_until")
+        .forEach { jsStorageRemove(localDbKey(cleanEmail, it)) }
 }
 
-private fun recordFailedPasswordAttempt(cleanEmail: String): Long {
-    val nextCount = (jsStorageGet(localDbKey(cleanEmail, "pw_fail_count"))?.toIntOrNull() ?: 0) + 1
-    return if (nextCount >= PW_MAX_FAILED_ATTEMPTS) {
-        val lockUntil = jsNowMillis().toLong() + PW_LOCKOUT_DURATION_MS
-        jsStorageSet(localDbKey(cleanEmail, "pw_fail_count"), "0")
-        jsStorageSet(localDbKey(cleanEmail, "pw_lock_until"), lockUntil.toString())
-        PW_LOCKOUT_DURATION_MS / 1000L
-    } else {
-        jsStorageSet(localDbKey(cleanEmail, "pw_fail_count"), nextCount.toString())
-        0L
-    }
-}
-
-private fun resetPasswordAttemptCounter(cleanEmail: String) {
-    jsStorageRemove(localDbKey(cleanEmail, "pw_fail_count"))
-    jsStorageRemove(localDbKey(cleanEmail, "pw_lock_until"))
-}
-
-private suspend fun fetchTeacherCredentialDoc(cleanEmail: String): JValue.JObj? =
-    WebFirebaseBridge.getDoc("teacher_credentials", cleanEmail, tryAllDbs = true)
-
-private suspend fun saveTeacherCredentialDoc(
-    cleanEmail: String,
-    name: String,
-    saltHex: String,
-    hashHex: String,
-): Result<Unit> {
-    jsStorageSet(localDbKey(cleanEmail, "pw_salt"), saltHex)
-    jsStorageSet(localDbKey(cleanEmail, "pw_hash"), hashHex)
-    jsStorageSet(localDbKey(cleanEmail, "pw_algo"), PasswordCrypto.ALGO_PBKDF2_SHA256)
-    jsStorageSet(localDbKey(cleanEmail, "has_pw"), "true")
-
-    val now = jsNowMillis().toLong()
-    val payload = jObj {
-        put("email", cleanEmail)
-        put("password_salt", saltHex)
-        put("password_hash", hashHex)
-        put("password_algo", PasswordCrypto.ALGO_PBKDF2_SHA256)
-        put("updated_at", now)
-        if (name.isNotBlank()) put("name", name)
-    }
-    val res = WebFirebaseBridge.setDoc("teacher_credentials", cleanEmail, payload, merge = true, writeAllDbs = false)
-    return if (res.isSuccess) {
-        Result.success(Unit)
-    } else if (!jsIsOnline()) {
-        Result.failure(Exception("ইন্টারনেট সংযোগ নেই। অনলাইনে এসে আবার চেষ্টা করুন।"))
-    } else {
-        Result.failure(res.exceptionOrNull() ?: Exception("সার্ভারে পাসওয়ার্ড সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।"))
-    }
+private fun webAuthErrorMessage(code: String): String = when (code) {
+    "ERROR_EMAIL_ALREADY_IN_USE" ->
+        "এই ইমেইল দিয়ে ইতোমধ্যেই অ্যাকাউন্ট রয়েছে। দয়া করে সাইন ইন করুন; ইমেইল যাচাই না হয়ে থাকলে ইনবক্সের যাচাই লিংকে ক্লিক করুন।"
+    "ERROR_INVALID_CREDENTIAL" ->
+        "ইমেইল অথবা পাসওয়ার্ড সঠিক নয়। পুরনো শিক্ষক অ্যাকাউন্ট হলে একই ইমেইলে সাইন আপ করে ইমেইল যাচাই করে তারপর সাইন ইন করুন।"
+    "ERROR_OPERATION_NOT_ALLOWED" ->
+        "ইমেইল/পাসওয়ার্ড সাইন-ইন এখনো চালু করা হয়নি। এডমিনকে Firebase Console-এ Email/Password provider চালু করতে বলুন।"
+    "ERROR_EMAIL_NOT_VERIFIED" ->
+        "ইমেইল যাচাই সম্পন্ন হয়নি। যাচাই লিংক আবার পাঠানো হয়েছে; লিংকে ক্লিক করে তারপর সাইন ইন করুন।"
+    "ERROR_TOO_MANY_REQUESTS" -> "অনেকবার চেষ্টা করা হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।"
+    "ERROR_WEAK_PASSWORD" -> "পাসওয়ার্ডটি যথেষ্ট শক্তিশালী নয়। শক্তিশালী পাসওয়ার্ড দিন।"
+    "ERROR_REQUIRES_RECENT_LOGIN" -> "নিরাপত্তার জন্য আবার সাইন ইন করে চেষ্টা করুন।"
+    "ERROR_USER_DISABLED" -> "এই অ্যাকাউন্টটি বন্ধ করা হয়েছে। এডমিনের সাথে যোগাযোগ করুন।"
+    "NO_INTERNET" -> "ইন্টারনেট সংযোগ নেই। অনলাইনে এসে আবার চেষ্টা করুন।"
+    "WEB_FIREBASE_CONFIG_MISSING" -> "Firebase Web backend is not configured."
+    else -> code.ifBlank { "সাইন-ইন করা যায়নি। আবার চেষ্টা করুন।" }
 }
 
 actual suspend fun setOrUpdateLoginPassword(
@@ -155,77 +125,37 @@ actual suspend fun setOrUpdateLoginPassword(
 ): Result<Unit> {
     val cleanEmail = email.trim().lowercase()
     if (cleanEmail.isBlank()) return Result.failure(Exception("সঠিক ইমেইল পাওয়া যায়নি"))
-
-    val lockoutSecs = getLockoutRemainingSeconds(cleanEmail)
-    if (lockoutSecs > 0L) {
-        return Result.failure(Exception("অনেকবার ভুল পাসওয়ার্ড দেওয়া হয়েছে। $lockoutSecs সেকেন্ড পর আবার চেষ্টা করুন।"))
-    }
-
-    val existingRole = resolveRegisteredRoleFromFirestore(cleanEmail)
-        ?: UserRole.fromRaw(fetchLocalProfile(cleanEmail)?.category)
-    if (existingRole == UserRole.ADMIN) {
-        return Result.failure(Exception("এডমিন অ্যাকাউন্টের জন্য পাসওয়ার্ড ব্যবহার করা হয় না।"))
-    }
-
     val validationErr = validateLoginPassword(newPassword, email = cleanEmail)
     if (validationErr != null) return Result.failure(Exception(validationErr))
-
-    val hasExisting = checkHasLoginPassword(cleanEmail)
-    if (hasExisting) {
-        if (currentPassword.isNullOrBlank()) {
-            return Result.failure(Exception("বর্তমান পাসওয়ার্ডটি লিখুন"))
-        }
-        if (currentPassword == newPassword) {
-            return Result.failure(Exception("নতুন পাসওয়ার্ডটি বর্তমান পাসওয়ার্ড থেকে ভিন্ন হতে হবে"))
-        }
-        val remoteCred = if (jsIsOnline()) fetchTeacherCredentialDoc(cleanEmail) else null
-        val salt = remoteCred?.optStr("password_salt")?.ifBlank { null }
-            ?: jsStorageGet(localDbKey(cleanEmail, "pw_salt"))?.ifBlank { null }
-            ?: ""
-        val hash = remoteCred?.optStr("password_hash")?.ifBlank { null }
-            ?: jsStorageGet(localDbKey(cleanEmail, "pw_hash"))?.ifBlank { null }
-            ?: ""
-        if (!PasswordCrypto.verifyPassword(currentPassword, salt, hash)) {
-            val lockAfterFail = recordFailedPasswordAttempt(cleanEmail)
-            return if (lockAfterFail > 0L) {
-                Result.failure(Exception("অনেকবার ভুল পাসওয়ার্ড দেওয়া হয়েছে। $lockAfterFail সেকেন্ড পর আবার চেষ্টা করুন।"))
-            } else {
-                Result.failure(Exception("বর্তমান পাসওয়ার্ডটি সঠিক নয়"))
-            }
-        }
-        resetPasswordAttemptCounter(cleanEmail)
+    if (!checkHasLoginPassword(cleanEmail)) {
+        return Result.failure(
+            Exception("এই অ্যাকাউন্টে পাসওয়ার্ড সেট করা যাবে না। ইমেইল/পাসওয়ার্ড দিয়ে সাইন ইন করা শিক্ষক অ্যাকাউন্ট ব্যবহার করুন।")
+        )
     }
-
-    val newSalt = generateRandomSaltHex(16)
-    val newHash = PasswordCrypto.pbkdf2HmacSha256(newPassword, newSalt)
-    val teacherName = fetchLocalProfile(cleanEmail)?.name ?: ""
-    return saveTeacherCredentialDoc(cleanEmail, teacherName, newSalt, newHash)
+    if (currentPassword.isNullOrBlank()) {
+        return Result.failure(Exception("বর্তমান পাসওয়ার্ডটি লিখুন"))
+    }
+    if (currentPassword == newPassword) {
+        return Result.failure(Exception("নতুন পাসওয়ার্ডটি বর্তমান পাসওয়ার্ড থেকে ভিন্ন হতে হবে"))
+    }
+    val res = WebFirebaseBridge.updateTeacherPassword(cleanEmail, currentPassword, newPassword)
+        ?: return Result.failure(Exception("Firebase request timed out"))
+    return if (res.optBool("ok", false)) {
+        clearLegacyPasswordPrefs(cleanEmail)
+        Result.success(Unit)
+    } else {
+        Result.failure(Exception(webAuthErrorMessage(res.optStr("error"))))
+    }
 }
 
 actual suspend fun checkHasLoginPassword(email: String): Boolean {
     val cleanEmail = email.trim().lowercase()
     if (cleanEmail.isBlank()) return false
-    if (jsStorageGet(localDbKey(cleanEmail, "category"))?.trim()?.uppercase() == UserRole.ADMIN.name) {
-        return false
-    }
-    if (jsStorageGet(localDbKey(cleanEmail, "has_pw")) == "true" &&
-        !jsStorageGet(localDbKey(cleanEmail, "pw_hash")).isNullOrBlank()
-    ) {
-        return true
-    }
-    if (jsIsOnline()) {
-        val remoteCred = fetchTeacherCredentialDoc(cleanEmail)
-        val hash = remoteCred?.optStr("password_hash").orEmpty()
-        val salt = remoteCred?.optStr("password_salt").orEmpty()
-        if (hash.isNotBlank() && salt.isNotBlank()) {
-            jsStorageSet(localDbKey(cleanEmail, "pw_salt"), salt)
-            jsStorageSet(localDbKey(cleanEmail, "pw_hash"), hash)
-            jsStorageSet(localDbKey(cleanEmail, "pw_algo"), PasswordCrypto.ALGO_PBKDF2_SHA256)
-            jsStorageSet(localDbKey(cleanEmail, "has_pw"), "true")
-            return true
-        }
-    }
-    return false
+    val status = WebFirebaseBridge.getAuthStatus() ?: return false
+    if (!status.optBool("signedIn", false)) return false
+    if (status.optStr("email").trim().lowercase() != cleanEmail) return false
+    val providers = status.optArr("providers")?.items?.map { it.asStr() } ?: emptyList()
+    return "password" in providers
 }
 
 actual suspend fun registerTeacherAccount(
@@ -249,79 +179,23 @@ actual suspend fun registerTeacherAccount(
     if (!jsIsOnline()) {
         return EmailPasswordLoginResult.Error(ErrorImageType.NO_INTERNET)
     }
-
     val control = fetchRegistrationControlFromFirestore()
     if (!control.teacherRegistrationEnabled) {
         return EmailPasswordLoginResult.Error(ErrorImageType.SIGN_IN_DISABLED)
     }
-
-    val existingUser = fetchUserFromFirestore(cleanEmail)
-    if (existingUser != null) {
-        val existingRole = UserRole.fromRaw(existingUser.category)
-        if (existingRole == UserRole.ADMIN) {
-            return EmailPasswordLoginResult.Error(
-                ErrorImageType.ROLE_MISMATCH,
-                "এই ইমেইলটি ($cleanEmail) এডমিন হিসেবে সংরক্ষিত। শিক্ষক হিসেবে ব্যবহার করা যাবে না।",
-            )
-        }
-        val existingCred = fetchTeacherCredentialDoc(cleanEmail)
-        if (existingRole == UserRole.TEACHER && existingCred != null) {
-            return EmailPasswordLoginResult.Error(
-                ErrorImageType.GENERAL_ERROR,
-                "এই ইমেইল দিয়ে ইতোমধ্যেই শিক্ষক অ্যাকাউন্ট নিবন্ধিত রয়েছে। দয়া করে সাইন ইন করুন।",
-            )
-        }
-        if (existingRole == UserRole.STUDENT) {
-            return EmailPasswordLoginResult.Error(
-                ErrorImageType.ROLE_MISMATCH,
-                "এই ইমেইলটি ($cleanEmail) অন্য একটি ক্যাটাগরিতে নিবন্ধিত রয়েছে।",
-            )
-        }
-    } else {
-        val existingCred = fetchTeacherCredentialDoc(cleanEmail)
-        if (existingCred != null) {
-            return EmailPasswordLoginResult.Error(
-                ErrorImageType.GENERAL_ERROR,
-                "এই ইমেইল দিয়ে ইতোমধ্যেই শিক্ষক অ্যাকাউন্ট নিবন্ধিত রয়েছে। দয়া করে সাইন ইন করুন।",
-            )
-        }
-    }
-
-    val salt = generateRandomSaltHex(16)
-    val hash = PasswordCrypto.pbkdf2HmacSha256(password, salt)
-
-    val now = jsNowMillis().toLong()
-    val userPayload = jObj {
-        put("email", cleanEmail)
-        put("name", cleanName)
-        put("provider", "teacher_account")
-        put("category", UserRole.TEACHER.name)
-        put("role", UserRole.TEACHER.name)
-        put("registered_at", now)
-        put("updated_at", now)
-    }
-    val userRes = WebFirebaseBridge.setDoc("users", cleanEmail, userPayload, merge = true, writeAllDbs = false)
-    if (userRes.isFailure) {
+    val res = WebFirebaseBridge.createTeacherAccount(cleanEmail, password, cleanName)
+        ?: return EmailPasswordLoginResult.Error(ErrorImageType.GENERAL_ERROR, "Firebase request timed out")
+    if (!res.optBool("ok", false)) {
         return EmailPasswordLoginResult.Error(
             ErrorImageType.GENERAL_ERROR,
-            userRes.exceptionOrNull()?.message ?: "শিক্ষক অ্যাকাউন্ট তৈরি করা যায়নি। আবার চেষ্টা করুন।",
+            webAuthErrorMessage(res.optStr("error")),
         )
     }
-
-    val credRes = saveTeacherCredentialDoc(cleanEmail, cleanName, salt, hash)
-    if (credRes.isFailure) {
-        return EmailPasswordLoginResult.Error(
-            ErrorImageType.GENERAL_ERROR,
-            credRes.exceptionOrNull()?.message ?: "পাসওয়ার্ড সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।",
-        )
-    }
-
-    saveLocalProfile(cleanEmail, cleanName, null, "teacher_account", UserRole.TEACHER.name)
-    return EmailPasswordLoginResult.Success(
-        role = UserRole.TEACHER,
-        email = cleanEmail,
-        name = cleanName,
-        photoUrl = null,
+    clearLegacyPasswordPrefs(cleanEmail)
+    return EmailPasswordLoginResult.Error(
+        ErrorImageType.GENERAL_ERROR,
+        "অ্যাকাউন্ট তৈরি হয়েছে। $cleanEmail ঠিকানায় যাচাই (verification) ইমেইল পাঠানো হয়েছে। " +
+            "ইনবক্স থেকে লিংকে ক্লিক করে ইমেইল যাচাই করুন, তারপর সাইন ইন করুন।",
     )
 }
 
@@ -331,117 +205,101 @@ actual suspend fun signInWithEmailAndPasswordAccount(
 ): EmailPasswordLoginResult {
     val cleanEmail = email.trim().lowercase()
     if (cleanEmail.isBlank() || !cleanEmail.contains("@") || !cleanEmail.contains(".")) {
-        return EmailPasswordLoginResult.Error(
-            ErrorImageType.GENERAL_ERROR,
-            "সঠিক ইমেইল ঠিকানা লিখুন",
-        )
+        return EmailPasswordLoginResult.Error(ErrorImageType.GENERAL_ERROR, "সঠিক ইমেইল ঠিকানা লিখুন")
     }
     if (password.isBlank()) {
+        return EmailPasswordLoginResult.Error(ErrorImageType.GENERAL_ERROR, "অনুগ্রহ করে আপনার পাসওয়ার্ড লিখুন")
+    }
+    if (!jsIsOnline()) {
+        return EmailPasswordLoginResult.Error(ErrorImageType.NO_INTERNET)
+    }
+    val res = WebFirebaseBridge.signInTeacherAccount(cleanEmail, password)
+        ?: return EmailPasswordLoginResult.Error(ErrorImageType.GENERAL_ERROR, "Firebase request timed out")
+    if (!res.optBool("ok", false)) {
         return EmailPasswordLoginResult.Error(
             ErrorImageType.GENERAL_ERROR,
-            "অনুগ্রহ করে আপনার পাসওয়ার্ড লিখুন",
+            webAuthErrorMessage(res.optStr("error")),
         )
     }
+    val uid = res.optStr("uid")
+    val displayName = res.optStr("name").trim()
 
-    val lockoutRemaining = getLockoutRemainingSeconds(cleanEmail)
-    if (lockoutRemaining > 0L) {
-        return EmailPasswordLoginResult.Error(
-            ErrorImageType.GENERAL_ERROR,
-            "অনেকবার ভুল পাসওয়ার্ড দেওয়া হয়েছে। $lockoutRemaining সেকেন্ড পর আবার চেষ্টা করুন।",
-        )
-    }
-
-    val online = jsIsOnline()
-    if (online) {
-        val remoteRole = resolveRegisteredRoleFromFirestore(cleanEmail)
-        if (remoteRole == UserRole.ADMIN || getAdminStatusFromFirestore(cleanEmail) == AdminStatus.APPROVED) {
-            return EmailPasswordLoginResult.Error(
-                ErrorImageType.ROLE_MISMATCH,
-                "এডমিন অ্যাকাউন্টে ইমেইল/পাসওয়ার্ড দিয়ে সাইন-ইন করা যায় না। এডমিন বাটন থেকে Google Auth দিয়ে প্রবেশ করুন।",
-            )
+    var existing = fetchUserFromFirestore(cleanEmail)
+    if (existing == null) {
+        val control = fetchRegistrationControlFromFirestore()
+        if (!control.teacherRegistrationEnabled) {
+            WebFirebaseBridge.signOutGoogle()
+            return EmailPasswordLoginResult.Error(ErrorImageType.SIGN_IN_DISABLED)
         }
-        if (remoteRole != null && remoteRole != UserRole.TEACHER) {
-            return EmailPasswordLoginResult.Error(
-                ErrorImageType.ROLE_MISMATCH,
-                "এই ইমেইলটি শুধুমাত্র শিক্ষক সাইন-ইনের জন্য প্রযোজ্য।",
-            )
+        val now = jsNowMillis().toLong()
+        val payload = jObj {
+            put("email", cleanEmail)
+            put("name", displayName.ifBlank { cleanEmail.substringBefore("@") })
+            put("provider", "teacher_account")
+            put("category", UserRole.TEACHER.name)
+            put("role", UserRole.TEACHER.name)
+            put("uid", uid)
+            put("registered_at", now)
+            put("updated_at", now)
         }
-
-        val remoteCred = fetchTeacherCredentialDoc(cleanEmail)
-        if (remoteCred == null) {
+        val createRes = WebFirebaseBridge.setDoc("users", cleanEmail, payload, merge = false, writeAllDbs = false)
+        if (createRes.isFailure) {
+            WebFirebaseBridge.signOutGoogle()
             return EmailPasswordLoginResult.Error(
                 ErrorImageType.GENERAL_ERROR,
-                "এই ইমেইলে কোনো শিক্ষক অ্যাকাউন্ট পাওয়া যায়নি। নতুন হলে সাইন আপ করুন।",
+                createRes.exceptionOrNull()?.message ?: "শিক্ষক অ্যাকাউন্ট তৈরি করা যায়নি। আবার চেষ্টা করুন।",
             )
         }
-        val salt = remoteCred.optStr("password_salt")
-        val expectedHash = remoteCred.optStr("password_hash")
-        if (!PasswordCrypto.verifyPassword(password, salt, expectedHash)) {
-            val lockSecs = recordFailedPasswordAttempt(cleanEmail)
-            return if (lockSecs > 0L) {
-                EmailPasswordLoginResult.Error(
-                    ErrorImageType.GENERAL_ERROR,
-                    "অনেকবার ভুল পাসওয়ার্ড দেওয়া হয়েছে। $lockSecs সেকেন্ড পর আবার চেষ্টা করুন।",
-                )
-            } else {
-                EmailPasswordLoginResult.Error(
-                    ErrorImageType.GENERAL_ERROR,
-                    "ইমেইল অথবা পাসওয়ার্ড সঠিক নয়।",
-                )
-            }
-        }
-        resetPasswordAttemptCounter(cleanEmail)
-        jsStorageSet(localDbKey(cleanEmail, "pw_salt"), salt)
-        jsStorageSet(localDbKey(cleanEmail, "pw_hash"), expectedHash)
-        jsStorageSet(localDbKey(cleanEmail, "pw_algo"), PasswordCrypto.ALGO_PBKDF2_SHA256)
-        jsStorageSet(localDbKey(cleanEmail, "has_pw"), "true")
-
-    } else {
-        val localCat = jsStorageGet(localDbKey(cleanEmail, "category"))?.trim()?.uppercase()
-        if (localCat == UserRole.ADMIN.name) {
-            return EmailPasswordLoginResult.Error(
-                ErrorImageType.ROLE_MISMATCH,
-                "এডমিন অ্যাকাউন্টে ইমেইল/পাসওয়ার্ড দিয়ে সাইন-ইন করা যায় না।",
-            )
-        }
-        val localSalt = jsStorageGet(localDbKey(cleanEmail, "pw_salt")).orEmpty()
-        val localHash = jsStorageGet(localDbKey(cleanEmail, "pw_hash")).orEmpty()
-        if (localSalt.isBlank() || localHash.isBlank()) {
-            return EmailPasswordLoginResult.Error(ErrorImageType.NO_INTERNET)
-        }
-        if (!PasswordCrypto.verifyPassword(password, localSalt, localHash)) {
-            val lockSecs = recordFailedPasswordAttempt(cleanEmail)
-            return if (lockSecs > 0L) {
-                EmailPasswordLoginResult.Error(
-                    ErrorImageType.GENERAL_ERROR,
-                    "অনেকবার ভুল পাসওয়ার্ড দেওয়া হয়েছে। $lockSecs সেকেন্ড পর আবার চেষ্টা করুন।",
-                )
-            } else {
-                EmailPasswordLoginResult.Error(
-                    ErrorImageType.GENERAL_ERROR,
-                    "ইমেইল অথবা পাসওয়ার্ড সঠিক নয়।",
-                )
-            }
-        }
-        resetPasswordAttemptCounter(cleanEmail)
+        existing = fetchUserFromFirestore(cleanEmail)
     }
 
-    val localProf = fetchLocalProfile(cleanEmail)
-    val remoteProf = if (online) RoleConfig.fetchUserProfile(cleanEmail) else null
-    val mergedProf = remoteProf ?: localProf
-    val teacherDetails = RoleConfig.fetchAccountProfile(cleanEmail)
+    val category = existing?.category?.trim()?.uppercase().orEmpty()
+    if (category == UserRole.ADMIN.name) {
+        WebFirebaseBridge.signOutGoogle()
+        return EmailPasswordLoginResult.Error(
+            ErrorImageType.ROLE_MISMATCH,
+            "এডমিন অ্যাকাউন্টে ইমেইল/পাসওয়ার্ড দিয়ে সাইন-ইন করা যায় না। এডমিন বাটন থেকে Google Auth দিয়ে প্রবেশ করুন।",
+        )
+    }
+    if (category != UserRole.TEACHER.name) {
+        WebFirebaseBridge.signOutGoogle()
+        return EmailPasswordLoginResult.Error(
+            ErrorImageType.ROLE_MISMATCH,
+            "এই ইমেইলটি শুধুমাত্র শিক্ষক সাইন-ইনের জন্য প্রযোজ্য।",
+        )
+    }
 
-    val finalName = mergedProf?.name?.ifBlank { null }
+    // Bind the document to this Auth uid (legacy documents have none);
+    // rules reject it when a different uid is already recorded.
+    val bindPayload = jObj {
+        put("uid", uid)
+        put("updated_at", jsNowMillis().toLong())
+    }
+    val bindRes = WebFirebaseBridge.setDoc("users", cleanEmail, bindPayload, merge = true, writeAllDbs = false)
+    if (bindRes.isFailure &&
+        bindRes.exceptionOrNull()?.message?.let { it.contains("PERMISSION_DENIED") || it.contains("insufficient permissions", ignoreCase = true) } == true
+    ) {
+        WebFirebaseBridge.signOutGoogle()
+        return EmailPasswordLoginResult.Error(
+            ErrorImageType.ROLE_MISMATCH,
+            "এই শিক্ষক অ্যাকাউন্টটি অন্য একটি লগইনের সাথে যুক্ত। এডমিনের সাথে যোগাযোগ করুন।",
+        )
+    }
+
+    clearLegacyPasswordPrefs(cleanEmail)
+    val teacherDetails = RoleConfig.fetchAccountProfile(cleanEmail)
+    val finalName = existing?.name?.ifBlank { null }
         ?: teacherDetails?.name?.ifBlank { null }
+        ?: displayName.ifBlank { null }
         ?: cleanEmail.substringBefore("@")
     val finalPhoto = listOfNotNull(
-        mergedProf?.photoUrl?.ifBlank { null },
+        existing?.photoUrl?.ifBlank { null },
         teacherDetails?.photoUrl?.ifBlank { null },
     ).firstOrNull { it.startsWith("data:image") }
-        ?: mergedProf?.photoUrl?.ifBlank { null }
+        ?: existing?.photoUrl?.ifBlank { null }
         ?: teacherDetails?.photoUrl?.ifBlank { null }
 
-    saveLocalProfile(cleanEmail, finalName, finalPhoto, mergedProf?.provider ?: "teacher_account", UserRole.TEACHER.name)
+    saveLocalProfile(cleanEmail, finalName, finalPhoto, existing?.provider ?: "teacher_account", UserRole.TEACHER.name)
     return EmailPasswordLoginResult.Success(
         role = UserRole.TEACHER,
         email = cleanEmail,
@@ -449,7 +307,7 @@ actual suspend fun signInWithEmailAndPasswordAccount(
         photoUrl = finalPhoto,
     )
 }
-    
+
 // ─── Admin Authorization & User Collections ──────────────────────────────────
 
 
@@ -473,8 +331,15 @@ actual suspend fun saveAccountProfileDataInFirestore(profile: AccountProfile): R
         jsStorageSet(localDbKey(cleanEmail, "photo"), profile.photoUrl)
         jsStorageSet(localDbKey(cleanEmail, "student_photo"), profile.photoUrl)
     }
-    if (category == UserRole.ADMIN.name && jsIsOnline() && !WebFirebaseBridge.isSignedIn()) {
-        return Result.failure(Exception("সেশন মেয়াদ উত্তীর্ণ হয়েছে। দয়া করে Google Auth দিয়ে পুনরায় সাইন-ইন করুন।"))
+    if (category != UserRole.STUDENT.name && jsIsOnline() &&
+        WebFirebaseBridge.currentEmail() != cleanEmail
+    ) {
+        return Result.failure(Exception("সেশন মেয়াদ উত্তীর্ণ হয়েছে। দয়া করে আবার সাইন-ইন করুন।"))
+    }
+    val ownerUid = if (WebFirebaseBridge.currentEmail() == cleanEmail) {
+        WebFirebaseBridge.currentUid()
+    } else {
+        null
     }
     val data = jObj {
         put("email", cleanEmail)
@@ -487,6 +352,7 @@ actual suspend fun saveAccountProfileDataInFirestore(profile: AccountProfile): R
         put("contact_email", profile.contactEmail)
         put("profile_setup_complete", profile.profileSetupComplete)
         put("updated_at", now)
+        if (!ownerUid.isNullOrBlank()) put("uid", ownerUid)
         if (!profile.photoUrl.isNullOrBlank()) put("photo_url", profile.photoUrl)
     }
     val res = WebFirebaseBridge.setDoc("users", cleanEmail, data, merge = true, writeAllDbs = false)
@@ -541,6 +407,11 @@ actual suspend fun saveUserInFirestore(
     if (email.isBlank()) return Result.failure(Exception("Invalid email"))
     val cleanEmail = email.trim().lowercase()
     val now = jsNowMillis().toLong()
+    val ownerUid = if (WebFirebaseBridge.currentEmail() == cleanEmail) {
+        WebFirebaseBridge.currentUid()
+    } else {
+        null
+    }
     val data = jObj {
         put("email", cleanEmail)
         put("name", name)
@@ -548,6 +419,7 @@ actual suspend fun saveUserInFirestore(
         put("category", category)
         put("role", category)
         put("updated_at", now)
+        if (!ownerUid.isNullOrBlank()) put("uid", ownerUid)
         if (!photoUrl.isNullOrBlank()) put("photo_url", photoUrl)
     }
     val res = WebFirebaseBridge.setDoc("users", cleanEmail, data, merge = true, writeAllDbs = false)
@@ -582,13 +454,12 @@ actual suspend fun fetchUserFromFirestore(email: String): UserProfile? {
 actual suspend fun deleteUserFromFirestore(email: String, role: String): Result<Unit> {
     if (email.isBlank()) return Result.failure(Exception("Invalid email"))
     val cleanEmail = email.trim().lowercase()
-    if (role.equals(UserRole.TEACHER.name, ignoreCase = true)) {
-        WebFirebaseBridge.deleteDoc("teacher_credentials", cleanEmail, writeAllDbs = true)
-    }
     WebFirebaseBridge.deleteDoc("users", cleanEmail, writeAllDbs = true)
-    if (role.equals(UserRole.ADMIN.name, ignoreCase = true)) {
+    // Deleting one's own account also deletes the Firebase Auth user.
+    if (WebFirebaseBridge.currentEmail() == cleanEmail) {
         WebFirebaseBridge.deleteCurrentAuthUser()
     }
+    clearLegacyPasswordPrefs(cleanEmail)
     return Result.success(Unit)
 }
 
@@ -710,6 +581,8 @@ actual suspend fun fetchLoggedInTeachersFromFirestore(): List<TeacherDirectoryIt
         )
 }
 
+// Admin removing a teacher deletes the /users document; the teacher's
+// Firebase Auth account can only be removed from the console/Admin SDK.
 actual suspend fun deleteTeacherFromDatabaseInFirestore(email: String): Result<Unit> {
     if (email.isBlank()) return Result.failure(Exception("Invalid email"))
     val cleanEmail = email.trim().lowercase()
@@ -718,7 +591,6 @@ actual suspend fun deleteTeacherFromDatabaseInFirestore(email: String): Result<U
         val cat = userDoc.optStr("category").ifBlank { userDoc.optStr("role") }.trim().uppercase()
         if (cat.isBlank() || cat == "TEACHER") {
             WebFirebaseBridge.deleteDoc("users", cleanEmail, writeAllDbs = true)
-            WebFirebaseBridge.deleteDoc("teacher_credentials", cleanEmail, writeAllDbs = true)
         }
     }
     val matching = WebFirebaseBridge.queryEquals("users", "email", cleanEmail, mergeAllDbs = true)
@@ -726,7 +598,6 @@ actual suspend fun deleteTeacherFromDatabaseInFirestore(email: String): Result<U
         val cat = doc.data.optStr("category").ifBlank { doc.data.optStr("role") }.trim().uppercase()
         if (cat.isBlank() || cat == "TEACHER") {
             WebFirebaseBridge.deleteDoc("users", doc.id, writeAllDbs = true)
-            WebFirebaseBridge.deleteDoc("teacher_credentials", doc.id, writeAllDbs = true)
         }
     }
     return Result.success(Unit)
