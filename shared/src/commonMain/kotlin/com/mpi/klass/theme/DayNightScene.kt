@@ -98,7 +98,6 @@ private val AmbientStars = listOf(
 @Composable
 fun DayNightScene(
     themeMode: ThemeMode,
-    isDark: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val lightAlpha by animateFloatAsState(
@@ -190,8 +189,8 @@ fun DayNightScene(
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val isWideViewport = maxWidth >= 600.dp || maxWidth > maxHeight
         val controlsReserve = if (isWideViewport) 264.dp else 286.dp
-        val stageHeight = (maxHeight - controlsReserve).coerceAtLeast(180.dp)
-        val artSize = minOf(maxWidth * 0.76f, stageHeight * 0.74f).coerceIn(164.dp, 320.dp)
+        val stageHeight = (maxHeight - controlsReserve).coerceAtLeast(120.dp)
+        val artSize = minOf(maxWidth * 0.76f, stageHeight * 0.74f).coerceIn(112.dp, 320.dp)
         val artCenterY = (stageHeight * 0.54f).coerceAtLeast(artSize * 0.52f + 46.dp)
 
         // Full-bleed responsive atmospheric sky canvas spanning the entire mobile/web viewport.

@@ -6,7 +6,14 @@ import {
   GoogleAuthProvider,
   signInWithPopup,
   signOut,
-  deleteUser
+  deleteUser,
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  sendEmailVerification,
+  updateProfile,
+  EmailAuthProvider,
+  reauthenticateWithCredential,
+  updatePassword
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
 import {
   getFirestore,
@@ -140,8 +147,20 @@ function mapAuthError(err) {
   if (code === "auth/email-already-in-use") {
     return "ERROR_EMAIL_ALREADY_IN_USE";
   }
-  if (code === "auth/invalid-credential" || code === "auth/wrong-password" || code === "auth/user-not-found") {
+  if (code === "auth/invalid-credential" || code === "auth/wrong-password" || code === "auth/user-not-found" || code === "auth/invalid-email") {
     return "ERROR_INVALID_CREDENTIAL";
+  }
+  if (code === "auth/weak-password") {
+    return "ERROR_WEAK_PASSWORD";
+  }
+  if (code === "auth/too-many-requests") {
+    return "ERROR_TOO_MANY_REQUESTS";
+  }
+  if (code === "auth/requires-recent-login") {
+    return "ERROR_REQUIRES_RECENT_LOGIN";
+  }
+  if (code === "auth/user-disabled") {
+    return "ERROR_USER_DISABLED";
   }
   return msg;
 }
@@ -210,6 +229,7 @@ window.__klassFirebase = {
         email: (user.email || "").trim().toLowerCase(),
         displayName: user.displayName || "",
         photoUrl: user.photoURL || "",
+        emailVerified: Boolean(user.emailVerified),
         providers
       }));
     } catch (e) {
@@ -256,6 +276,78 @@ window.__klassFirebase = {
     try {
       const user = await ensureAuthReady();
       if (user) await deleteUser(user);
+      onDone(JSON.stringify({ ok: true }));
+    } catch (e) {
+      onDone(JSON.stringify({ ok: false, error: mapAuthError(e) }));
+    }
+  },
+
+  // Teacher email/password auth (Firebase Auth only; no client-side
+  // password hash store). Sign-up sends a verification email and signs
+  // back out; the /users teacher document is created by the app on the
+  // first verified sign-in, gated by the registration toggle in rules.
+  async createTeacherAccount(email, password, name, onDone) {
+    if (!hasConfig || !auth) {
+      onDone(JSON.stringify({ ok: false, error: "WEB_FIREBASE_CONFIG_MISSING" }));
+      return;
+    }
+    try {
+      const res = await createUserWithEmailAndPassword(auth, email, password);
+      const user = res.user;
+      if (name) {
+        try { await updateProfile(user, { displayName: name }); } catch (_) {}
+      }
+      await sendEmailVerification(user);
+      await signOut(auth);
+      onDone(JSON.stringify({ ok: true, uid: user.uid || "", email: (user.email || email).trim().toLowerCase() }));
+    } catch (e) {
+      try { await signOut(auth); } catch (_) {}
+      onDone(JSON.stringify({ ok: false, error: mapAuthError(e) }));
+    }
+  },
+
+  async signInTeacherAccount(email, password, onDone) {
+    if (!hasConfig || !auth) {
+      onDone(JSON.stringify({ ok: false, error: "WEB_FIREBASE_CONFIG_MISSING" }));
+      return;
+    }
+    try {
+      const res = await signInWithEmailAndPassword(auth, email, password);
+      const user = res.user;
+      try { await user.reload(); } catch (_) {}
+      if (!user.emailVerified) {
+        try { await sendEmailVerification(user); } catch (_) {}
+        await signOut(auth);
+        onDone(JSON.stringify({ ok: false, error: "ERROR_EMAIL_NOT_VERIFIED" }));
+        return;
+      }
+      onDone(JSON.stringify({
+        ok: true,
+        uid: user.uid || "",
+        email: (user.email || "").trim().toLowerCase(),
+        name: user.displayName || "",
+        photoUrl: user.photoURL || "",
+        emailVerified: true
+      }));
+    } catch (e) {
+      onDone(JSON.stringify({ ok: false, error: mapAuthError(e) }));
+    }
+  },
+
+  async updateTeacherPassword(email, currentPassword, newPassword, onDone) {
+    if (!hasConfig || !auth) {
+      onDone(JSON.stringify({ ok: false, error: "WEB_FIREBASE_CONFIG_MISSING" }));
+      return;
+    }
+    try {
+      const user = await ensureAuthReady();
+      if (!user || (user.email || "").trim().toLowerCase() !== String(email || "").trim().toLowerCase()) {
+        onDone(JSON.stringify({ ok: false, error: "ERROR_REQUIRES_RECENT_LOGIN" }));
+        return;
+      }
+      const credential = EmailAuthProvider.credential(user.email, currentPassword);
+      await reauthenticateWithCredential(user, credential);
+      await updatePassword(user, newPassword);
       onDone(JSON.stringify({ ok: true }));
     } catch (e) {
       onDone(JSON.stringify({ ok: false, error: mapAuthError(e) }));

@@ -51,16 +51,64 @@ enum class EditRequestStatus(val key: String, val label: String) {
     }
 }
 
+/**
+ * A teacher's own information, added and updated by the teacher.
+ * No password or credential field belongs here; login is handled by the
+ * auth system only. [preferredSubjectCodes] is the flat list of board
+ * subject codes the teacher wants to teach; [semesterSubjects] is the
+ * older per-semester form kept until the preference screen is rebuilt.
+ * [unavailableTimes] entries are "Day:periodIndex" (e.g. "Sunday:0").
+ * [maxClassesPerWeek] is the teacher's weekly cap in scheduled periods
+ * (a theory lecture is 1 period; a practical block counts its periods);
+ * 0 means no cap was set.
+ */
 data class TeacherSchedulingPref(
     val email: String = "",
     val name: String = "",
     val department: String = "",
     val shift: String = "",
     val timePreference: TeacherTimePreference = TeacherTimePreference.ANY,
+    val preferredSubjectCodes: List<String> = emptyList(),
+    val maxClassesPerWeek: Int = 0,
+    val unavailableTimes: List<String> = emptyList(),
     val semesterSubjects: Map<String, List<String>> = emptyMap(),
     val schedulingSetupComplete: Boolean = false,
     val updatedAt: Long = 0L,
-)
+) {
+    /** Preferred codes from the flat list, falling back to the legacy map. */
+    fun effectivePreferredSubjectCodes(): List<String> =
+        preferredSubjectCodes.ifEmpty { semesterSubjects.values.flatten() }.distinct()
+
+    /**
+     * True when this teacher marked [subjectCode] as a subject they want to
+     * teach. The flat [preferredSubjectCodes] list applies to every semester;
+     * the legacy per-semester map only counts for its own semester.
+     */
+    fun prefersSubject(subjectCode: String, semester: String): Boolean {
+        val code = subjectCode.trim()
+        if (preferredSubjectCodes.isNotEmpty()) {
+            return preferredSubjectCodes.any { it.trim().equals(code, ignoreCase = true) }
+        }
+        val semKey = RoutineRules.canonicalSemesterKey(semester)
+        return semesterSubjects.entries.any { (sem, codes) ->
+            RoutineRules.canonicalSemesterKey(sem) == semKey &&
+                codes.any { it.trim().equals(code, ignoreCase = true) }
+        }
+    }
+
+    /** Unavailable slots as "day|periodIndex" keys (day lowercased). */
+    fun unavailableSlotKeys(): Set<String> = unavailableTimes.mapNotNull { raw ->
+        val parts = raw.trim().split(":")
+        if (parts.size != 2) return@mapNotNull null
+        val period = parts[1].trim().toIntOrNull() ?: return@mapNotNull null
+        val day = parts[0].trim().lowercase()
+        if (day.isBlank() || period < 0) null else "$day|$period"
+    }.toSet()
+
+    /** True when the teacher marked [day]/[periodIndex] unavailable. */
+    fun isUnavailableAt(day: String, periodIndex: Int): Boolean =
+        "${day.trim().lowercase()}|$periodIndex" in unavailableSlotKeys()
+}
 
 data class ClassroomItem(
     val id: String = "",
@@ -85,23 +133,17 @@ data class ClassroomItem(
             .distinct()
     }
 
-    fun effectiveLabSpecialty(): LabSpecialty {
-        LabSpecialty.fromRaw(labSpecialty)?.let { return it }
-        val text = "$roomNumber $buildingOrFloor $department ${effectiveNearestDepartments().joinToString(" ")}".lowercase()
-        return when {
-            text.contains("physics") || text.contains("ফিজিক্স") || text.contains("পদার্থ") -> LabSpecialty.PHYSICS
-            text.contains("chemistry") || text.contains("chem") || text.contains("কেমিস্ট্রি") || text.contains("রসায়ন") || text.contains("রসায়ন") -> LabSpecialty.CHEMISTRY
-            text.contains("drawing") || text.contains("drafting") || text.contains("cad") || text.contains("ড্রইং") -> LabSpecialty.DRAWING
-            text.contains("biomedical") || text.contains("electro-medical") || text.contains("medical") || text.contains("emt") -> LabSpecialty.BIOMEDICAL
-            text.contains("computer") || text.contains("software") || text.contains("network") || text.contains("programming") || text.contains("it lab") || text.contains("cyber") || text.contains("cst") -> LabSpecialty.COMPUTER
-            text.contains("electronics") || text.contains("electronic") || text.contains("digital lab") || text.contains("ent") -> LabSpecialty.ELECTRONICS
-            text.contains("electrical") || text.contains("switchgear") || text.contains("machine lab") || text.contains("wiring") || Regex("\\bet\\b").containsMatchIn(text) -> LabSpecialty.ELECTRICAL
-            text.contains("survey") || text.contains("hydraulics") || text.contains("material") || text.contains("soil") || text.contains("concrete") || text.contains("civil") || Regex("\\bct\\b").containsMatchIn(text) -> LabSpecialty.CIVIL
-            text.contains("automobile") || text.contains("auto") || text.contains("engine") || text.contains("rac") || text.contains("thermo") || text.contains("power") || Regex("\\bpt\\b").containsMatchIn(text) -> LabSpecialty.POWER_AUTO
-            text.contains("workshop") || text.contains("machine shop") || text.contains("welding") || text.contains("foundry") || text.contains("mechanical") || Regex("\\bmt\\b").containsMatchIn(text) -> LabSpecialty.MECHANICAL_WORKSHOP
-            else -> LabSpecialty.GENERAL
-        }
-    }
+    /** The lab specialty explicitly saved for this room, if any. */
+    fun explicitLabSpecialty(): LabSpecialty? = LabSpecialty.fromRaw(labSpecialty)
+
+    /**
+     * This room's lab specialty from explicit saved data only — never
+     * guessed from the room name, building or department. A lab with no
+     * specialty saved is a general/shared lab; admin sets the real
+     * specialty in Classrooms so practicals route to the correct lab.
+     */
+    fun effectiveLabSpecialty(): LabSpecialty =
+        explicitLabSpecialty() ?: LabSpecialty.GENERAL
 }
 
 /**
@@ -184,16 +226,29 @@ data class RoutineConflict(
     val reason: String = "",
 )
 
+enum class RoutinePlanStatus(val key: String) {
+    DRAFT("DRAFT"),
+    PUBLISHED("PUBLISHED");
+
+    companion object {
+        fun fromRaw(raw: String?): RoutinePlanStatus =
+            entries.firstOrNull { it.key.equals(raw?.trim(), ignoreCase = true) } ?: DRAFT
+    }
+}
+
 data class RoutinePlan(
     val id: String = "master_6m",
-    val status: String = "DRAFT", // DRAFT or PUBLISHED
+    val status: String = RoutinePlanStatus.DRAFT.key,
     val config: RoutineConfig = RoutineConfig(),
     val entries: List<RoutineEntry> = emptyList(),
     val conflicts: List<RoutineConflict> = emptyList(),
     val generatedAt: Long = 0L,
     val publishedAt: Long = 0L,
     val generatedBy: String = "",
-)
+) {
+    fun planStatus(): RoutinePlanStatus = RoutinePlanStatus.fromRaw(status)
+    fun isPublished(): Boolean = planStatus() == RoutinePlanStatus.PUBLISHED
+}
 
 data class RoutineEditRequest(
     val id: String = "",

@@ -2,80 +2,180 @@
   "entities": {
     "User": {
       "title": "User",
-      "description": "Core MPI Klass user record for DB-verified Admins and self-registered Teachers",
+      "description": "Core MPI Klass user record: manually created Admins (ADMIN + APPROVED, console only) and Firebase-Auth Teachers (TEACHER, verified email, uid-bound). No password fields.",
       "type": "object",
       "properties": {
-        "email": { "type": "string" },
-        "name": { "type": "string" },
-        "photo_url": { "type": "string" },
-        "cover_photo_url": { "type": "string" },
-        "provider": { "type": "string" },
-        "category": { "type": "string", "enum": ["ADMIN", "TEACHER"] },
-        "role": { "type": "string", "enum": ["ADMIN", "TEACHER"] },
-        "status": { "type": "string", "enum": ["APPROVED", "DECLINED"] },
-        "enabled": { "type": "boolean" },
-        "field_privacy": { "type": "object" },
-        "registered_at": { "type": "number" },
-        "updated_at": { "type": "number" }
+        "email": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "photo_url": {
+          "type": "string"
+        },
+        "cover_photo_url": {
+          "type": "string"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "ADMIN",
+            "TEACHER"
+          ]
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "ADMIN",
+            "TEACHER"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "APPROVED",
+            "DECLINED"
+          ]
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "field_privacy": {
+          "type": "object"
+        },
+        "registered_at": {
+          "type": "number"
+        },
+        "updated_at": {
+          "type": "number"
+        },
+        "uid": {
+          "type": "string"
+        }
       },
-      "required": ["email", "category"]
-    },
-    "TeacherCredential": {
-      "title": "TeacherCredential",
-      "description": "Isolated salted PBKDF2-HMAC-SHA256 password hash for Teacher Sign In & Sign Up (no Firebase Auth)",
-      "type": "object",
-      "properties": {
-        "email": { "type": "string" },
-        "name": { "type": "string" },
-        "password_salt": { "type": "string" },
-        "password_hash": { "type": "string" },
-        "password_algo": { "type": "string" },
-        "updated_at": { "type": "number" }
-      },
-      "required": ["email", "password_salt", "password_hash", "password_algo", "updated_at"]
+      "required": [
+        "email",
+        "category"
+      ]
     },
     "TeacherProfile": {
       "title": "TeacherProfile",
       "description": "Extended personal, academic, scheduling, and per-field privacy profile for Teachers and Admins",
       "type": "object",
       "properties": {
-        "email": { "type": "string" },
-        "name": { "type": "string" },
-        "bio": { "type": "string" },
-        "photo_url": { "type": "string" },
-        "cover_photo_url": { "type": "string" },
-        "role": { "type": "string" },
-        "semester": { "type": "string" },
-        "shift": { "type": "string" },
-        "department": { "type": "string" },
-        "section": { "type": "string" },
-        "phone": { "type": "string" },
-        "blood_group": { "type": "string" },
-        "address": { "type": "string" },
-        "dob": { "type": "string" },
-        "religion": { "type": "string" },
-        "gender": { "type": "string" },
-        "marital_status": { "type": "string" },
-        "contact_email": { "type": "string" },
-        "permanent_address": { "type": "string" },
-        "time_preference": { "type": "string" },
-        "semester_subjects": { "type": "object" },
-        "scheduling_setup_complete": { "type": "boolean" },
-        "field_privacy": { "type": "object" },
-        "profile_setup_complete": { "type": "boolean" },
-        "updated_at": { "type": "number" }
+        "email": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "bio": {
+          "type": "string"
+        },
+        "photo_url": {
+          "type": "string"
+        },
+        "cover_photo_url": {
+          "type": "string"
+        },
+        "role": {
+          "type": "string"
+        },
+        "semester": {
+          "type": "string"
+        },
+        "shift": {
+          "type": "string"
+        },
+        "department": {
+          "type": "string"
+        },
+        "section": {
+          "type": "string"
+        },
+        "phone": {
+          "type": "string"
+        },
+        "blood_group": {
+          "type": "string"
+        },
+        "address": {
+          "type": "string"
+        },
+        "dob": {
+          "type": "string"
+        },
+        "religion": {
+          "type": "string"
+        },
+        "gender": {
+          "type": "string"
+        },
+        "marital_status": {
+          "type": "string"
+        },
+        "contact_email": {
+          "type": "string"
+        },
+        "permanent_address": {
+          "type": "string"
+        },
+        "time_preference": {
+          "type": "string"
+        },
+        "semester_subjects": {
+          "type": "object"
+        },
+        "scheduling_setup_complete": {
+          "type": "boolean"
+        },
+        "field_privacy": {
+          "type": "object"
+        },
+        "profile_setup_complete": {
+          "type": "boolean"
+        },
+        "updated_at": {
+          "type": "number"
+        }
       },
-      "required": ["email"]
+      "required": [
+        "email"
+      ]
     }
   },
   "firestore": {
-    "/config/{configId}": { "schema": "User", "description": "App configuration (teacher sign-in switch, update feed)" },
-    "/users/{userId}": { "schema": "User", "description": "Pre-saved Admin accounts (ADMIN + APPROVED) and Teacher directory/profile accounts (TEACHER)" },
-    "/teacher_credentials/{email}": { "schema": "TeacherCredential", "description": "Salted PBKDF2-HMAC-SHA256 credential store for Teachers" },
-    "/books/{bookId}": { "schema": "User", "description": "Official BTEB Probidhan-2022 curriculum books" },
-    "/classrooms/{roomId}": { "schema": "User", "description": "Classrooms and labs" },
-    "/routines/{routineId}": { "schema": "User", "description": "Published and draft weekly routines" },
-    "/routine_edit_requests/{requestId}": { "schema": "User", "description": "Teacher routine swap requests" },
-    "/notifications/{notificationId}": { "schema": "User", "description": "System announcements" }
+    "/config/{configId}": {
+      "schema": "User",
+      "description": "App configuration (teacher/admin registration toggles in signin_control, update feed); writes admin-only"
+    },
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "Manually created Admin accounts (ADMIN + APPROVED) and Firebase-Auth Teacher accounts (TEACHER)"
+    },
+    "/books/{bookId}": {
+      "schema": "User",
+      "description": "Official BTEB Probidhan-2022 curriculum books (fixed catalog, no client write)"
+    },
+    "/classrooms/{roomId}": {
+      "schema": "User",
+      "description": "Classrooms and labs"
+    },
+    "/routines/{routineId}": {
+      "schema": "User",
+      "description": "Published and draft weekly routines"
+    },
+    "/routine_edit_requests/{requestId}": {
+      "schema": "User",
+      "description": "Teacher routine swap requests"
+    },
+    "/notifications/{notificationId}": {
+      "schema": "User",
+      "description": "System announcements"
+    }
   }
 }

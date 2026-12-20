@@ -64,6 +64,10 @@ internal data class RemoteReleaseInfo(
     val apkUrl: String,
     val notes: String = "",
     val force: Boolean = false,
+    // Optional SHA-256 of the APK from the update feed/config. When
+    // present it must match exactly before install; the signing
+    // certificate + package + version check in MainActivity always runs.
+    val apkSha256: String = "",
 )
 
 internal sealed interface InAppUpdateUiState {

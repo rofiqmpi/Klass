@@ -5,9 +5,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import com.mpi.klass.theme.minimalScreenTransform
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -16,38 +14,24 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -59,15 +43,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -79,19 +58,13 @@ import com.mpi.klass.theme.ClockIcon
 import com.mpi.klass.theme.DoorOpenIcon
 import com.mpi.klass.theme.EditIcon
 import com.mpi.klass.theme.GraduationCapIcon
-import com.mpi.klass.theme.InfoCircleIcon
 import com.mpi.klass.theme.KlassFeaturePalette
-import com.mpi.klass.theme.NotificationIcon
 import com.mpi.klass.theme.PersonIcon
-import com.mpi.klass.theme.RightArrowIcon
-import com.mpi.klass.theme.SwapIcon
-import com.mpi.klass.theme.TelegramAnimatedIcon
 import com.mpi.klass.theme.ThemeMode
 import com.mpi.klass.theme.getPlatformAppFontFamily
 import com.mpi.klass.theme.TrashCanIcon
 import com.mpi.klass.theme.departmentAccent
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -111,7 +84,9 @@ fun RoleHomeScreen(
     initialTab: String = "home",
     promptPasswordSetup: Boolean = false,
     /** Student only: re-open the four-selection class setup (My class). */
-    onEditStudentClass: ((StudentProfile?) -> Unit)? = null,
+    onEditStudentClass: ((StudentLocalSetup?) -> Unit)? = null,
+    /** Guest: limited Home — Subjects, Rooms, Notice, Appearance only. */
+    isGuest: Boolean = false,
 ) {
     var currentUserName by remember(userName) { mutableStateOf(userName) }
     var currentPhotoUrl by remember(photoUrl) { mutableStateOf(photoUrl) }
@@ -120,12 +95,9 @@ fun RoleHomeScreen(
         mutableStateOf(promptPasswordSetup && currentRole == UserRole.TEACHER && email.isNotBlank())
     }
 
-    var studentProfile by remember(email) {
+    var studentSetup by remember(email, isGuest) {
         mutableStateOf(
-            if (email.isNotBlank()) fetchLocalStudentProfile(email.trim().lowercase())
-            // No-auth student: the four selections live on this device only.
-            else if (role == UserRole.STUDENT) loadStudentLocalSetup()?.toStudentProfile()
-            else null
+            if (role == UserRole.STUDENT && !isGuest) loadStudentLocalSetup() else null
         )
     }
     var teacherPref by remember(email) { mutableStateOf<TeacherSchedulingPref?>(null) }
@@ -139,15 +111,6 @@ fun RoleHomeScreen(
     var isRoutineFilterExpanded by remember { mutableStateOf(false) }
     var isDownloadingRoutine by remember { mutableStateOf(false) }
 
-    val autoLocationSyncLauncher = rememberLocationPermissionLauncher { realAddress ->
-        if (realAddress.isNotBlank() && email.isNotBlank() && currentRole == UserRole.STUDENT) {
-            studentProfile = studentProfile?.copy(address = realAddress)
-            CoroutineScope(IoDispatcher + NonCancellable).launch {
-                RoleConfig.saveStudentAddress(email.trim().lowercase(), realAddress)
-            }
-        }
-    }
-
     val systemInDark = isSystemInDarkTheme()
     val isDark = when (currentThemeMode) {
         ThemeMode.LIGHT -> false
@@ -160,34 +123,23 @@ fun RoleHomeScreen(
     val tabBackStack = remember { mutableStateListOf(initialTab) }
     val selectedTab = tabBackStack.lastOrNull() ?: "home"
     var lastBackPressTime by remember { mutableStateOf(0L) }
-    var isTeachersSubOverlayOpen by remember { mutableStateOf(false) }
-    var isBooksSubOverlayOpen by remember { mutableStateOf(false) }
-    var isClassroomSubOverlayOpen by remember { mutableStateOf(false) }
-    var isRoutineSubOverlayOpen by remember { mutableStateOf(false) }
-    var isProfileSubOverlayOpen by remember { mutableStateOf(false) }
-    var isProfileEditing by remember(email) { mutableStateOf(false) }
-    var isNotificationsSubOverlayOpen by remember { mutableStateOf(false) }
-    var isTeacherPrefsSubOverlayOpen by remember { mutableStateOf(false) }
-    var booksInitDept by remember { mutableStateOf<String?>(null) }
-    var booksInitSem by remember { mutableStateOf<String?>(null) }
-    var booksInitQuery by remember { mutableStateOf("") }
-    var zedExplorerTrigger by remember { mutableIntStateOf(0) }
-    var zedRequestsTrigger by remember { mutableIntStateOf(0) }
-    var zedPendingRequestsCount by remember { mutableIntStateOf(0) }
     val cleanUserEmail = email.trim().lowercase()
     var showDeleteAccountDialog by remember { mutableStateOf(false) }
     var isDeletingAccount by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
 
     fun navigateTo(tab: String) {
-        // Students have no profile: the avatar, menu and notification actions
-        // that used to open it are disabled for the student role.
+        if (isGuest && tab !in listOf("home", "menu", "books", "classrooms", "notification", "appearance")) {
+            if (tab == "profile") onSignOut()
+            return
+        }
+        // Students have no profile.
         if (tab == "profile" && currentRole == UserRole.STUDENT) {
             showToast("শিক্ষার্থীদের প্রোফাইল থাকে না".localized())
             return
         }
         if (tab == "student_class") {
-            onEditStudentClass?.invoke(studentProfile)
+            onEditStudentClass?.invoke(studentSetup)
             return
         }
         when (tab) {
@@ -231,7 +183,7 @@ fun RoleHomeScreen(
 
     LaunchedEffect(email) {
         val cleanEmail = email.trim().lowercase()
-        if (cleanEmail.isNotBlank()) {
+        if (cleanEmail.isNotBlank() && !isGuest) {
             val prof = RoleConfig.fetchUserProfile(cleanEmail)
             if (prof != null) {
                 UserRole.fromRaw(prof.category)?.let { currentRole = it }
@@ -243,8 +195,6 @@ fun RoleHomeScreen(
                     currentUserName = prof.name
                 }
             }
-            val loadedStudentProfile = RoleConfig.fetchStudentProfile(cleanEmail)
-            studentProfile = loadedStudentProfile
             if (currentRole == UserRole.TEACHER) {
                 val loadedPref = fetchTeacherSchedulingPrefFromFirestore(cleanEmail)
                 teacherPref = loadedPref
@@ -252,15 +202,8 @@ fun RoleHomeScreen(
                     navigateTo("teacher_prefs")
                 }
             }
-            if (currentRole == UserRole.STUDENT && loadedStudentProfile?.address.isNullOrBlank()) {
-                autoLocationSyncLauncher()
-            }
-            CoroutineScope(IoDispatcher + NonCancellable).launch {
-                RoleConfig.seedBtebLibraryBooks(forceReseed = false)
-            }
-        } else if (currentRole == UserRole.STUDENT) {
-            // No-auth student: the four selections live on this device only.
-            studentProfile = loadStudentLocalSetup()?.toStudentProfile()
+        } else if (currentRole == UserRole.STUDENT && !isGuest) {
+            studentSetup = loadStudentLocalSetup()
         }
         isRoutineLoading = true
         try {
@@ -271,13 +214,13 @@ fun RoleHomeScreen(
         classrooms = fetchClassroomsFromFirestore()
     }
 
-    LaunchedEffect(publishedPlan, currentRole, studentProfile, teacherPref, selectedTab, email) {
+    LaunchedEffect(publishedPlan, currentRole, studentSetup, teacherPref, selectedTab, email) {
         val plan = publishedPlan
         val userEntries = PushScheduleMath.filterUserEntriesForAlerts(
             plan = plan,
             role = currentRole,
             email = email,
-            studentProfile = studentProfile,
+            studentSetup = studentSetup,
         )
         val prefs = getNotificationPrefs()
         val alerts = if (plan != null && prefs.enabled && userEntries.isNotEmpty()) {
@@ -294,7 +237,7 @@ fun RoleHomeScreen(
         val permissionGranted = hasNotificationPermission()
         val actionIds = PushScheduleMath.activeActionNotificationIds(
             role = currentRole,
-            studentProfile = studentProfile,
+            studentSetup = studentSetup,
             teacherPref = teacherPref,
             publishedPlan = plan,
             permissionGranted = permissionGranted,
@@ -327,12 +270,6 @@ fun RoleHomeScreen(
 
     val activeBaseTab = tabBackStack.lastOrNull { it == "home" || it == "menu" } ?: "home"
     val overlayTab = if (selectedTab == "home" || selectedTab == "menu") null else selectedTab
-
-    LaunchedEffect(overlayTab) {
-        if (overlayTab != "profile") {
-            isProfileEditing = false
-        }
-    }
 
     val pagerState = rememberPagerState(
         initialPage = if (initialTab == "menu") 1 else 0,
@@ -394,12 +331,12 @@ fun RoleHomeScreen(
                             val homeFiltered = remember(
                                 allEntries,
                                 currentRole,
-                                studentProfile,
+                                studentSetup,
                                 cleanEmail,
                             ) {
                                 when (currentRole) {
                                     UserRole.STUDENT -> {
-                                        val sp = studentProfile
+                                        val sp = studentSetup
                                         if (sp == null || sp.department.isBlank() || sp.semester.isBlank()) {
                                             emptyList()
                                         } else {
@@ -431,8 +368,8 @@ fun RoleHomeScreen(
                                 }
                             }
 
-                            val defaultQuickFilter = remember(currentRole, studentProfile, teacherPref) {
-                                val sp = studentProfile
+                            val defaultQuickFilter = remember(currentRole, studentSetup, teacherPref) {
+                                val sp = studentSetup
                                 if (currentRole == UserRole.STUDENT && sp != null && sp.department.isNotBlank()) {
                                     val dept = RoutineRules.normalizeDepartmentShort(sp.department)
                                     RoutineQuickFilter(
@@ -475,7 +412,7 @@ fun RoleHomeScreen(
 
                             val activeShiftForTime = when {
                                 tempRoutineFilter != null -> RoutineRules.normalizeShift(tempRoutineFilter!!.shift)
-                                currentRole == UserRole.STUDENT -> RoutineRules.normalizeShift(studentProfile?.shift ?: RoutineRules.SHIFT_1)
+                                currentRole == UserRole.STUDENT -> RoutineRules.normalizeShift(studentSetup?.shift ?: RoutineRules.SHIFT_1)
                                 currentRole == UserRole.TEACHER -> RoutineRules.normalizeShift(teacherPref?.shift ?: RoutineRules.SHIFT_1)
                                 else -> RoutineRules.SHIFT_1
                             }
@@ -483,7 +420,7 @@ fun RoleHomeScreen(
                             val headerBadgeText = when {
                                 tempRoutineFilter != null -> tempRoutineFilter!!.toBadgeText()
                                 currentRole == UserRole.STUDENT -> {
-                                    val sp = studentProfile
+                                    val sp = studentSetup
                                     if (sp != null && sp.department.isNotBlank() && sp.semester.isNotBlank()) {
                                         val semNum = RoutineRules.semesterNumber(sp.semester) ?: 1
                                         val shiftNum = if (RoutineRules.normalizeShift(sp.shift) == RoutineRules.SHIFT_2) "2" else "1"
@@ -640,25 +577,20 @@ Column(
                                     MenuScreen(
                                         isDark = isDark,
                                         hindSiliguri = hindSiliguri,
-                                        role = currentRole,
+                                        role = if (isGuest) null else currentRole,
                                         currentThemeMode = currentThemeMode,
                                         onThemeModeChange = onThemeModeChange,
                                         onProfileClick = { navigateTo("profile") },
                                         onStudentClassClick = { navigateTo("student_class") },
                                         onNoticeClick = { navigateTo("notification") },
-                                        onClassroomClick = { navigateTo("classrooms") },
-                                        onBooksClick = {
-                                            booksInitDept = null
-                                            booksInitSem = null
-                                            booksInitQuery = ""
-                                            navigateTo("books")
-                                        },
+                                        onRoomsClick = { navigateTo("classrooms") },
+                                        onSubjectsClick = { navigateTo("books") },
                                         onTeachersClick = { navigateTo("teachers") },
                                         onRoutineManagerClick = { navigateTo("routine_manager") },
                                         onTeacherPreferencesClick = { navigateTo("teacher_prefs") },
                                         onAppearanceClick = { navigateTo("appearance") },
-                                        onSignInControlClick = { navigateTo("admin_signin_control") },
-                                        onAdminApprovalsClick = { navigateTo("admin_approvals") },
+                                        onAdminSettingsClick = { navigateTo("admin_settings") },
+                                        onSignInClick = { onSignOut() },
                                         onSignOutClick = {
                                             clearUserSession()
                                             onSignOut()
@@ -697,382 +629,164 @@ Column(
                 CompositionLocalProvider(LocalKlassMinimal provides true) {
 when (tab) {
                     "profile" -> {
-                        val hasUnread = NotificationSeenStore.hasUnread()
-                        val cs = MaterialTheme.colorScheme
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .flatScreenBackground(),
-                        ) {
-                            ProfileScreen(
-                                userName = currentUserName,
-                                role = currentRole,
-                                isDark = isDark,
-                                currentThemeMode = currentThemeMode,
-                                onThemeModeChange = onThemeModeChange,
-                                onSignOut = {
-                                    clearUserSession()
-                                    onSignOut()
-                                },
+                        Column(Modifier.fillMaxSize().flatScreenBackground()) {
+                            GoogleTopAppBar(
+                                title = "Profile".localized(),
                                 hindSiliguri = hindSiliguri,
-                                email = email,
-                                photoUrl = currentPhotoUrl,
-                                topContentPadding = 56.dp,
-                                isEditingMode = isProfileEditing,
-                                onEditingModeChange = { isProfileEditing = it },
-                                onFullScreenOverlayChange = { isProfileSubOverlayOpen = it },
-                                onOpenTeachingPrefs = if (currentRole == UserRole.TEACHER) {
-                                    { navigateTo("teacher_prefs") }
-                                } else {
-                                    null
-                                },
-                                onUpdateProfile = { newName, newPhotoUrl ->
-                                    currentUserName = newName
-                                    currentPhotoUrl = newPhotoUrl
-                                    val sessionEmail = email.ifBlank { loadUserSession()?.email ?: "" }.trim().lowercase()
-                                    if (sessionEmail.isNotBlank()) {
-                                        val effectiveProvider = if (currentRole == UserRole.ADMIN) "google" else "teacher_account"
-                                        saveLocalProfile(sessionEmail, newName, newPhotoUrl, effectiveProvider, currentRole.name)
-                                        saveUserSession(
-                                            UserSession(
-                                                role = currentRole.name,
-                                                email = sessionEmail,
-                                                name = newName,
-                                                photoUrl = newPhotoUrl,
-                                            )
-                                        )
-                                        CoroutineScope(IoDispatcher + NonCancellable).launch {
-                                            if (currentRole == UserRole.ADMIN) {
-                                                RoleConfig.saveAdminEmail(sessionEmail, newName, newPhotoUrl)
-                                            }
-                                            RoleConfig.saveUserProfile(sessionEmail, newName, newPhotoUrl, effectiveProvider, currentRole.name)
-                                            studentProfile = RoleConfig.fetchStudentProfile(sessionEmail)
-                                        }
-                                    }
-                                    onProfileUpdated?.invoke(newName, newPhotoUrl)
+                                onNavigationClick = { goBack() },
+                                actions = {
+                                    HeaderAiNotificationActions(
+                                        isDark = isDark,
+                                        onNotificationClick = { navigateTo("notification") },
+                                    )
                                 },
                             )
-
-                            AnimatedVisibility(
-                                visible = !isProfileSubOverlayOpen && !isProfileEditing,
-                                modifier = Modifier
-                                    .align(Alignment.TopCenter)
-                                    .zIndex(5f),
-                            ) {
-                                val profileAccent = KlassFeaturePalette.profile(isDark)
-                                val topBarFadeBg = if (isDark) cs.surfaceContainerLow.copy(alpha = 0.90f) else Color.White.copy(alpha = 0.92f)
-                                val barIconBg = if (isDark) cs.surfaceContainerHigh else Color.White
-                                val barIconBorder = if (isDark) profileAccent.borderTint else Color(0xFFE2E8F0)
-                                val barIconTint = cs.onSurface
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .background(topBarFadeBg),
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .statusBarsPadding()
-                                            .height(56.dp)
-                                            .padding(horizontal = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Surface(
-                                            onClick = { goBack() },
-                                            shape = CircleShape,
-                                            color = barIconBg,
-                                            border = BorderStroke(0.75.dp, barIconBorder),
-                                            shadowElevation = 0.dp,
-                                            modifier = Modifier
-                                                .minimumInteractiveComponentSize()
-                                                .size(40.dp)
-                                                .testTag("profile_back_button"),
-                                        ) {
-                                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                                TelegramAnimatedIcon(
-                                                    icon = BackArrowIcon,
-                                                    contentDescription = "Back".localized(),
-                                                    tint = barIconTint,
-                                                    size = 20.dp,
-                                                )
+                            Box(Modifier.weight(1f).fillMaxWidth()) {
+                                ProfileScreen(
+                                    userName = currentUserName,
+                                    role = if (isGuest) null else currentRole,
+                                    isDark = isDark,
+                                    currentThemeMode = currentThemeMode,
+                                    onThemeModeChange = onThemeModeChange,
+                                    onSignOut = {
+                                        clearUserSession()
+                                        onSignOut()
+                                    },
+                                    hindSiliguri = hindSiliguri,
+                                    email = email,
+                                    photoUrl = currentPhotoUrl,
+                                    topContentPadding = 0.dp,
+                                    onOpenTeachingPrefs = if (currentRole == UserRole.TEACHER && !isGuest) {
+                                        { navigateTo("teacher_prefs") }
+                                    } else null,
+                                    onUpdateProfile = { newName, newPhotoUrl ->
+                                        currentUserName = newName
+                                        currentPhotoUrl = newPhotoUrl
+                                        val sessionEmail = email.ifBlank { loadUserSession()?.email ?: "" }.trim().lowercase()
+                                        if (sessionEmail.isNotBlank()) {
+                                            val provider = if (currentRole == UserRole.ADMIN) "google" else "teacher_account"
+                                            saveLocalProfile(sessionEmail, newName, newPhotoUrl, provider, currentRole.name)
+                                            saveUserSession(UserSession(currentRole.name, sessionEmail, newName, newPhotoUrl))
+                                            CoroutineScope(IoDispatcher + NonCancellable).launch {
+                                                if (currentRole == UserRole.ADMIN) {
+                                                    RoleConfig.saveAdminEmail(sessionEmail, newName, newPhotoUrl)
+                                                }
+                                                RoleConfig.saveUserProfile(sessionEmail, newName, newPhotoUrl, provider, currentRole.name)
                                             }
                                         }
-
-                                        Spacer(modifier = Modifier.weight(1f))
-
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        ) {
-                                            Surface(
-                                                onClick = { isProfileEditing = true },
-                                                shape = CircleShape,
-                                                color = barIconBg,
-                                                border = BorderStroke(0.75.dp, barIconBorder),
-                                                shadowElevation = 0.dp,
-                                                modifier = Modifier
-                                                    .minimumInteractiveComponentSize()
-                                                    .size(40.dp)
-                                                    .testTag("profile_edit_button"),
-                                            ) {
-                                                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                                    TelegramAnimatedIcon(
-                                                        icon = EditIcon,
-                                                        contentDescription = "এডিট করুন".localized(),
-                                                        tint = barIconTint,
-                                                        size = 18.dp,
-                                                    )
-                                                }
-                                            }
-
-                                            Box {
-                                                Surface(
-                                                    onClick = { navigateTo("notification") },
-                                                    shape = CircleShape,
-                                                    color = barIconBg,
-                                                    border = BorderStroke(0.75.dp, barIconBorder),
-                                                    shadowElevation = 0.dp,
-                                                    modifier = Modifier
-                                                        .minimumInteractiveComponentSize()
-                                                        .size(40.dp)
-                                                        .testTag("top_bar_notification_button"),
-                                                ) {
-                                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                                        TelegramAnimatedIcon(
-                                                            icon = NotificationIcon,
-                                                            contentDescription = "Notifications".localized(),
-                                                            tint = barIconTint,
-                                                            size = 18.dp,
-                                                        )
-                                                    }
-                                                }
-                                                if (hasUnread) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .align(Alignment.TopEnd)
-                                                            .offset(x = (-1).dp, y = 1.dp)
-                                                            .size(10.dp)
-                                                            .clip(CircleShape)
-                                                            .background(barIconBg)
-                                                            .padding(1.5.dp)
-                                                            .clip(CircleShape)
-                                                            .background(Color(0xFFEF4444))
-                                                            .testTag("top_bar_notification_unread_dot"),
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
+                                        onProfileUpdated?.invoke(newName, newPhotoUrl)
+                                    },
+                                )
                             }
                         }
                     }
                     "notification" -> {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .flatScreenBackground(),
-                        ) {
-                            AnimatedVisibility(visible = !isNotificationsSubOverlayOpen) {
-                                GoogleTopAppBar(
-                                    title = "Notifications".localized(),
-                                    hindSiliguri = hindSiliguri,
-                                    onNavigationClick = { goBack() },
-                                    actions = {
-                                        HeaderAiNotificationActions(
-                                            isDark = isDark,
-                                            showNotification = false,
-                                        )
-                                    },
-                                )
-                            }
-                            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                                NotificationScreen(
+                        Column(Modifier.fillMaxSize().flatScreenBackground()) {
+                            GoogleTopAppBar(
+                                title = "Notice".localized(),
+                                hindSiliguri = hindSiliguri,
+                                onNavigationClick = { goBack() },
+                                actions = {
+                                    HeaderAiNotificationActions(isDark = isDark, showNotification = false)
+                                },
+                            )
+                            Box(Modifier.weight(1f).fillMaxWidth()) {
+                                NoticeScreen(
                                     isDark = isDark,
                                     hindSiliguri = hindSiliguri,
-                                    topContentPadding = 0.dp,
-                                    role = currentRole,
+                                    role = if (isGuest) null else currentRole,
                                     email = email,
-                                    studentProfile = studentProfile,
+                                    studentSetup = studentSetup,
                                     teacherPref = teacherPref,
                                     publishedPlan = publishedPlan,
-                                    onNavigateToRoute = { dest -> navigateTo(dest) },
-                                    onFullScreenOverlayChange = { isNotificationsSubOverlayOpen = it },
+                                    onNavigateToRoute = { dest ->
+                                        if (dest == "signin") onSignOut() else navigateTo(dest)
+                                    },
                                 )
                             }
                         }
                     }
                     "teachers" -> {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .flatScreenBackground(),
-                        ) {
-                            AnimatedVisibility(visible = !isTeachersSubOverlayOpen) {
-                                GoogleTopAppBar(
-                                    title = "Teachers".localized(),
-                                    hindSiliguri = hindSiliguri,
-                                    onNavigationClick = { goBack() },
-                                    actions = {
-                                        HeaderAiNotificationActions(
-                                            isDark = isDark,
-                                            onNotificationClick = { navigateTo("notification") },
-                                        )
-                                    },
-                                )
-                            }
-                            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        Column(Modifier.fillMaxSize().flatScreenBackground()) {
+                            GoogleTopAppBar(
+                                title = "Teachers".localized(),
+                                hindSiliguri = hindSiliguri,
+                                onNavigationClick = { goBack() },
+                                actions = {
+                                    HeaderAiNotificationActions(
+                                        isDark = isDark,
+                                        onNotificationClick = { navigateTo("notification") },
+                                    )
+                                },
+                            )
+                            Box(Modifier.weight(1f).fillMaxWidth()) {
                                 TeachersDirectoryScreen(
                                     isDark = isDark,
                                     hindSiliguri = hindSiliguri,
-                                    canEdit = currentRole == UserRole.ADMIN,
-                                    topContentPadding = 0.dp,
-                                    onFullScreenOverlayChange = { isTeachersSubOverlayOpen = it },
+                                    canEdit = currentRole == UserRole.ADMIN && !isGuest,
                                 )
                             }
                         }
                     }
                     "books" -> {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .flatScreenBackground(),
-                        ) {
-                            AnimatedVisibility(visible = !isBooksSubOverlayOpen) {
-                                GoogleTopAppBar(
-                                    title = "Books library".localized(),
-                                    hindSiliguri = hindSiliguri,
-                                    onNavigationClick = { goBack() },
-                                    actions = {
-                                        HeaderAiNotificationActions(
-                                            isDark = isDark,
-                                            onNotificationClick = { navigateTo("notification") },
-                                        )
-                                    },
-                                )
-                            }
-                            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                                BooksLibraryScreen(
-                                    isDark = isDark,
-                                    hindSiliguri = hindSiliguri,
-                                    canEdit = currentRole == UserRole.ADMIN,
-                                    topContentPadding = 0.dp,
-                                    initialDept = booksInitDept,
-                                    initialSem = booksInitSem,
-                                    initialQuery = booksInitQuery,
-                                    onFullScreenOverlayChange = { isBooksSubOverlayOpen = it },
-                                )
+                        Column(Modifier.fillMaxSize().flatScreenBackground()) {
+                            GoogleTopAppBar(
+                                title = "Subjects".localized(),
+                                hindSiliguri = hindSiliguri,
+                                onNavigationClick = { goBack() },
+                                actions = {
+                                    HeaderAiNotificationActions(
+                                        isDark = isDark,
+                                        onNotificationClick = { navigateTo("notification") },
+                                    )
+                                },
+                            )
+                            Box(Modifier.weight(1f).fillMaxWidth()) {
+                                SubjectsScreen(isDark = isDark, hindSiliguri = hindSiliguri)
                             }
                         }
                     }
                     "classrooms" -> {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .flatScreenBackground(),
-                        ) {
-                            AnimatedVisibility(visible = !isClassroomSubOverlayOpen) {
-                                GoogleTopAppBar(
-                                    title = "Classrooms".localized(),
-                                    hindSiliguri = hindSiliguri,
-                                    onNavigationClick = { goBack() },
-                                    actions = {
-                                        HeaderAiNotificationActions(
-                                            isDark = isDark,
-                                            onNotificationClick = { navigateTo("notification") },
-                                        )
-                                    },
-                                )
-                            }
-                            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        Column(Modifier.fillMaxSize().flatScreenBackground()) {
+                            GoogleTopAppBar(
+                                title = "Rooms".localized(),
+                                hindSiliguri = hindSiliguri,
+                                onNavigationClick = { goBack() },
+                                actions = {
+                                    HeaderAiNotificationActions(
+                                        isDark = isDark,
+                                        onNotificationClick = { navigateTo("notification") },
+                                    )
+                                },
+                            )
+                            Box(Modifier.weight(1f).fillMaxWidth()) {
                                 ClassroomManagementScreen(
                                     isDark = isDark,
                                     hindSiliguri = hindSiliguri,
-                                    canEdit = currentRole == UserRole.ADMIN,
-                                    topContentPadding = 0.dp,
-                                    onFullScreenOverlayChange = { isClassroomSubOverlayOpen = it },
+                                    canEdit = currentRole == UserRole.ADMIN && !isGuest,
                                 )
                             }
                         }
                     }
                     "routine_manager" -> {
-                        val cs = MaterialTheme.colorScheme
-                        val explorerAccent = KlassFeaturePalette.teaching(isDark)
-                        val reqAccent = KlassFeaturePalette.admin(isDark)
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .flatScreenBackground(),
-                        ) {
-                            AnimatedVisibility(visible = !isRoutineSubOverlayOpen) {
-                                GoogleTopAppBar(
-                                    title = "Zed engine".localized(),
-                                    hindSiliguri = hindSiliguri,
-                                    onNavigationClick = { goBack() },
-                                    actions = {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                        ) {
-                                            KlassHeaderIconButton(
-                                                icon = CalendarDaysIcon,
-                                                contentDescription = "Routine Explorer".localized(),
-                                                isDark = isDark,
-                                                containerColor = explorerAccent.softTint,
-                                                iconTint = explorerAccent.primary,
-                                                borderColor = explorerAccent.borderTint,
-                                                visualSize = 40.dp,
-                                                iconSize = 18.dp,
-                                                testTag = "zed_engine_explorer_button",
-                                                onClick = { zedExplorerTrigger++ },
-                                            )
-                                            Box {
-                                                KlassHeaderIconButton(
-                                                    icon = SwapIcon,
-                                                    contentDescription = "Edit Requests".localized(),
-                                                    isDark = isDark,
-                                                    containerColor = reqAccent.softTint,
-                                                    iconTint = reqAccent.primary,
-                                                    borderColor = reqAccent.borderTint,
-                                                    visualSize = 40.dp,
-                                                    iconSize = 18.dp,
-                                                    testTag = "zed_engine_requests_button",
-                                                    onClick = { zedRequestsTrigger++ },
-                                                )
-                                                if (zedPendingRequestsCount > 0) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .align(Alignment.TopEnd)
-                                                            .offset(x = (-1).dp, y = 1.dp)
-                                                            .size(10.dp)
-                                                            .clip(CircleShape)
-                                                            .background(if (isDark) cs.surface else Color.White)
-                                                            .padding(1.5.dp)
-                                                            .clip(CircleShape)
-                                                            .background(Color(0xFFEF4444)),
-                                                    )
-                                                }
-                                            }
-                                            HeaderAiNotificationActions(
-                                                isDark = isDark,
-                                                onNotificationClick = { navigateTo("notification") },
-                                            )
-                                        }
-                                    },
-                                )
-                            }
-                            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        Column(Modifier.fillMaxSize().flatScreenBackground()) {
+                            GoogleTopAppBar(
+                                title = "Routine Generator".localized(),
+                                hindSiliguri = hindSiliguri,
+                                onNavigationClick = { goBack() },
+                                actions = {
+                                    HeaderAiNotificationActions(
+                                        isDark = isDark,
+                                        onNotificationClick = { navigateTo("notification") },
+                                    )
+                                },
+                            )
+                            Box(Modifier.weight(1f).fillMaxWidth()) {
                                 RoutineGeneratorScreen(
                                     adminEmail = email,
                                     isDark = isDark,
                                     hindSiliguri = hindSiliguri,
-                                    topContentPadding = 0.dp,
-                                    openExplorerTrigger = zedExplorerTrigger,
-                                    openRequestsTrigger = zedRequestsTrigger,
-                                    onPendingRequestsCountChange = { zedPendingRequestsCount = it },
-                                    onFullScreenOverlayChange = { isRoutineSubOverlayOpen = it },
                                     onPlanPublished = { updated -> publishedPlan = updated },
-                                    onOpenBookLibrary = { navigateTo("books") },
                                 )
                             }
                         }
@@ -1080,36 +794,28 @@ when (tab) {
                     "teacher_prefs" -> {
                         val mustCompleteTeacherSetup = currentRole == UserRole.TEACHER &&
                             teacherPref?.schedulingSetupComplete != true
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .flatScreenBackground(),
-                        ) {
-                            AnimatedVisibility(visible = !isTeacherPrefsSubOverlayOpen) {
-                                GoogleTopAppBar(
-                                    title = "Teaching Subjects".localized(),
-                                    hindSiliguri = hindSiliguri,
-                                    navigationIcon = if (mustCompleteTeacherSetup) null else BackArrowIcon,
-                                    onNavigationClick = if (mustCompleteTeacherSetup) null else ({ goBack() }),
-                                    actions = {
-                                        if (!mustCompleteTeacherSetup) {
-                                            HeaderAiNotificationActions(
-                                                isDark = isDark,
-                                                onNotificationClick = { navigateTo("notification") },
-                                            )
-                                        }
-                                    },
-                                )
-                            }
-                            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                                TeacherPreferencesScreen(
+                        Column(Modifier.fillMaxSize().flatScreenBackground()) {
+                            GoogleTopAppBar(
+                                title = "My Preferences".localized(),
+                                hindSiliguri = hindSiliguri,
+                                navigationIcon = if (mustCompleteTeacherSetup) null else BackArrowIcon,
+                                onNavigationClick = if (mustCompleteTeacherSetup) null else ({ goBack() }),
+                                actions = {
+                                    if (!mustCompleteTeacherSetup) {
+                                        HeaderAiNotificationActions(
+                                            isDark = isDark,
+                                            onNotificationClick = { navigateTo("notification") },
+                                        )
+                                    }
+                                },
+                            )
+                            Box(Modifier.weight(1f).fillMaxWidth()) {
+                                MyPreferencesScreen(
                                     email = email,
                                     userName = currentUserName,
                                     isDark = isDark,
                                     hindSiliguri = hindSiliguri,
-                                    topContentPadding = 0.dp,
                                     isOnboardingPrompt = mustCompleteTeacherSetup,
-                                    onFullScreenOverlayChange = { isTeacherPrefsSubOverlayOpen = it },
                                     onSaved = { saved ->
                                         teacherPref = saved
                                         if (tabBackStack.size > 1) {
@@ -1132,12 +838,15 @@ when (tab) {
                             onNotifications = { navigateTo("notification") },
                         )
                     }
-                    "admin_signin_control" -> {
-                        SignInControlSubScreen(
+                    "admin_settings" -> {
+                        AdminSettingsScreen(
                             isDark = isDark,
                             hindSiliguri = hindSiliguri,
                             onBack = { goBack() },
                         )
+                    }
+                    else -> {
+                        Box(Modifier.fillMaxSize().flatScreenBackground())
                     }
                 }
 }

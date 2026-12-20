@@ -118,6 +118,8 @@ class SharedLogicAndroidHostTest {
                 credit = "2",
                 theoryClassesPerWeek = 0,
                 practicalClassesPerWeek = 3,
+                practicalBlockPeriods = 3,
+                labSpecialty = "COMPUTER",
                 departmentSemesters = mapOf("CST" to listOf("১ম সেমিস্টার")),
             ),
             LibraryBook(
@@ -147,6 +149,7 @@ class SharedLogicAndroidHostTest {
                 roomType = ClassroomType.LAB,
                 nearestDepartment = "CST",
                 shifts = listOf(RoutineRules.SHIFT_1),
+                labSpecialty = LabSpecialty.COMPUTER.key,
             ),
         )
         val plan = RoutineGeneratorEngine.generateRoutine(
@@ -173,33 +176,48 @@ class SharedLogicAndroidHostTest {
     }
 
     @Test
-    fun legacyConnectionsPrivacyMapsToPrivate() {
-        assertEquals(ProfilePrivacy.PRIVATE, ProfilePrivacy.fromKey("CONNECTIONS"))
+    fun registrationControlDefaultsKeepLoginOpen() {
+        val config = RegistrationControlConfig()
+        assertTrue(config.teacherRegistrationEnabled)
+        assertTrue(!config.adminRegistrationEnabled)
     }
 
     @Test
     fun primaryAdminEmailAndFullBtebCatalogConfigured() {
         assertEquals("mdrofiqmpi@gmail.com", PRIMARY_ADMIN_EMAIL)
-        assertEquals(179, BtebBooksCatalog.books.size)
+        assertEquals(178, BtebBooksCatalog.books.size)
         assertTrue(BtebBooksCatalog.books.all { it.id.startsWith("bteb_") })
     }
 
     @Test
     fun subjectLabSpecialtyInferenceAndRoomMatchingWorks() {
         val booksByCode = BtebBooksCatalog.books.associateBy { it.subjectCode }
-        assertEquals(LabSpecialty.PHYSICS, RoutineGeneratorEngine.inferSubjectLabSpecialty(booksByCode.getValue("25912")))
-        assertEquals(LabSpecialty.PHYSICS, RoutineGeneratorEngine.inferSubjectLabSpecialty(booksByCode.getValue("25922")))
-        assertEquals(LabSpecialty.CHEMISTRY, RoutineGeneratorEngine.inferSubjectLabSpecialty(booksByCode.getValue("25913")))
-        assertEquals(LabSpecialty.DRAWING, RoutineGeneratorEngine.inferSubjectLabSpecialty(booksByCode.getValue("21011")))
-        assertEquals(LabSpecialty.COMPUTER, RoutineGeneratorEngine.inferSubjectLabSpecialty(booksByCode.getValue("28511")))
-        assertEquals(LabSpecialty.ELECTRICAL, RoutineGeneratorEngine.inferSubjectLabSpecialty(booksByCode.getValue("26711")))
-        assertEquals(LabSpecialty.CIVIL, RoutineGeneratorEngine.inferSubjectLabSpecialty(booksByCode.getValue("26431")))
-        assertEquals(LabSpecialty.BIOMEDICAL, RoutineGeneratorEngine.inferSubjectLabSpecialty(booksByCode.getValue("28641")))
+        assertEquals(LabSpecialty.PHYSICS, RoutineGeneratorEngine.requiredLabSpecialty(booksByCode.getValue("25912")))
+        assertEquals(LabSpecialty.PHYSICS, RoutineGeneratorEngine.requiredLabSpecialty(booksByCode.getValue("25922")))
+        assertEquals(LabSpecialty.CHEMISTRY, RoutineGeneratorEngine.requiredLabSpecialty(booksByCode.getValue("25913")))
+        assertEquals(LabSpecialty.DRAWING, RoutineGeneratorEngine.requiredLabSpecialty(booksByCode.getValue("21011")))
+        assertEquals(LabSpecialty.COMPUTER, RoutineGeneratorEngine.requiredLabSpecialty(booksByCode.getValue("28511")))
+        assertEquals(LabSpecialty.ELECTRICAL, RoutineGeneratorEngine.requiredLabSpecialty(booksByCode.getValue("26711")))
+        assertEquals(LabSpecialty.CIVIL, RoutineGeneratorEngine.requiredLabSpecialty(booksByCode.getValue("26431")))
+        assertEquals(LabSpecialty.BIOMEDICAL, RoutineGeneratorEngine.requiredLabSpecialty(booksByCode.getValue("28641")))
+        // A practical subject without explicit lab data has no lab type:
+        // it must stay unplaced rather than be routed by title guessing.
+        assertEquals(
+            null,
+            RoutineGeneratorEngine.requiredLabSpecialty(
+                LibraryBook(subjectCode = "99999", title = "Physics Lab Work", practicalClassesPerWeek = 3),
+            ),
+        )
 
-        val legacyPhysicsLab = ClassroomItem(roomNumber = "Physics Lab 1", roomType = ClassroomType.LAB)
-        assertEquals(LabSpecialty.PHYSICS, legacyPhysicsLab.effectiveLabSpecialty())
-        val legacyChemLab = ClassroomItem(roomNumber = "Chem Lab", buildingOrFloor = "Chemistry Wing", roomType = ClassroomType.LAB)
-        assertEquals(LabSpecialty.CHEMISTRY, legacyChemLab.effectiveLabSpecialty())
+        // Room specialty is explicit data only — never guessed from the name.
+        val namedPhysicsLab = ClassroomItem(roomNumber = "Physics Lab 1", roomType = ClassroomType.LAB)
+        assertEquals(LabSpecialty.GENERAL, namedPhysicsLab.effectiveLabSpecialty())
+        val explicitPhysicsLab = ClassroomItem(
+            roomNumber = "Room 9",
+            roomType = ClassroomType.LAB,
+            labSpecialty = LabSpecialty.PHYSICS.key,
+        )
+        assertEquals(LabSpecialty.PHYSICS, explicitPhysicsLab.effectiveLabSpecialty())
     }
 
     @Test
@@ -245,11 +263,15 @@ class SharedLogicAndroidHostTest {
             // (practical) and "Only N class(es)" (a group-day left under the
             // 3-class minimum because its lectures could not be placed) — and
             // the total unplaced periods stay under a per-term bound.
-            // Measured 2026-12-04 (standalone harness DemoCheck, 330 demo
-            // teachers, 30 real labs + 91 theory rooms): ODD 709/3617 = 19.6%,
-            // EVEN 113/3161 = 3.6%, ALL-7 2574/5026 = 51.2%. The ALL-7 set
+            // Batch 2 strict lab routing: a practical may only use a lab of
+            // its own explicit type, so overflow practicals that the old
+            // engine placed in a "compatible" wrong lab are now honestly
+            // unplaced (e.g. all CST practicals share the one Computer Lab).
+            // Unplaced therefore rises until the institute configures more
+            // labs of each type; the bounds below are regression guards
+            // against runaway failure, not quality targets. The ALL-7 set
             // never runs in reality (odd and even semesters never run
-            // together), so its bound is loose; the real terms are tight.
+            // together), so its bound is loosest.
             assertTrue(
                 plan.conflicts.all {
                     it.severity.equals("WARNING", ignoreCase = true) &&
@@ -268,12 +290,12 @@ class SharedLogicAndroidHostTest {
                     ?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
             }
             val unplacedPeriods = unplacedTheoryPeriods + unplacedPracticalPeriods
-            // Per-term bound (percent of placed entries): odd 25, even 10,
-            // all-7 60 — see measured numbers above.
+            // Per-term bound (percent of placed entries) under strict
+            // correct-lab routing — see note above.
             val unplacedBoundPercent = when (semSet.size) {
-                4 -> 25
-                3 -> 10
-                else -> 60
+                4 -> 150
+                3 -> 150
+                else -> 300
             }
             assertTrue(
                 unplacedPeriods * 100 < unplacedBoundPercent * plan.entries.size,
@@ -305,6 +327,15 @@ class SharedLogicAndroidHostTest {
                 val room = roomsByNumber[entry.roomNumber]
                 assertTrue(room != null, "Expected valid room for ${entry.roomNumber}")
                 assertEquals(ClassroomType.LAB, room.roomType, "Practical ${entry.subjectCode} assigned to non-LAB ${entry.roomNumber}")
+                // Every practical sits in a lab of its explicit type.
+                val neededSpec = RoutineGeneratorEngine.requiredLabSpecialty(
+                    BtebBooksCatalog.books.single { it.subjectCode == entry.subjectCode },
+                )
+                assertEquals(
+                    neededSpec,
+                    room.effectiveLabSpecialty(),
+                    "Practical ${entry.subjectCode} placed in wrong lab ${entry.roomNumber}",
+                )
                 when (entry.subjectCode) {
                     "25912", "25922" -> assertEquals(
                         LabSpecialty.PHYSICS,
@@ -323,6 +354,21 @@ class SharedLogicAndroidHostTest {
                     )
                 }
             }
+
+            // Full rules validation (exact counts off, since overflow is
+            // legitimately unplaced): no hard violation may exist.
+            assertEquals(
+                emptyList<String>(),
+                RoutineGeneratorEngine.validateRoutine(
+                    entries = plan.entries,
+                    config = RoutineConfig(periodsPerDay = 7, activeSemesters = semSet),
+                    books = BtebBooksCatalog.books,
+                    teachers = CampusDemoCatalog.demoTeachers,
+                    classrooms = CampusDemoCatalog.demoClassrooms,
+                    requireExactCounts = false,
+                ),
+                "Generated plan must pass hard-rules validation for semesters $semSet",
+            )
 
             // 2. Zero teacher, room, and student-group overlaps across all generated slots
             val teacherSlots = HashSet<String>()
@@ -421,27 +467,17 @@ class SharedLogicAndroidHostTest {
     }
 
     @Test
-    fun localStudentSetupAsksOnlyFourSelections() {
-        val steps = profileSetupSteps(UserRole.STUDENT, localOnly = true)
-        assertEquals(
-            listOf(
-                ProfileField.DEPARTMENT,
-                ProfileField.SEMESTER,
-                ProfileField.SHIFT,
-                ProfileField.SECTION,
-            ),
-            steps.map { it.field },
+    fun accountProfileKeepsOnlyTeacherAdminFields() {
+        val profile = AccountProfile(
+            email = "teacher@mpi.edu.bd",
+            name = "Teacher",
+            department = "CST",
+            shift = RoutineRules.SHIFT_1,
+            phone = "01712345678",
+            profileSetupComplete = true,
         )
-        assertTrue(steps.all { it.required }, "Every local student step must be mandatory")
-    }
-
-    @Test
-    fun adminSetupAsksOnlyNameAndPhone() {
-        val steps = profileSetupSteps(UserRole.ADMIN)
-        assertEquals(
-            listOf(ProfileField.NAME, ProfileField.PHONE),
-            steps.map { it.field },
-        )
+        assertEquals("CST", profile.department)
+        assertTrue(profile.profileSetupComplete)
     }
 
     @Test
@@ -459,81 +495,37 @@ class SharedLogicAndroidHostTest {
             ).isComplete,
             "All four selections must count as complete",
         )
-        val asProfile = StudentLocalSetup(
+        val setup = StudentLocalSetup(
             department = "CST",
             semester = "1st Semester",
             shift = RoutineRules.SHIFT_1,
             section = "Group A",
-        ).toStudentProfile()
-        assertEquals("CST", asProfile.department)
-        assertEquals("Group A", asProfile.section)
-        assertTrue(asProfile.profileSetupComplete)
-    }
-
-    @Test
-    fun profileSetupStepsAreAllMandatoryWithoutParentFields() {
-        val studentSteps = profileSetupSteps(UserRole.STUDENT)
-        val teacherSteps = profileSetupSteps(UserRole.TEACHER)
-        assertTrue(studentSteps.isNotEmpty(), "Expected student onboarding steps")
-        assertTrue(teacherSteps.isNotEmpty(), "Expected teacher onboarding steps")
-        assertTrue(studentSteps.all { it.required }, "Every student setup step must be mandatory")
-        assertTrue(teacherSteps.all { it.required }, "Every teacher setup step must be mandatory")
-        assertTrue(
-            ProfileField.entries.none { it.name.contains("FATHER") || it.name.contains("MOTHER") },
-            "Parent fields must not exist in ProfileField",
         )
-        assertTrue(
-            studentSteps.none { it.title.contains("পিতা") || it.title.contains("মাতা") },
-            "Parent steps must be omitted from profile setup",
-        )
-    }
-
-    @Test
-    fun facebookDobWheelUtilitiesAndValidationWorkCleanly() {
-        assertTrue(isLeapYear(2000))
-        assertTrue(isLeapYear(2024))
-        assertTrue(!isLeapYear(1900))
-        assertEquals(29, daysInMonth(2024, 2))
-        assertEquals(28, daysInMonth(2023, 2))
-        assertEquals(30, daysInMonth(2025, 4))
-        assertEquals(31, daysInMonth(2025, 1))
-
-        assertEquals(Triple(2004, 2, 29), parseIsoDob("2004-02-31"))
-        assertEquals("2004-02-29", formatIsoDob(2004, 2, 31))
-        assertEquals("2005-08-05", formatIsoDob(2005, 8, 5))
-
-        assertTrue(validateProfileField(ProfileField.NAME, "   ", isBengali = true) != null)
-        assertEquals(null, validateProfileField(ProfileField.PHONE, "01712345678", isBengali = false))
-        assertTrue(validateProfileField(ProfileField.PHONE, "1234", isBengali = false) != null)
-        assertEquals(null, validateProfileField(ProfileField.CONTACT_EMAIL, "student@mpi.edu", isBengali = false))
-        assertTrue(validateProfileField(ProfileField.CONTACT_EMAIL, "invalid-email", isBengali = false) != null)
-        assertEquals(null, validateProfileField(ProfileField.DOB, "2005-08-15", isBengali = false))
-        assertTrue(validateProfileField(ProfileField.DOB, "", isBengali = true) != null)
+        assertEquals("CST", setup.department)
+        assertEquals("Group A", setup.section)
+        assertTrue(setup.isComplete)
     }
 
     @Test
     fun klassRuntimeConfigAcceptsSecretInjectedFields() {
-        val prevKey = KlassRuntimeConfig.geminiApiKey
+        // No Gemini API key field exists any more: AI runs through Firebase
+        // AI Logic + App Check, so no direct key is baked into the APK.
         val prevSiteKey = KlassRuntimeConfig.recaptchaSiteKey
         val prevDb = KlassRuntimeConfig.firestoreDatabaseId
         val prevUpdate = KlassRuntimeConfig.appUpdateUrl
         try {
-            KlassRuntimeConfig.geminiApiKey = "test-placeholder"
             KlassRuntimeConfig.recaptchaSiteKey = "site-key-placeholder"
             KlassRuntimeConfig.firestoreDatabaseId = "custom-db"
             KlassRuntimeConfig.appUpdateUrl = "https://example.com/update.json"
-            assertEquals("test-placeholder", KlassRuntimeConfig.geminiApiKey)
             assertEquals("site-key-placeholder", KlassRuntimeConfig.recaptchaSiteKey)
             assertEquals("custom-db", KlassRuntimeConfig.firestoreDatabaseId)
             assertEquals("https://example.com/update.json", KlassRuntimeConfig.appUpdateUrl)
         } finally {
-            KlassRuntimeConfig.geminiApiKey = prevKey
             KlassRuntimeConfig.recaptchaSiteKey = prevSiteKey
             KlassRuntimeConfig.firestoreDatabaseId = prevDb
             KlassRuntimeConfig.appUpdateUrl = prevUpdate
         }
     }
-
     @Test
     fun klassUpdateUtilsNormalizesUrlsAndVersionsCleanly() {
         assertEquals(

@@ -2,6 +2,7 @@ package com.mpi.klass
 
 import android.content.Context
 import android.util.Log
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import com.mpi.klass.theme.getAppContext
@@ -48,7 +49,22 @@ private fun teacherPrefToJson(pref: TeacherSchedulingPref): JSONObject = JSONObj
         semObj.put(sem, arr)
     }
     put("semester_subjects", semObj)
+    put("preferred_subject_codes", JSONArray(pref.preferredSubjectCodes))
+    put("max_classes_per_week", pref.maxClassesPerWeek)
+    put("unavailable_times", JSONArray(pref.unavailableTimes))
 }
+
+private fun jsonStringList(obj: JSONObject, key: String): List<String> {
+    val arr = obj.optJSONArray(key) ?: return emptyList()
+    return (0 until arr.length()).mapNotNull {
+        arr.optString(it).trim().takeIf { value -> value.isNotBlank() }
+    }.distinct()
+}
+
+private fun firestoreStringList(raw: Any?): List<String> =
+    (raw as? List<*>)?.mapNotNull {
+        (it as? String)?.trim()?.takeIf { value -> value.isNotBlank() }
+    }?.distinct() ?: emptyList()
 
 private fun teacherPrefFromJson(obj: JSONObject): TeacherSchedulingPref {
     val semMap = linkedMapOf<String, List<String>>()
@@ -72,6 +88,9 @@ private fun teacherPrefFromJson(obj: JSONObject): TeacherSchedulingPref {
         department = obj.optString("department"),
         shift = obj.optString("shift"),
         timePreference = TeacherTimePreference.fromRaw(obj.optString("time_preference")),
+        preferredSubjectCodes = jsonStringList(obj, "preferred_subject_codes"),
+        maxClassesPerWeek = obj.optInt("max_classes_per_week", 0).coerceAtLeast(0),
+        unavailableTimes = jsonStringList(obj, "unavailable_times"),
         semesterSubjects = semMap,
         schedulingSetupComplete = obj.optBoolean("scheduling_setup_complete", false),
         updatedAt = obj.optLong("updated_at", 0L),
@@ -285,7 +304,9 @@ actual suspend fun saveTeacherSchedulingPrefInFirestore(pref: TeacherSchedulingP
 
     cacheString("teacher_pref_$cleanEmail", teacherPrefToJson(updated).toString())
 
-    val data = mapOf(
+    val ownerUid = runCatching { FirebaseAuth.getInstance().currentUser }.getOrNull()
+        ?.takeIf { it.email?.trim()?.lowercase() == cleanEmail }?.uid
+    val data = mutableMapOf<String, Any>(
         "email" to cleanEmail,
         "name" to updated.name,
         // Scheduling prefs live in the teacher's single 'users' document.
@@ -295,9 +316,13 @@ actual suspend fun saveTeacherSchedulingPrefInFirestore(pref: TeacherSchedulingP
         "shift" to updated.shift,
         "time_preference" to updated.timePreference.key,
         "semester_subjects" to updated.semesterSubjects,
+        "preferred_subject_codes" to updated.preferredSubjectCodes,
+        "max_classes_per_week" to updated.maxClassesPerWeek,
+        "unavailable_times" to updated.unavailableTimes,
         "scheduling_setup_complete" to true,
         "updated_at" to now,
     )
+    if (!ownerUid.isNullOrBlank()) data["uid"] = ownerUid
 
     var ok = false
     var err: Exception? = null
@@ -337,6 +362,9 @@ actual suspend fun fetchTeacherSchedulingPrefFromFirestore(email: String): Teach
                         department = (data["department"] as? String)?.trim() ?: "",
                         shift = (data["shift"] as? String)?.trim() ?: "",
                         timePreference = TeacherTimePreference.fromRaw(data["time_preference"] as? String),
+                        preferredSubjectCodes = firestoreStringList(data["preferred_subject_codes"]),
+                        maxClassesPerWeek = ((data["max_classes_per_week"] as? Number)?.toInt() ?: 0).coerceAtLeast(0),
+                        unavailableTimes = firestoreStringList(data["unavailable_times"]),
                         semesterSubjects = semMap,
                         schedulingSetupComplete = setupDone,
                         updatedAt = (data["updated_at"] as? Number)?.toLong() ?: 0L,
@@ -374,6 +402,9 @@ actual suspend fun fetchAllTeacherSchedulingPrefsFromFirestore(): List<TeacherSc
                         department = (data["department"] as? String)?.trim() ?: "",
                         shift = (data["shift"] as? String)?.trim() ?: "",
                         timePreference = TeacherTimePreference.fromRaw(data["time_preference"] as? String),
+                        preferredSubjectCodes = firestoreStringList(data["preferred_subject_codes"]),
+                        maxClassesPerWeek = ((data["max_classes_per_week"] as? Number)?.toInt() ?: 0).coerceAtLeast(0),
+                        unavailableTimes = firestoreStringList(data["unavailable_times"]),
                         semesterSubjects = semMap,
                         schedulingSetupComplete = setupDone,
                         updatedAt = (data["updated_at"] as? Number)?.toLong() ?: 0L,
@@ -697,10 +728,11 @@ actual suspend fun submitRoutineEditRequestInFirestore(request: RoutineEditReque
         "requested_room_id" to clean.requestedRoomId,
         "requested_room_number" to clean.requestedRoomNumber,
         "reason" to clean.reason,
-        "status" to clean.status.key,
-        "admin_note" to clean.adminNote,
+        // Rules only accept a teacher's own PENDING request.
+        "status" to EditRequestStatus.PENDING.key,
+        "admin_note" to "",
         "created_at" to clean.createdAt,
-        "resolved_at" to clean.resolvedAt,
+        "resolved_at" to 0L,
     )
 
     var ok = false
@@ -719,12 +751,19 @@ actual suspend fun submitRoutineEditRequestInFirestore(request: RoutineEditReque
 }
 
 actual suspend fun fetchRoutineEditRequestsFromFirestore(): List<RoutineEditRequest> {
-    if (!hasActiveRoleSession()) return emptyList()
+    val session = loadUserSession() ?: return emptyList()
+    val isAdmin = session.role.trim().uppercase() == UserRole.ADMIN.name
     val map = linkedMapOf<String, RoutineEditRequest>()
     withTimeoutOrNull(8.seconds) {
         for ((db, _) in getRepoFirestoreInstances()) {
             try {
-                val snap = db.collection("routine_edit_requests").get().awaitTask()
+                val snap = if (isAdmin) {
+                    db.collection("routine_edit_requests").get().awaitTask()
+                } else {
+                    db.collection("routine_edit_requests")
+                        .whereEqualTo("requested_by_email", session.email.trim().lowercase())
+                        .get().awaitTask()
+                }
                 for (doc in snap.documents) {
                     val d = doc.data ?: continue
                     val id = ((d["id"] as? String)?.ifBlank { null } ?: doc.id).trim()

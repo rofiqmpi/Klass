@@ -48,16 +48,13 @@ object RoutineGeneratorEngine {
     const val PHYSICAL_EDUCATION_SUBJECT_CODE = "25812"
 
     /**
-     * True when this subject is taught in the field (no fixed room). Matched
-     * by BTEB code first, with a title fallback so a differently-coded copy of
-     * the same subject (e.g. a Firestore book with a mistyped code) is still
-     * recognised.
+     * True when this subject is taught in the field (no fixed room).
+     * Matched by the explicit BTEB subject code only — never guessed from
+     * the title, so a mistyped or renamed subject cannot silently lose its
+     * lab routing.
      */
-    fun isFieldSubject(book: LibraryBook): Boolean {
-        val code = book.subjectCode.trim()
-        val title = book.title.trim().lowercase()
-        return code == PHYSICAL_EDUCATION_SUBJECT_CODE || title.contains("physical education")
-    }
+    fun isFieldSubject(book: LibraryBook): Boolean =
+        book.subjectCode.trim() == PHYSICAL_EDUCATION_SUBJECT_CODE
 
     /** True when this room number is the field venue marker, not a real room. */
     fun isFieldVenue(roomNumber: String): Boolean =
@@ -75,6 +72,11 @@ object RoutineGeneratorEngine {
         val teacherBusy: MutableSet<String> = mutableSetOf(), // key: shift|day|period|teacherEmail
         val roomBusy: MutableSet<String> = mutableSetOf(),    // key: shift|day|period|roomKey
         val groupBusy: MutableSet<String> = mutableSetOf(),   // key: shift|dept|sem|group|day|period
+        // Teacher unavailable slots by email ("day|period"). Checked inside
+        // isFree/isTeacherFree so EVERY placement and displacement move in
+        // the generator respects unavailable times, with no call site able
+        // to forget the check.
+        val teacherUnavailable: Map<String, Set<String>> = emptyMap(),
     ) {
         fun teacherKey(shift: String, day: String, period: Int, email: String) =
             "${shift.lowercase()}|$day|$period|${email.lowercase()}"
@@ -105,12 +107,16 @@ object RoutineGeneratorEngine {
         ): Boolean {
             if (groupKey(shift, dept, sem, group, day, period) in groupBusy) return false
             if (isRoomTracked(roomNumber) && roomKey(shift, day, period, roomNumber) in roomBusy) return false
-            if (teacherEmail.isNotBlank() && teacherKey(shift, day, period, teacherEmail) in teacherBusy) return false
+            if (!isTeacherFree(shift, day, period, teacherEmail)) return false
             return true
         }
 
-        fun isTeacherFree(shift: String, day: String, period: Int, email: String): Boolean =
-            email.isBlank() || teacherKey(shift, day, period, email) !in teacherBusy
+        fun isTeacherFree(shift: String, day: String, period: Int, email: String): Boolean {
+            if (email.isBlank()) return true
+            if (teacherKey(shift, day, period, email) in teacherBusy) return false
+            val unavailable = teacherUnavailable[email.trim().lowercase()] ?: emptySet()
+            return "${day.trim().lowercase()}|$period" !in unavailable
+        }
 
         fun isRoomFree(shift: String, day: String, period: Int, roomNumber: String): Boolean =
             !isRoomTracked(roomNumber) || roomKey(shift, day, period, roomNumber) !in roomBusy
@@ -194,12 +200,20 @@ object RoutineGeneratorEngine {
      * Generates a conflict-free 6-month (weekly repeating Sun-Thu) master routine.
      *
      * Rules enforced:
-     * 1. Zero teacher overlap per (shift, day, period).
-     * 2. Zero room/lab overlap per (shift, day, period).
-     * 3. Single-Teacher-per-Group-Subject Lock: the same teacher owns ALL weekly theory & practical classes
-     *    for a given (department, shift, semester, group, subjectCode).
-     * 4. CT & ET have 3 groups (A, B, C); CST, MT, PT, ENT, EMT have 2 groups (A, B).
-     * 5. Labs placed in LAB rooms (preferring 2-3 contiguous periods), Theory in THEORY rooms across 5 days.
+     * 1. Zero teacher, room and group overlap per (shift, day, period).
+     * 2. Theory only in THEORY rooms; practicals only in a LAB of the
+     *    subject's explicit lab type (never a guessed/compatible lab), in
+     *    contiguous blocks of the subject's explicit block length.
+     * 3. Only a teacher who selected the subject as preferred teaches it;
+     *    single-teacher lock per (department, shift, semester, group,
+     *    subjectCode); teacher shift, unavailable times and maximum
+     *    classes per week are hard limits.
+     * 4. CT & ET have 3 groups (A, B, C); CST, MT, PT, ENT, EMT have 2
+     *    groups (A, B); both shifts are generated.
+     * 5. Weekly theory/practical counts are exact when placement succeeds;
+     *    anything unplaced is reported per item with its binding reason.
+     *    The finished plan is re-checked by [validateRoutine]; publishing
+     *    requires that validation to pass with exact counts.
      */
     fun generateRoutine(
         config: RoutineConfig,
@@ -266,7 +280,12 @@ object RoutineGeneratorEngine {
 
         val entries = mutableListOf<RoutineEntry>()
         val conflicts = mutableListOf<RoutineConflict>()
-        val occupancy = SlotOccupancy()
+        // Teacher unavailable slots ("day|period") by email, enforced by
+        // SlotOccupancy on every placement and displacement move.
+        val teacherUnavailable = effectiveTeachers.associate {
+            it.email.trim().lowercase() to it.unavailableSlotKeys()
+        }
+        val occupancy = SlotOccupancy(teacherUnavailable = teacherUnavailable)
 
         // Track assigned load per teacher for balanced distribution
         val teacherLoad = mutableMapOf<String, Int>()
@@ -275,6 +294,16 @@ object RoutineGeneratorEngine {
             val email = it.email.lowercase()
             teacherLoad[email] = 0
             teacherPracticalLoad[email] = 0
+        }
+
+        // Weekly cap: a teacher with maxClassesPerWeek > 0 may never be
+        // assigned more scheduled periods than the cap (0 = no cap set).
+        // teacherLoad holds already-reserved periods, so an alternate
+        // teacher may only take a demand that still fits under their cap.
+        fun teacherWithinMax(teacher: TeacherSchedulingPref, extraPeriods: Int): Boolean {
+            val cap = teacher.maxClassesPerWeek
+            if (cap <= 0) return true
+            return (teacherLoad[teacher.email.lowercase()] ?: 0) + extraPeriods <= cap
         }
 
         // Lock single teacher per (dept, shift, sem, group, subjectCode)
@@ -334,10 +363,10 @@ object RoutineGeneratorEngine {
         val sortedDemands = demands.sortedWith(
             compareBy<SchedulingDemand> { if (it.candidateCount == 0) Int.MAX_VALUE else it.candidateCount }
                 .thenBy {
-                    when (inferSubjectLabSpecialty(it.book)) {
+                    when (requiredLabSpecialty(it.book)) {
                         LabSpecialty.PHYSICS, LabSpecialty.CHEMISTRY -> 0
                         LabSpecialty.DRAWING -> 1
-                        LabSpecialty.GENERAL -> 3
+                        LabSpecialty.GENERAL, null -> 3
                         else -> 2
                     }
                 }
@@ -372,6 +401,13 @@ object RoutineGeneratorEngine {
         }
         reportProgress("Starting…")
 
+        // Groups (shift|dept|sem|group) with classes that could not be placed —
+        // drives the minimum-3-classes-per-day shortfall report at the end.
+        val groupsWithUnplacedDemand = mutableSetOf<String>()
+        fun markUnplacedDemand(shift: String, dept: String, sem: String, group: String) {
+            groupsWithUnplacedDemand.add("$shift|$dept|$sem|$group")
+        }
+
         // 1. Lock one teacher per Group+Subject and schedule Practical (Lab) blocks first
         for ((lockIdx, demand) in sortedDemands.withIndex()) {
             workDone = lockIdx + 1
@@ -384,6 +420,7 @@ object RoutineGeneratorEngine {
                 group = demand.group,
                 subjectCode = demand.book.subjectCode,
             )
+            val demandPeriods = demand.book.theoryClassesPerWeek + demand.book.practicalClassesPerWeek
             val chosenTeacher = lockedTeacherMap.getOrPut(key) {
                 pickBestTeacher(
                     teachers = effectiveTeachers,
@@ -394,11 +431,27 @@ object RoutineGeneratorEngine {
                     semester = demand.semester,
                     subjectCode = demand.book.subjectCode,
                     incomingPracticalHours = demand.book.practicalClassesPerWeek,
+                    incomingTotalPeriods = demandPeriods,
                     maxWeeklyPracticalPerTeacher = (periodsPerDay / 2) * days.size * 3,
                 )
             }
 
             if (chosenTeacher == null) {
+                val preferring = findMatchingTeachers(
+                    teachers = effectiveTeachers,
+                    dept = demand.department,
+                    shift = demand.shift,
+                    semester = demand.semester,
+                    subjectCode = demand.book.subjectCode,
+                )
+                val reason = if (preferring.isEmpty()) {
+                    "No teacher has selected ${demand.book.subjectCode} (${demand.book.title}) as a preferred subject for ${RoutineRules.semesterDisplayLabel(demand.semester)} in ${demand.shift}, so its $demandPeriods weekly period(s) are unplaced."
+                } else {
+                    val caps = preferring.joinToString(", ") {
+                        "${it.name} (max ${it.maxClassesPerWeek}/week, already assigned ${teacherLoad[it.email.lowercase()] ?: 0})"
+                    }
+                    "Every teacher who selected ${demand.book.subjectCode} (${demand.book.title}) in ${demand.shift} would exceed their maximum classes per week by taking this group's $demandPeriods period(s): $caps. Its classes are unplaced."
+                }
                 conflicts.add(
                     RoutineConflict(
                         id = "conf_${conflictSeq++}",
@@ -409,9 +462,10 @@ object RoutineGeneratorEngine {
                         group = demand.group,
                         subjectCode = demand.book.subjectCode,
                         subjectTitle = demand.book.title,
-                        reason = "No teacher has selected ${demand.book.subjectCode} (${demand.book.title}) for ${RoutineRules.semesterDisplayLabel(demand.semester)} in ${demand.shift}.",
+                        reason = reason,
                     )
                 )
+                markUnplacedDemand(demand.shift, demand.department, demand.semester, demand.group)
                 continue
             }
 
@@ -436,71 +490,30 @@ object RoutineGeneratorEngine {
             }
         }
 
-        // Helper to match all free compatible classrooms ranked by lab specialty & nearest departments
+        // Helper to match compatible classrooms. Theory goes only to THEORY
+        // rooms; a practical goes only to a LAB room whose explicitly saved
+        // specialty equals the subject's explicit lab type — never to a
+        // "compatible" lab of another type and never by guessing from a
+        // room or subject title. No correct lab means the practical stays
+        // unplaced with a clear reason instead of being taught in the
+        // wrong lab. Within the correct rooms, nearest-department rooms
+        // rank first.
         fun matchingRooms(book: LibraryBook, dept: String, shift: String, isLab: Boolean): List<ClassroomItem> {
             val targetType = if (isLab) ClassroomType.LAB else ClassroomType.THEORY
             val normDept = RoutineRules.normalizeDepartmentShort(dept)
-            val matching = effectiveClassrooms.filter { room ->
+            val neededSpec = if (isLab) requiredLabSpecialty(book) else null
+            if (isLab && neededSpec == null) return emptyList()
+            return effectiveClassrooms.filter { room ->
                 room.roomType == targetType &&
-                    (room.shifts.isEmpty() || room.shifts.any { RoutineRules.normalizeShift(it) == shift })
-            }
-            if (!isLab) {
-                return matching.sortedWith(
-                    compareBy<ClassroomItem> { room ->
-                        val nearList = room.effectiveNearestDepartments()
-                        when {
-                            normDept in nearList -> 0
-                            nearList.isEmpty() -> 1
-                            else -> 2
-                        }
-                    }.thenBy { room ->
-                        room.effectiveNearestDepartments().size
-                    }.thenBy { it.roomNumber.lowercase() }
-                )
-            }
-
-            val neededSpec = inferSubjectLabSpecialty(book)
-            val isCadSubject = book.title.contains("cad", ignoreCase = true)
-            val hasDedicated = matching.any { it.effectiveLabSpecialty() == neededSpec }
-            val nonScienceLabs = matching.filter {
-                val sp = it.effectiveLabSpecialty()
-                sp != LabSpecialty.PHYSICS && sp != LabSpecialty.CHEMISTRY
-            }
-
-            // Physics, Chemistry and Drawing practicals are strictly isolated:
-            // they may ONLY use a lab of their own specialty, never a
-            // "compatible" lab. (Drawing: the institute has a single drawing
-            // room, the Civil AutoCAD Lab; overflow Drawing practicals are
-            // reported unplaced instead of being taught in a wrong lab.)
-            // When no dedicated lab exists at all, the pool below falls back
-            // to compatible labs, as before.
-            val candidatesPool = when {
-                (neededSpec == LabSpecialty.PHYSICS || neededSpec == LabSpecialty.CHEMISTRY ||
-                    neededSpec == LabSpecialty.DRAWING) && hasDedicated ->
-                    matching.filter { it.effectiveLabSpecialty() == neededSpec }
-                neededSpec != LabSpecialty.PHYSICS && neededSpec != LabSpecialty.CHEMISTRY && nonScienceLabs.isNotEmpty() ->
-                    nonScienceLabs
-                else -> matching
-            }
-
-            return candidatesPool.sortedWith(
+                    (room.shifts.isEmpty() || room.shifts.any { RoutineRules.normalizeShift(it) == shift }) &&
+                    (!isLab || room.effectiveLabSpecialty() == neededSpec)
+            }.sortedWith(
                 compareBy<ClassroomItem> { room ->
-                    val rSpec = room.effectiveLabSpecialty()
                     val nearList = room.effectiveNearestDepartments()
-                    val nearMatch = normDept in nearList
                     when {
-                        rSpec == neededSpec && nearMatch -> 0
-                        rSpec == neededSpec -> 1
-                        isCadSubject && rSpec == LabSpecialty.COMPUTER && nearMatch -> 2
-                        neededSpec == LabSpecialty.DRAWING && nearMatch && rSpec != LabSpecialty.GENERAL -> 2
-                        neededSpec == LabSpecialty.POWER_AUTO && rSpec == LabSpecialty.MECHANICAL_WORKSHOP -> 2
-                        neededSpec == LabSpecialty.MECHANICAL_WORKSHOP && rSpec == LabSpecialty.POWER_AUTO -> 2
-                        neededSpec == LabSpecialty.ELECTRICAL && rSpec == LabSpecialty.ELECTRONICS -> 2
-                        neededSpec == LabSpecialty.ELECTRONICS && rSpec == LabSpecialty.ELECTRICAL -> 2
-                        rSpec == LabSpecialty.GENERAL && nearMatch -> 3
-                        rSpec == LabSpecialty.GENERAL -> 4
-                        nearMatch -> 5
-                        else -> 6
+                        normDept in nearList -> 0
+                        nearList.isEmpty() -> 1
+                        else -> 2
                     }
                 }.thenBy { room ->
                     room.effectiveNearestDepartments().size
@@ -548,13 +561,6 @@ object RoutineGeneratorEngine {
             }
             return days
         }
-        // Groups (shift|dept|sem|group) with classes that could not be placed —
-        // drives the minimum-3-classes-per-day shortfall report at the end.
-        val groupsWithUnplacedDemand = mutableSetOf<String>()
-        fun markUnplacedDemand(shift: String, dept: String, sem: String, group: String) {
-            groupsWithUnplacedDemand.add("$shift|$dept|$sem|$group")
-        }
-        val missingDedicatedSpecialtyWarned = mutableSetOf<String>()
         val booksByCode = effectiveBooks.associateBy { it.subjectCode.trim() }
 
         fun findContiguousPracticalPlacement(
@@ -776,9 +782,14 @@ object RoutineGeneratorEngine {
             // a "No LAB room" error, never consumes lab capacity.
             val isFieldDemand = isFieldSubject(demand.book)
             val labRooms = if (isFieldDemand) emptyList() else matchingRooms(demand.book, demand.department, demand.shift, isLab = true)
-            val neededSpec = inferSubjectLabSpecialty(demand.book)
+            val neededSpec = requiredLabSpecialty(demand.book)
 
             if (labRooms.isEmpty() && !isFieldDemand) {
+                val reason = if (neededSpec == null) {
+                    "Subject ${demand.book.subjectCode} (${demand.book.title}) has $practicalHours practical period(s) but no explicit lab type in the catalog data, so no lab can be chosen without guessing. Its practicals are unplaced."
+                } else {
+                    "No ${neededSpec.label} is configured for ${demand.shift} (a practical may only use a lab of its own type), so $practicalHours practical period(s) of ${demand.book.subjectCode} (${demand.book.title}) are unplaced. Add a ${neededSpec.label} in Classrooms."
+                }
                 conflicts.add(
                     RoutineConflict(
                         id = "conf_${conflictSeq++}",
@@ -789,36 +800,38 @@ object RoutineGeneratorEngine {
                         group = demand.group,
                         subjectCode = demand.book.subjectCode,
                         subjectTitle = demand.book.title,
-                        reason = "No ${neededSpec.label} or compatible LAB room configured for ${demand.department} (${demand.shift}). Cannot place $practicalHours practical periods.",
+                        reason = reason,
                     )
                 )
                 markUnplacedDemand(demand.shift, demand.department, demand.semester, demand.group)
                 continue
             }
 
-            if ((neededSpec == LabSpecialty.PHYSICS || neededSpec == LabSpecialty.CHEMISTRY) &&
-                labRooms.none { it.effectiveLabSpecialty() == neededSpec }
-            ) {
-                val warnKey = "${demand.shift}|${demand.book.subjectCode}|${neededSpec.key}"
-                if (missingDedicatedSpecialtyWarned.add(warnKey)) {
-                    conflicts.add(
-                        RoutineConflict(
-                            id = "conf_${conflictSeq++}",
-                            severity = "WARNING",
-                            department = demand.department,
-                            semester = demand.semester,
-                            shift = demand.shift,
-                            group = demand.group,
-                            subjectCode = demand.book.subjectCode,
-                            subjectTitle = demand.book.title,
-                            reason = "No dedicated ${neededSpec.label} configured for ${demand.shift}. Add a ${neededSpec.label} in Classrooms for accurate lab routing.",
-                        )
-                    )
-                }
+            // Contiguous blocks: the subject's explicit block length from the
+            // catalog wins; the config mode only splits subjects without one.
+            val explicitBlock = demand.book.practicalBlockPeriods
+            val blockSizes = if (explicitBlock > 0 && practicalHours % explicitBlock == 0) {
+                List(practicalHours / explicitBlock) { explicitBlock }
+            } else {
+                splitPracticalIntoBlocks(practicalHours, config.practicalBlockMode)
             }
-
-            // Split practicalHours into contiguous blocks of 2 or 3 periods per practicalBlockMode
-            val blockSizes = splitPracticalIntoBlocks(practicalHours, config.practicalBlockMode)
+            if (blockSizes.any { it > periodsPerDay }) {
+                conflicts.add(
+                    RoutineConflict(
+                        id = "conf_${conflictSeq++}",
+                        severity = "ERROR",
+                        department = demand.department,
+                        semester = demand.semester,
+                        shift = demand.shift,
+                        group = demand.group,
+                        subjectCode = demand.book.subjectCode,
+                        subjectTitle = demand.book.title,
+                        reason = "A practical block of ${demand.book.subjectCode} (${demand.book.title}) needs ${blockSizes.max()} contiguous periods but a day has only $periodsPerDay periods, so its $practicalHours practical period(s) are unplaced.",
+                    )
+                )
+                markUnplacedDemand(demand.shift, demand.department, demand.semester, demand.group)
+                continue
+            }
             val dayOrder = days.indices.sortedBy {
                 // Rotate start day across depts & groups so labs balance across the 5 days
                 (it + demand.department.hashCode() + demand.group.hashCode()).let { v -> ((v % 5) + 5) % 5 }
@@ -829,7 +842,7 @@ object RoutineGeneratorEngine {
                 val placedBlockSnapshots = mutableListOf<Triple<Int, String, Int>>() // entryIdx, day, blockLen
                 var unplaced = 0
                 for (blockSize in blockSizes) {
-                    val effectiveBlock = blockSize.coerceAtMost(periodsPerDay)
+                    val effectiveBlock = blockSize
                     var placement = findContiguousPracticalPlacement(
                         demand = demand,
                         teacher = candTeacher,
@@ -948,7 +961,10 @@ object RoutineGeneratorEngine {
                     shift = demand.shift,
                     semester = demand.semester,
                     subjectCode = demand.book.subjectCode,
-                ).filter { !it.email.equals(activeTeacher.email, ignoreCase = true) }
+                ).filter {
+                    !it.email.equals(activeTeacher.email, ignoreCase = true) &&
+                        teacherWithinMax(it, demand.book.theoryClassesPerWeek + demand.book.practicalClassesPerWeek)
+                }
                     .sortedBy { teacherLoad[it.email.lowercase()] ?: 0 }
 
                 if (altCandidates.isNotEmpty()) {
@@ -1063,6 +1079,37 @@ object RoutineGeneratorEngine {
 
             if (unplacedHours > 0) {
                 markUnplacedDemand(demand.shift, demand.department, demand.semester, demand.group)
+                // Diagnose the binding constraint so admin knows what to fix:
+                // group timetable full, teacher busy/unavailable in every
+                // free window, or every correct lab occupied in those windows.
+                val blockLen = blockSizes.firstOrNull() ?: 1
+                val maxStart = (periodsPerDay - blockLen).coerceAtLeast(0)
+                var groupWindowExists = false
+                var teacherWindowExists = false
+                for (day in days) {
+                    if (dayClassCount(demand.shift, demand.department, demand.semester, demand.group, day) >= MAX_CLASSES_PER_GROUP_PER_DAY) continue
+                    for (startP in 0..maxStart) {
+                        val groupFree = (0 until blockLen).all { off ->
+                            occupancy.isGroupFree(demand.shift, day, startP + off, demand.department, demand.semester, demand.group)
+                        }
+                        if (!groupFree) continue
+                        groupWindowExists = true
+                        val teacherFree = (0 until blockLen).all { off ->
+                            occupancy.isTeacherFree(demand.shift, day, startP + off, activeTeacher.email)
+                        }
+                        if (teacherFree) teacherWindowExists = true
+                    }
+                }
+                val cause = when {
+                    !groupWindowExists ->
+                        "the group's own timetable has no free $blockLen-period window left (or every day is already at $MAX_CLASSES_PER_GROUP_PER_DAY classes)"
+                    !teacherWindowExists ->
+                        "teacher ${activeTeacher.name} is busy or marked unavailable in every window where the group is free"
+                    isFieldDemand ->
+                        "no field window is free for both the group and teacher ${activeTeacher.name} at the same time"
+                    else ->
+                        "every ${neededSpec?.label ?: "lab"} (${labRooms.size} configured for ${demand.shift}) is occupied in every window where the group and teacher ${activeTeacher.name} are free — more ${neededSpec?.label ?: "lab"} capacity is needed"
+                }
                 conflicts.add(
                     RoutineConflict(
                         id = "conf_${conflictSeq++}",
@@ -1073,7 +1120,7 @@ object RoutineGeneratorEngine {
                         group = demand.group,
                         subjectCode = demand.book.subjectCode,
                         subjectTitle = demand.book.title,
-                        reason = "Could not place $unplacedHours practical period(s) due to Lab room or Teacher (${activeTeacher.name}) overlap.",
+                        reason = "Could not place $unplacedHours practical period(s) of ${demand.book.subjectCode} (${demand.book.title}) for ${demand.department} ${RoutineRules.semesterDisplayLabel(demand.semester)} ${demand.group} (${demand.shift}): $cause.",
                     )
                 )
             }
@@ -1544,7 +1591,10 @@ object RoutineGeneratorEngine {
                         shift = demand.shift,
                         semester = demand.semester,
                         subjectCode = demand.book.subjectCode,
-                    ).filter { !it.email.equals(teacher.email, ignoreCase = true) }
+                    ).filter {
+                        !it.email.equals(teacher.email, ignoreCase = true) &&
+                            teacherWithinMax(it, demand.book.theoryClassesPerWeek + demand.book.practicalClassesPerWeek)
+                    }
                         .sortedBy { teacherLoad[it.email.lowercase()] ?: 0 }
 
                     for (altTeacher in altCandidates) {
@@ -1717,6 +1767,24 @@ object RoutineGeneratorEngine {
 
             if (unplacedTheory > 0) {
                 markUnplacedDemand(demand.shift, demand.department, demand.semester, demand.group)
+                var groupSlotExists = false
+                var teacherSlotExists = false
+                for (day in days) {
+                    if (dayClassCount(demand.shift, demand.department, demand.semester, demand.group, day) >= MAX_CLASSES_PER_GROUP_PER_DAY) continue
+                    for (period in 0 until periodsPerDay) {
+                        if (!occupancy.isGroupFree(demand.shift, day, period, demand.department, demand.semester, demand.group)) continue
+                        groupSlotExists = true
+                        if (occupancy.isTeacherFree(demand.shift, day, period, teacher.email)) teacherSlotExists = true
+                    }
+                }
+                val cause = when {
+                    !groupSlotExists ->
+                        "the group's own timetable is full (every day is already at $MAX_CLASSES_PER_GROUP_PER_DAY classes or fully occupied)"
+                    !teacherSlotExists ->
+                        "teacher ${teacher.name} is busy or marked unavailable in every slot where the group is free"
+                    else ->
+                        "every theory room (${theoryRooms.size} configured for ${demand.shift}) is occupied in every slot where the group and teacher ${teacher.name} are free"
+                }
                 conflicts.add(
                     RoutineConflict(
                         id = "conf_${conflictSeq++}",
@@ -1727,7 +1795,7 @@ object RoutineGeneratorEngine {
                         group = demand.group,
                         subjectCode = demand.book.subjectCode,
                         subjectTitle = demand.book.title,
-                        reason = "Could not fit $unplacedTheory theory period(s) due to Theory room or Teacher (${teacher.name}) clash.",
+                        reason = "Could not fit $unplacedTheory theory period(s) of ${demand.book.subjectCode} (${demand.book.title}) for ${demand.department} ${RoutineRules.semesterDisplayLabel(demand.semester)} ${demand.group} (${demand.shift}): $cause.",
                     )
                 )
             }
@@ -1762,10 +1830,21 @@ object RoutineGeneratorEngine {
             )
         }
 
-        // Whole-plan safety net: a scheduling bug must never silently ship an
-        // overlapping routine — surface any overlap as an ERROR conflict.
-        val planOverlaps = validatePlan(sortedEntries)
-        if (planOverlaps.isNotEmpty()) {
+        // Whole-plan safety net: a scheduling bug must never silently ship
+        // a routine that breaks the rules — surface any hard violation
+        // (overlap, wrong lab, unavailable/max/preference breach, broken
+        // block, over-count) as an ERROR conflict. Exact counts are not
+        // required here: legitimately unplaced classes are already
+        // reported per item above, and publishing re-validates exactly.
+        val planViolations = validateRoutine(
+            entries = sortedEntries,
+            config = config,
+            books = effectiveBooks,
+            teachers = effectiveTeachers,
+            classrooms = effectiveClassrooms,
+            requireExactCounts = false,
+        )
+        if (planViolations.isNotEmpty()) {
             conflicts.add(
                 RoutineConflict(
                     id = "conf_${conflictSeq++}",
@@ -1776,7 +1855,7 @@ object RoutineGeneratorEngine {
                     group = "",
                     subjectCode = "",
                     subjectTitle = "",
-                    reason = "Internal validation failed: ${planOverlaps.joinToString("; ")}",
+                    reason = "Internal validation failed: ${planViolations.joinToString("; ")}",
                 )
             )
         }
@@ -1886,6 +1965,247 @@ object RoutineGeneratorEngine {
     }
 
     /**
+     * Full rules validation of a finished routine — the publish gate.
+     *
+     * Returns one human-readable message per violation; empty means the
+     * routine may be published. Checks, against the same inputs the
+     * generator used:
+     * - zero teacher / room / group overlap per (shift, day, period);
+     * - theory only in THEORY rooms, practicals only in a LAB of the
+     *   subject's explicit lab type (field subject excepted), room usable
+     *   in the entry's shift;
+     * - the teacher selected the subject as preferred, teaches that shift,
+     *   is not marked unavailable at that time, and stays within their
+     *   maximum classes per week;
+     * - one teacher per group+subject, at most
+     *   [MAX_CLASSES_PER_GROUP_PER_DAY] classes per group-day;
+     * - practicals in contiguous blocks of the subject's block length;
+     * - weekly theory/practical counts: never more than the board counts,
+     *   and exactly the board counts when [requireExactCounts] is true
+     *   (publishing). Generation runs it with exact counts off, because
+     *   legitimately unplaced classes are already reported per item.
+     *
+     * AI assistance may propose a routine, but it is only ever published
+     * when this validation passes.
+     */
+    fun validateRoutine(
+        entries: List<RoutineEntry>,
+        config: RoutineConfig,
+        books: List<LibraryBook>,
+        teachers: List<TeacherSchedulingPref>,
+        classrooms: List<ClassroomItem>,
+        activeBookCodes: Set<String>? = null,
+        activeTeacherEmails: Set<String>? = null,
+        activeClassroomIds: Set<String>? = null,
+        requireExactCounts: Boolean = true,
+    ): List<String> {
+        val errors = mutableListOf<String>()
+        errors += validatePlan(entries)
+
+        val periodsPerDay = config.periodsPerDay.coerceIn(4, 10)
+        val activeSemesters = config.activeSemesters
+            .mapNotNull { RoutineRules.canonicalSemesterKey(it).takeIf { k -> k.isNotBlank() } }
+            .distinct()
+            .ifEmpty { RoutineRules.ALL_SEMESTER_KEYS }
+        val normBookKeys = activeBookCodes?.map { it.trim().lowercase() }?.toSet()
+        val effectiveBooks = if (normBookKeys == null) books else books.filter {
+            it.id.trim().lowercase() in normBookKeys || it.subjectCode.trim().lowercase() in normBookKeys
+        }
+        val normTeacherKeys = activeTeacherEmails?.map { it.trim().lowercase() }?.toSet()
+        val effectiveTeachers = if (normTeacherKeys == null) teachers else teachers.filter {
+            it.email.trim().lowercase() in normTeacherKeys
+        }
+        val normRoomKeys = activeClassroomIds?.map { it.trim().lowercase() }?.toSet()
+        val effectiveClassrooms = dedupeClassroomsByRoomNumber(
+            if (normRoomKeys == null) classrooms else classrooms.filter {
+                it.id.trim().lowercase() in normRoomKeys || it.roomNumber.trim().lowercase() in normRoomKeys
+            },
+        )
+        val booksByCode = effectiveBooks.associateBy { it.subjectCode.trim() }
+        val teachersByEmail = effectiveTeachers.groupBy { it.email.trim().lowercase() }
+        val roomsByNumber = effectiveClassrooms.associateBy { it.roomNumber.trim().uppercase() }
+        val shifts = listOf(RoutineRules.SHIFT_1, RoutineRules.SHIFT_2)
+
+        // Expected weekly counts per (shift, dept, semester, group, subject).
+        data class DemandKey(val shift: String, val dept: String, val sem: String, val group: String, val code: String)
+        val expected = mutableMapOf<DemandKey, LibraryBook>()
+        for (dept in RoutineRules.TECH_DEPARTMENTS) {
+            for (sem in activeSemesters) {
+                val semBooks = effectiveBooks.filter { book ->
+                    book.departmentSemesters.any { (bookDept, bookSems) ->
+                        RoutineRules.normalizeDepartmentShort(bookDept) == dept &&
+                            bookSems.any { RoutineRules.canonicalSemesterKey(it) == sem }
+                    }
+                }.distinctBy { it.subjectCode.trim() }
+                for (shift in shifts) {
+                    for (group in RoutineRules.groupsForDepartment(dept)) {
+                        for (book in semBooks) {
+                            if (book.theoryClassesPerWeek <= 0 && book.practicalClassesPerWeek <= 0) continue
+                            expected[DemandKey(shift, dept, sem, group, book.subjectCode.trim())] = book
+                        }
+                    }
+                }
+            }
+        }
+
+        val actualTheory = mutableMapOf<DemandKey, Int>()
+        val actualPractical = mutableMapOf<DemandKey, Int>()
+        val groupSubjectTeachers = mutableMapOf<DemandKey, MutableSet<String>>()
+        val teacherWeeklyPeriods = mutableMapOf<String, Int>()
+
+        for (e in entries) {
+            val label = "${e.department} ${RoutineRules.semesterDisplayLabel(e.semester)} ${e.group} ${e.subjectCode} (${e.shift} ${e.day} period ${e.periodIndex + 1})"
+            if (e.shift !in shifts) errors += "Invalid shift in $label."
+            if (e.day !in RoutineRules.WORKING_DAYS) errors += "Invalid day in $label."
+            if (e.periodIndex !in 0 until periodsPerDay) errors += "Period out of range in $label."
+            if (e.department !in RoutineRules.TECH_DEPARTMENTS) errors += "Invalid department in $label."
+            if (e.group !in RoutineRules.groupsForDepartment(e.department)) errors += "Invalid group in $label."
+            val semKey = RoutineRules.canonicalSemesterKey(e.semester)
+            if (semKey.isBlank() || semKey !in activeSemesters) errors += "Semester is not active in $label."
+
+            val book = booksByCode[e.subjectCode.trim()]
+            if (book == null) {
+                errors += "Unknown subject in $label."
+                continue
+            }
+            val key = DemandKey(e.shift, e.department, semKey, e.group, e.subjectCode.trim())
+            if (key !in expected) {
+                errors += "Class is not part of the board demand for $label."
+            }
+            if (e.isPractical) {
+                actualPractical[key] = (actualPractical[key] ?: 0) + 1
+            } else {
+                actualTheory[key] = (actualTheory[key] ?: 0) + 1
+            }
+            groupSubjectTeachers.getOrPut(key) { mutableSetOf() }
+                .add(e.teacherEmail.trim().lowercase())
+            val emailKey = e.teacherEmail.trim().lowercase()
+            teacherWeeklyPeriods[emailKey] = (teacherWeeklyPeriods[emailKey] ?: 0) + 1
+
+            // Teacher rules.
+            val teacherRows = teachersByEmail[emailKey].orEmpty()
+            if (e.teacherEmail.isBlank() || teacherRows.isEmpty()) {
+                errors += "No known teacher assigned in $label."
+            } else {
+                if (teacherRows.none { it.prefersSubject(e.subjectCode, e.semester) }) {
+                    errors += "Teacher ${e.teacherName} did not select ${e.subjectCode} as a preferred subject ($label)."
+                }
+                if (teacherRows.none { it.shift.isBlank() || RoutineRules.normalizeShift(it.shift) == e.shift }) {
+                    errors += "Teacher ${e.teacherName} does not teach ${e.shift} ($label)."
+                }
+                if (teacherRows.all { it.isUnavailableAt(e.day, e.periodIndex) }) {
+                    errors += "Teacher ${e.teacherName} is marked unavailable at ${e.day} period ${e.periodIndex + 1} ($label)."
+                }
+            }
+
+            // Room rules.
+            if (isFieldVenue(e.roomNumber)) {
+                if (!e.isPractical || !isFieldSubject(book)) {
+                    errors += "Field venue used for a class that needs a room in $label."
+                }
+            } else {
+                val room = roomsByNumber[e.roomNumber.trim().uppercase()]
+                if (room == null) {
+                    errors += "Unknown room ${e.roomNumber} in $label."
+                } else {
+                    if (room.shifts.isNotEmpty() &&
+                        room.shifts.none { RoutineRules.normalizeShift(it) == e.shift }
+                    ) {
+                        errors += "Room ${e.roomNumber} is not available in ${e.shift} ($label)."
+                    }
+                    if (e.isPractical) {
+                        val needed = requiredLabSpecialty(book)
+                        when {
+                            room.roomType != ClassroomType.LAB ->
+                                errors += "Practical placed outside a lab in $label (room ${e.roomNumber})."
+                            needed == null ->
+                                errors += "Subject ${e.subjectCode} has no explicit lab type, so its practical cannot be validated ($label)."
+                            room.effectiveLabSpecialty() != needed ->
+                                errors += "Practical placed in the wrong lab in $label: needs ${needed.label}, room ${e.roomNumber} is ${room.effectiveLabSpecialty().label}."
+                        }
+                    } else if (room.roomType != ClassroomType.THEORY) {
+                        errors += "Theory class placed outside a theory room in $label (room ${e.roomNumber})."
+                    }
+                }
+            }
+        }
+
+        for ((key, teacherEmails) in groupSubjectTeachers) {
+            if (teacherEmails.size > 1) {
+                errors += "One group's subject is split between teachers: ${key.dept} ${RoutineRules.semesterDisplayLabel(key.sem)} ${key.group} ${key.code} (${key.shift})."
+            }
+        }
+        for ((email, periods) in teacherWeeklyPeriods) {
+            val cap = teachersByEmail[email].orEmpty()
+                .map { it.maxClassesPerWeek }.filter { it > 0 }.minOrNull()
+            if (cap != null && periods > cap) {
+                val name = teachersByEmail[email]?.firstOrNull()?.name ?: email
+                errors += "Teacher $name is assigned $periods periods/week, over their maximum of $cap."
+            }
+        }
+        for ((dayKey, count) in countClassesPerGroupDay(entries)) {
+            if (count > MAX_CLASSES_PER_GROUP_PER_DAY) {
+                errors += "Group-day $dayKey has $count classes, over the maximum of $MAX_CLASSES_PER_GROUP_PER_DAY."
+            }
+        }
+
+        // Practical contiguity: runs of one group+subject on one day in one
+        // room with one teacher must be whole blocks, never a lone period
+        // or a broken block.
+        val practicalsByDemand = entries.filter { it.isPractical }.groupBy {
+            DemandKey(it.shift, it.department, RoutineRules.canonicalSemesterKey(it.semester), it.group, it.subjectCode.trim())
+        }
+        for ((key, pracEntries) in practicalsByDemand) {
+            val book = expected[key] ?: booksByCode[key.code] ?: continue
+            val blockLen = book.practicalBlockPeriods
+            val sorted = pracEntries.sortedWith(compareBy({ RoutineRules.dayOrderIndex(it.day) }, { it.periodIndex }))
+            var runLength = 0
+            var prev: RoutineEntry? = null
+            fun closeRun() {
+                if (runLength == 0) return
+                val bad = if (blockLen > 0) runLength % blockLen != 0 else runLength == 1
+                if (bad) {
+                    errors += "Practical block is not contiguous/whole for ${key.dept} ${RoutineRules.semesterDisplayLabel(key.sem)} ${key.group} ${key.code} (${key.shift}): a run of $runLength period(s) does not match the ${if (blockLen > 0) "$blockLen-period" else "block"} length."
+                }
+            }
+            for (e in sorted) {
+                val p = prev
+                val continues = p != null && p.day == e.day && e.periodIndex == p.periodIndex + 1 &&
+                    p.roomNumber.equals(e.roomNumber, ignoreCase = true) &&
+                    p.teacherEmail.equals(e.teacherEmail, ignoreCase = true)
+                if (!continues) {
+                    closeRun()
+                    runLength = 0
+                }
+                runLength++
+                prev = e
+            }
+            closeRun()
+        }
+
+        // Weekly counts per demand.
+        for ((key, book) in expected) {
+            val theory = actualTheory[key] ?: 0
+            val practical = actualPractical[key] ?: 0
+            val label = "${key.dept} ${RoutineRules.semesterDisplayLabel(key.sem)} ${key.group} ${key.code} (${book.title}, ${key.shift})"
+            if (theory > book.theoryClassesPerWeek) {
+                errors += "Too many theory classes for $label: $theory placed, board count is ${book.theoryClassesPerWeek}."
+            }
+            if (practical > book.practicalClassesPerWeek) {
+                errors += "Too many practical periods for $label: $practical placed, board count is ${book.practicalClassesPerWeek}."
+            }
+            if (requireExactCounts && theory != book.theoryClassesPerWeek) {
+                errors += "Theory count is not exact for $label: $theory of ${book.theoryClassesPerWeek} placed, ${book.theoryClassesPerWeek - theory} unplaced."
+            }
+            if (requireExactCounts && practical != book.practicalClassesPerWeek) {
+                errors += "Practical count is not exact for $label: $practical of ${book.practicalClassesPerWeek} placed, ${book.practicalClassesPerWeek - practical} unplaced."
+            }
+        }
+
+        return errors.distinct()
+    }
+
+    /**
      * Counts classes per group-day from a finished entry list: keys are
      * "shift|department|semester|group|day". A theory entry is 1 class; a
      * practical block is 1 class however many periods it spans (a contiguous run
@@ -1940,7 +2260,11 @@ object RoutineGeneratorEngine {
      * demand is not a shortfall — the group's timetable is simply light and no
      * classes exist to fill it. Days with zero classes at all are reported too
      * (classCount 0): the group has demand the generator could not place, yet the
-     * day sits empty. Never invents classes; it only reports.
+     * day sits empty. A group with no placed classes at all is not reported
+     * here: every one of its subjects already carries an unplaced-class ERROR
+     * (e.g. no teacher selected them in that shift), so five extra day
+     * warnings would only duplicate that reason. Never invents classes; it
+     * only reports.
      */
     fun findDayShortfalls(
         entries: List<RoutineEntry>,
@@ -1959,6 +2283,8 @@ object RoutineGeneratorEngine {
         for (groupKey in groupsWithUnplacedDemand) {
             val parts = groupKey.split("|")
             if (parts.size != 4) continue
+            // Wholly unplaced group: already covered by per-subject ERRORs.
+            if (counts.keys.none { it.startsWith("$groupKey|") }) continue
             for (day in RoutineRules.WORKING_DAYS) {
                 val key = "$groupKey|$day"
                 if (key in counts) continue // handled above, or at/above the minimum
@@ -2026,28 +2352,26 @@ object RoutineGeneratorEngine {
         return result
     }
 
+    /**
+     * Teachers who may teach [subjectCode] in [shift]: they marked the
+     * subject as preferred (flat preferred list, or the legacy per-semester
+     * map for this semester) and their shift matches (blank shift = both).
+     * A teacher who did not select the subject is never assigned it —
+     * preferences come first, and an unselected subject stays unplaced
+     * with a clear reason instead of being given to an unwilling teacher.
+     */
     private fun findMatchingTeachers(
         teachers: List<TeacherSchedulingPref>,
         dept: String,
         shift: String,
         semester: String,
         subjectCode: String,
-    ): List<TeacherSchedulingPref> {
-        val cleanCode = subjectCode.trim()
-        val cleanSem = RoutineRules.canonicalSemesterKey(semester)
-        return teachers.filter { teacher ->
-            val selectedForSem = teacher.semesterSubjects.entries.firstOrNull { (k, _) ->
-                RoutineRules.canonicalSemesterKey(k) == cleanSem
-            }?.value ?: emptyList()
-
-            val handlesSubject = selectedForSem.any { it.trim().equals(cleanCode, ignoreCase = true) }
-            if (!handlesSubject) return@filter false
-
+    ): List<TeacherSchedulingPref> =
+        teachers.filter { teacher ->
+            if (!teacher.prefersSubject(subjectCode, semester)) return@filter false
             val teacherShift = if (teacher.shift.isBlank()) "" else RoutineRules.normalizeShift(teacher.shift)
-            val shiftOk = teacherShift.isBlank() || teacherShift == shift
-            shiftOk
+            teacherShift.isBlank() || teacherShift == shift
         }
-    }
 
     private fun pickBestTeacher(
         teachers: List<TeacherSchedulingPref>,
@@ -2058,9 +2382,16 @@ object RoutineGeneratorEngine {
         semester: String,
         subjectCode: String,
         incomingPracticalHours: Int,
+        incomingTotalPeriods: Int,
         maxWeeklyPracticalPerTeacher: Int,
     ): TeacherSchedulingPref? {
+        // Hard weekly cap first: a teacher whose maxClassesPerWeek would be
+        // exceeded by this demand is not a candidate at all (0 = no cap).
         val candidates = findMatchingTeachers(teachers, dept, shift, semester, subjectCode)
+            .filter { t ->
+                t.maxClassesPerWeek <= 0 ||
+                    (teacherLoad[t.email.lowercase()] ?: 0) + incomingTotalPeriods <= t.maxClassesPerWeek
+            }
         if (candidates.isEmpty()) return null
         return candidates.minByOrNull { t ->
             val email = t.email.lowercase()
@@ -2070,64 +2401,23 @@ object RoutineGeneratorEngine {
                 tDept == "Non-Tech" -> 2
                 else -> 5
             }
+            // An explicit flat-list preference ranks before a legacy
+            // per-semester selection.
+            val preferencePenalty = if (t.preferredSubjectCodes.isNotEmpty()) 0 else 1
             val pracLoad = teacherPracticalLoad[email] ?: 0
             val totalLoad = teacherLoad[email] ?: 0
             val pracOverflow = if (incomingPracticalHours > 0 && pracLoad + incomingPracticalHours > maxWeeklyPracticalPerTeacher) 1 else 0
-            (pracOverflow * 10_000) + (deptPenalty * 1_000) + (pracLoad * 3) + totalLoad
+            (pracOverflow * 10_000) + (preferencePenalty * 5_000) + (deptPenalty * 1_000) + (pracLoad * 3) + totalLoad
         }
     }
 
     /**
-     * Infers the required specialized laboratory for a BTEB subject so Physics practicals run in
-     * Physics Lab, Chemistry practicals run in Chemistry Lab, Drawing in Drawing/CAD Lab, etc.
+     * The lab a subject's practical needs comes from explicit catalog data
+     * (LibraryBook.labSpecialty), never guessed from the title. Null when
+     * the subject has practical periods but no explicit lab type — such a
+     * practical stays unplaced with a clear reason rather than being
+     * routed to a guessed lab. The fixed board catalog always sets it.
      */
-    fun inferSubjectLabSpecialty(book: LibraryBook): LabSpecialty {
-        val code = book.subjectCode.trim()
-        val title = book.title.trim().lowercase()
-        return when {
-            code == "25912" || code == "25922" ||
-                ((title.contains("physics") || title.contains("ফিজিক্স") || title.contains("পদার্থ")) && !title.contains("medical physics")) ->
-                LabSpecialty.PHYSICS
-            code == "25913" || title.contains("chemistry") || title.contains("কেমিস্ট্রি") || title.contains("রসায়ন") || title.contains("রসায়ন") ->
-                LabSpecialty.CHEMISTRY
-            code == "21011" || code == "26421" || code == "26722" || code == "27021" ||
-                code == "26443" || code == "26452" || code == "27063" || code == "28664" ||
-                title.contains("drawing") || title.contains("drafting") || title.contains("cad") || title.contains("ড্রইং") ->
-                LabSpecialty.DRAWING
-            code.startsWith("286") || title.contains("biomedical") || title.contains("electro-medical") ||
-                title.contains("medical") || title.contains("dental") || title.contains("anesthesia") ||
-                title.contains("radiology") || title.contains("physiotherapy") || title.contains("icu") ->
-                LabSpecialty.BIOMEDICAL
-            code.startsWith("285") || code.startsWith("666") || title.contains("computer") ||
-                title.contains("programming") || title.contains("python") || title.contains("java") ||
-                title.contains("data structure") || title.contains("algorithm") || title.contains("database") ||
-                title.contains("web ") || title.contains("software") || title.contains("network") ||
-                title.contains("microprocessor") || title.contains("operating system") || title.contains("cyber") ||
-                title.contains("iot") || title.contains("graphics") || title.contains("multimedia") || title.contains("it support") ->
-                LabSpecialty.COMPUTER
-            code.startsWith("268") || title.contains("electronic") || title.contains("digital") ||
-                title.contains("communication") || title.contains("pcb") || title.contains("television") || title.contains("microwave") ->
-                LabSpecialty.ELECTRONICS
-            code.startsWith("267") || title.contains("electricity") || title.contains("electrical") ||
-                title.contains("circuit") || title.contains("switchgear") || title.contains("ac machine") ||
-                title.contains("dc machine") || title.contains("wiring") ->
-                LabSpecialty.ELECTRICAL
-            code.startsWith("264") || code.startsWith("288") || title.contains("civil") ||
-                title.contains("surveying") || title.contains("hydraulics") || title.contains("geotech") ||
-                title.contains("hydrology") || title.contains("concrete") || title.contains("construction") ||
-                title.contains("transportation") || title.contains("estimating") || title.contains("sanitary") || title.contains("water supply") ->
-                LabSpecialty.CIVIL
-            code.startsWith("270") || code == "26521" || code == "29231" || title.contains("workshop") ||
-                title.contains("machine shop") || title.contains("welding") || title.contains("foundry") ||
-                title.contains("metallurgy") || title.contains("metrology") || title.contains("applied mechanics") ||
-                title.contains("fluid mechanics") || title.contains("heat treatment") || title.contains("tool design") ->
-                LabSpecialty.MECHANICAL_WORKSHOP
-            code.startsWith("271") || code.startsWith("272") || code.startsWith("262") ||
-                title.contains("power") || title.contains("automobile") || title.contains("automotive") ||
-                title.contains("ic engine") || title.contains("thermodynamics") || title.contains("fuels") ||
-                title.contains("rac") || title.contains("hybrid") || title.contains("service station") ->
-                LabSpecialty.POWER_AUTO
-            else -> LabSpecialty.GENERAL
-        }
-    }
+    fun requiredLabSpecialty(book: LibraryBook): LabSpecialty? =
+        book.requiredLabSpecialty()
 }

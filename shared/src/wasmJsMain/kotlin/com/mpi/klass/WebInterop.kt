@@ -55,6 +55,15 @@ internal external fun jsSignOutGoogle(cb: (String) -> Unit)
 @JsFun("(cb) => window.__klassFirebase.deleteCurrentAuthUser(cb)")
 internal external fun jsDeleteCurrentAuthUser(cb: (String) -> Unit)
 
+@JsFun("(email, password, name, cb) => window.__klassFirebase.createTeacherAccount(email, password, name, cb)")
+internal external fun jsCreateTeacherAccount(email: String, password: String, name: String, cb: (String) -> Unit)
+
+@JsFun("(email, password, cb) => window.__klassFirebase.signInTeacherAccount(email, password, cb)")
+internal external fun jsSignInTeacherAccount(email: String, password: String, cb: (String) -> Unit)
+
+@JsFun("(email, currentPassword, newPassword, cb) => window.__klassFirebase.updateTeacherPassword(email, currentPassword, newPassword, cb)")
+internal external fun jsUpdateTeacherPassword(email: String, currentPassword: String, newPassword: String, cb: (String) -> Unit)
+
 @JsFun("(col, docId, tryAllDbs, cb) => window.__klassFirebase.getDoc(col, docId, tryAllDbs, cb)")
 internal external fun jsGetDoc(col: String, docId: String, tryAllDbs: Boolean, cb: (String) -> Unit)
 
@@ -161,6 +170,15 @@ internal object WebFirebaseBridge {
 
     suspend fun deleteCurrentAuthUser(): Boolean =
         callJson(8_000L) { cb -> jsDeleteCurrentAuthUser(cb) }?.optBool("ok", false) == true
+
+    suspend fun createTeacherAccount(email: String, password: String, name: String): JValue.JObj? =
+        callJson(30_000L) { cb -> jsCreateTeacherAccount(email, password, name, cb) }
+
+    suspend fun signInTeacherAccount(email: String, password: String): JValue.JObj? =
+        callJson(30_000L) { cb -> jsSignInTeacherAccount(email, password, cb) }
+
+    suspend fun updateTeacherPassword(email: String, currentPassword: String, newPassword: String): JValue.JObj? =
+        callJson(30_000L) { cb -> jsUpdateTeacherPassword(email, currentPassword, newPassword, cb) }
 
     suspend fun getDoc(collection: String, docId: String, tryAllDbs: Boolean = true): JValue.JObj? {
         val res = callJson(8_000L) { cb -> jsGetDoc(collection, docId, tryAllDbs, cb) } ?: return null

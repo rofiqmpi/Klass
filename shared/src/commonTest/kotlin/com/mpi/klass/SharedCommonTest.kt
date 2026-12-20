@@ -25,7 +25,7 @@ class SharedCommonTest {
     fun activeActionNotificationsMatchRoleAndPermissionState() {
         val studentActions = PushScheduleMath.activeActionNotificationIds(
             role = UserRole.STUDENT,
-            studentProfile = null,
+            studentSetup = null,
             teacherPref = null,
             publishedPlan = null,
             permissionGranted = false,
@@ -35,7 +35,7 @@ class SharedCommonTest {
 
         val guestActions = PushScheduleMath.activeActionNotificationIds(
             role = null,
-            studentProfile = null,
+            studentSetup = null,
             teacherPref = null,
             publishedPlan = null,
             permissionGranted = true,
@@ -140,21 +140,47 @@ class SharedCommonTest {
     }
 
     @Test
-    fun passwordCryptoGeneratesSaltedHashesAndVerifiesCorrectly() {
-        val saltA = "0123456789abcdef0123456789abcdef"
-        val saltB = "fedcba9876543210fedcba9876543210"
-        val hashA = PasswordCrypto.pbkdf2HmacSha256("Strong#2026", saltA)
-        val hashB = PasswordCrypto.pbkdf2HmacSha256("Strong#2026", saltB)
+    fun btebCatalogHasUniqueSubjectsWithExplicitLabData() {
+        val books = BtebBooksCatalog.books
+        assertEquals(178, books.size)
+        assertEquals(178, books.map { it.subjectCode }.distinct().size)
+        assertEquals(178, books.map { it.id }.distinct().size)
+        assertEquals(352, books.sumOf { it.departmentSemesters.values.sumOf { sems -> sems.size } })
+        assertTrue(books.all { it.departmentSemesters.keys.all { d -> d in RoutineRules.TECH_DEPARTMENTS } })
+        for (book in books) {
+            if (book.practicalClassesPerWeek > 0) {
+                assertTrue(book.requiredLabSpecialty() != null, "Missing lab type: ${book.subjectCode}")
+                assertTrue(book.practicalBlockPeriods in 1..book.practicalClassesPerWeek)
+            } else {
+                assertEquals("", book.labSpecialty)
+                assertEquals(0, book.practicalBlockPeriods)
+            }
+        }
+        val math2 = books.single { it.subjectCode == "25921" }
+        assertEquals(RoutineRules.TECH_DEPARTMENTS.toSet(), math2.departmentSemesters.keys)
+        assertEquals("4", math2.creditFor("CST"))
+        assertEquals("2", math2.creditFor("EMT"))
+    }
 
-        assertEquals(64, hashA.length)
-        assertTrue(hashA != hashB, "Different salts must produce different hashes")
-        assertTrue(PasswordCrypto.verifyPassword("Strong#2026", saltA, hashA))
-        assertTrue(PasswordCrypto.verifyPassword("Strong#2026", saltB, hashB))
-        assertTrue(!PasswordCrypto.verifyPassword("Wrong#2026", saltA, hashA))
-        assertTrue(!PasswordCrypto.verifyPassword("Strong#2026", saltB, hashA))
-        assertTrue(!PasswordCrypto.verifyPassword("", saltA, hashA))
-        assertTrue(!PasswordCrypto.verifyPassword("Strong#2026", "", hashA))
-        assertTrue(!PasswordCrypto.verifyPassword("Strong#2026", saltA, ""))
-        assertTrue(!PasswordCrypto.verifyPassword("Strong#2026", saltA, "0".repeat(64)))
+    @Test
+    fun dataModelsRoundTripCleanFields() {
+        val teacher = TeacherSchedulingPref(
+            name = "Teacher", department = "CST", shift = RoutineRules.SHIFT_1,
+            preferredSubjectCodes = listOf("28511", "28511"),
+            maxClassesPerWeek = 18, unavailableTimes = listOf("Sunday:0"),
+        )
+        assertEquals(listOf("28511"), teacher.effectivePreferredSubjectCodes())
+        assertEquals(18, teacher.copy().maxClassesPerWeek)
+
+        val room = ClassroomItem(
+            id = "r1", roomNumber = "101", roomType = ClassroomType.LAB,
+            labSpecialty = LabSpecialty.COMPUTER.key, capacity = 40,
+            shifts = listOf(RoutineRules.SHIFT_1),
+        )
+        assertEquals(LabSpecialty.COMPUTER, room.effectiveLabSpecialty())
+
+        val plan = RoutinePlan(status = RoutinePlanStatus.PUBLISHED.key)
+        assertTrue(plan.isPublished())
+        assertEquals(RoutinePlanStatus.DRAFT, RoutinePlan(status = "junk").planStatus())
     }
 }

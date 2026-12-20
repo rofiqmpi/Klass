@@ -34,6 +34,8 @@ class RoutineGeneratorEngineTest {
                 ),
                 theoryClassesPerWeek = 2,
                 practicalClassesPerWeek = 3,
+                practicalBlockPeriods = 3,
+                labSpecialty = "COMPUTER",
                 credit = "3",
             ),
             LibraryBook(
@@ -84,8 +86,8 @@ class RoutineGeneratorEngineTest {
             ClassroomItem(id = "r1", roomNumber = "101", roomType = ClassroomType.THEORY, department = "ALL"),
             ClassroomItem(id = "r2", roomNumber = "102", roomType = ClassroomType.THEORY, department = "ALL"),
             ClassroomItem(id = "r3", roomNumber = "103", roomType = ClassroomType.THEORY, department = "ALL"),
-            ClassroomItem(id = "l1", roomNumber = "Lab-1", roomType = ClassroomType.LAB, department = "ALL"),
-            ClassroomItem(id = "l2", roomNumber = "Lab-2", roomType = ClassroomType.LAB, department = "ALL"),
+            ClassroomItem(id = "l1", roomNumber = "Lab-1", roomType = ClassroomType.LAB, department = "ALL", labSpecialty = LabSpecialty.COMPUTER.key),
+            ClassroomItem(id = "l2", roomNumber = "Lab-2", roomType = ClassroomType.LAB, department = "ALL", labSpecialty = LabSpecialty.COMPUTER.key),
         )
 
         val config = RoutineConfig(
@@ -300,9 +302,16 @@ class RoutineGeneratorEngineTest {
         assertTrue(entries.size <= 50, "5-per-day cap allows at most 50 lectures, got ${entries.size}")
         assertTrue(dayClasses.values.all { it in 3..5 }, "Every group-day must have 3–5 classes: $dayClasses")
 
-        // No spurious shortfalls when every day is full.
+        // No spurious shortfalls when every day is full. Scoped to shift 1:
+        // the fixture teachers are shift-1 only, so shift 2 legitimately has
+        // unplaced-class ERRORs (no teacher selected the subjects there) —
+        // fixture noise, as in the PE tests below. The shift-1 invariant
+        // itself is unchanged: full days must not report a shortfall.
         assertTrue(
-            plan.conflicts.none { it.reason.contains("minimum 3 classes per day") },
+            plan.conflicts.none {
+                it.shift == RoutineRules.SHIFT_1 &&
+                    it.reason.contains("minimum 3 classes per day")
+            },
             "No day-shortfall conflict expected when all days have 5 classes",
         )
     }
@@ -463,6 +472,14 @@ class RoutineGeneratorEngineTest {
             listOf("Sunday" to 1, "Monday" to 0, "Tuesday" to 0, "Wednesday" to 0, "Thursday" to 0),
             otherGroup.map { it.day to it.classCount },
         )
+
+        // A wholly unplaced group (no entries at all, e.g. no teacher in
+        // that shift) gets no day shortfalls: its subjects already carry
+        // unplaced-class ERRORs, so day warnings would only duplicate them.
+        val absentGroup = RoutineGeneratorEngine.findDayShortfalls(
+            entries, setOf("${RoutineRules.SHIFT_2}|CST|১ম সেমিস্টার|Group A"),
+        )
+        assertEquals(emptyList(), absentGroup)
     }
 
     @Test
@@ -580,6 +597,8 @@ class RoutineGeneratorEngineTest {
                 departmentSemesters = mapOf("CST" to listOf("১ম সেমিস্টার")),
                 theoryClassesPerWeek = 2,
                 practicalClassesPerWeek = 3,
+                practicalBlockPeriods = 3,
+                labSpecialty = "PHYSICS",
                 credit = "3",
             ),
         )
@@ -723,14 +742,16 @@ class RoutineGeneratorEngineTest {
             departmentSemesters = mapOf("CST" to listOf("১ম সেমিস্টার")),
             theoryClassesPerWeek = 0,
             practicalClassesPerWeek = 3,
+                practicalBlockPeriods = 3,
+                labSpecialty = "GENERAL",
             credit = "1",
         )
         assertTrue(RoutineGeneratorEngine.isFieldSubject(peBook))
-        // Title fallback: the same subject under a mistyped code is still
-        // recognised as a field subject.
-        assertTrue(RoutineGeneratorEngine.isFieldSubject(peBook.copy(subjectCode = "25813")))
+        // No title guessing: the same title under another code is NOT a
+        // field subject — only the explicit BTEB code 25812 is.
+        assertTrue(!RoutineGeneratorEngine.isFieldSubject(peBook.copy(subjectCode = "25813")))
         assertTrue(
-            RoutineGeneratorEngine.isFieldSubject(
+            !RoutineGeneratorEngine.isFieldSubject(
                 peBook.copy(subjectCode = "99999", title = "Physical Education (Field)"),
             ),
         )
@@ -770,6 +791,8 @@ class RoutineGeneratorEngineTest {
                 departmentSemesters = mapOf("CST" to listOf("১ম সেমিস্টার")),
                 theoryClassesPerWeek = 0,
                 practicalClassesPerWeek = 3,
+                practicalBlockPeriods = 3,
+                labSpecialty = "GENERAL",
                 credit = "1",
             ),
             LibraryBook(
@@ -779,6 +802,8 @@ class RoutineGeneratorEngineTest {
                 departmentSemesters = mapOf("CST" to listOf("১ম সেমিস্টার")),
                 theoryClassesPerWeek = 2,
                 practicalClassesPerWeek = 3,
+                practicalBlockPeriods = 3,
+                labSpecialty = "COMPUTER",
                 credit = "3",
             ),
         )
@@ -805,7 +830,7 @@ class RoutineGeneratorEngineTest {
         val classrooms = listOf(
             ClassroomItem(id = "r1", roomNumber = "101", roomType = ClassroomType.THEORY, department = "ALL"),
             ClassroomItem(id = "r2", roomNumber = "102", roomType = ClassroomType.THEORY, department = "ALL"),
-            ClassroomItem(id = "l1", roomNumber = "Lab-1", roomType = ClassroomType.LAB, department = "ALL"),
+            ClassroomItem(id = "l1", roomNumber = "Lab-1", roomType = ClassroomType.LAB, department = "ALL", labSpecialty = LabSpecialty.COMPUTER.key),
         )
         val config = RoutineConfig(
             shift1StartTime = "08:00",
@@ -914,6 +939,8 @@ class RoutineGeneratorEngineTest {
                 departmentSemesters = mapOf("CST" to listOf("১ম সেমিস্টার")),
                 theoryClassesPerWeek = 0,
                 practicalClassesPerWeek = 3,
+                practicalBlockPeriods = 3,
+                labSpecialty = "GENERAL",
                 credit = "1",
             ),
         )
@@ -1013,7 +1040,7 @@ class RoutineGeneratorEngineTest {
     }
 
     @Test
-    fun teacherDirectoryMergeFlagsDemoRows() {
+    fun teacherDirectoryMergeKeepsDemoBaseAndFirestoreWins() {
         val firestore = listOf(
             TeacherDirectoryItem(
                 email = "real@mpi.edu.bd",
@@ -1024,10 +1051,11 @@ class RoutineGeneratorEngineTest {
         )
         val merged = CampusDemoCatalog.mergeDirectoryTeachers(firestore)
         assertEquals(331, merged.size)
-        assertEquals(330, merged.count { it.isDemo }, "All 330 demo rows must be flagged")
-        assertTrue(!merged.first { it.email == "real@mpi.edu.bd" }.isDemo, "Firestore rows must not be flagged as demo")
+        val demoEmails = CampusDemoCatalog.demoTeachers.map { it.email.trim().lowercase() }.toSet()
+        assertEquals(330, merged.count { it.email in demoEmails }, "All 330 demo rows must survive the merge")
+        assertEquals("Real Teacher", merged.first { it.email == "real@mpi.edu.bd" }.name)
         // A Firestore row with a demo email (e.g. seeded demo campus) wins
-        // and is NOT flagged demo, so the existing delete path still works.
+        // over the demo base row with the same email.
         val seeded = CampusDemoCatalog.mergeDirectoryTeachers(
             listOf(
                 TeacherDirectoryItem(
@@ -1041,7 +1069,6 @@ class RoutineGeneratorEngineTest {
         assertEquals(330, seeded.size)
         val seededRow = seeded.first { it.email == "demo_cst_1_s1@mpi.edu.bd" }
         assertEquals("Seeded Demo One", seededRow.name)
-        assertTrue(!seededRow.isDemo)
     }
 
     @Test
@@ -1056,6 +1083,8 @@ class RoutineGeneratorEngineTest {
                 departmentSemesters = mapOf("CST" to listOf("১ম সেমিস্টার")),
                 theoryClassesPerWeek = 2,
                 practicalClassesPerWeek = 3,
+                practicalBlockPeriods = 3,
+                labSpecialty = "COMPUTER",
                 credit = "3",
             ),
         )
@@ -1072,7 +1101,7 @@ class RoutineGeneratorEngineTest {
         )
         val classrooms = listOf(
             ClassroomItem(id = "r1", roomNumber = "101", roomType = ClassroomType.THEORY, department = "ALL"),
-            ClassroomItem(id = "l1", roomNumber = "Lab-1", roomType = ClassroomType.LAB, department = "ALL"),
+            ClassroomItem(id = "l1", roomNumber = "Lab-1", roomType = ClassroomType.LAB, department = "ALL", labSpecialty = LabSpecialty.COMPUTER.key),
         )
         val config = RoutineConfig(
             shift1StartTime = "08:00",
@@ -1115,6 +1144,8 @@ class RoutineGeneratorEngineTest {
                 departmentSemesters = mapOf("CST" to listOf("১ম সেমিস্টার")),
                 theoryClassesPerWeek = 2,
                 practicalClassesPerWeek = 3,
+                practicalBlockPeriods = 3,
+                labSpecialty = "COMPUTER",
                 credit = "3",
             ),
         )
@@ -1131,7 +1162,7 @@ class RoutineGeneratorEngineTest {
         )
         val classrooms = listOf(
             ClassroomItem(id = "r1", roomNumber = "101", roomType = ClassroomType.THEORY, department = "ALL"),
-            ClassroomItem(id = "l1", roomNumber = "Lab-1", roomType = ClassroomType.LAB, department = "ALL"),
+            ClassroomItem(id = "l1", roomNumber = "Lab-1", roomType = ClassroomType.LAB, department = "ALL", labSpecialty = LabSpecialty.COMPUTER.key),
         )
         val config = RoutineConfig(
             shift1StartTime = "08:00",

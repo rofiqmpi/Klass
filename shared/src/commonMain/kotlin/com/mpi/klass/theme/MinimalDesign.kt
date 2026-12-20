@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -31,7 +30,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -94,7 +92,7 @@ object MinimalTokens {
 private val minimalTabOrder = listOf(
     "home", "menu", "profile", "notification", "books", "teachers",
     "classrooms", "routine_manager", "teacher_prefs", "appearance",
-    "admin_signin_control", "admin_approvals",
+    "admin_settings",
 )
 
 /** True when moving from [initialTab] to [targetTab] is a forward (drill-in) navigation. */
@@ -110,7 +108,7 @@ fun minimalIsForwardNav(initialTab: String?, targetTab: String?): Boolean {
 
 /**
  * The ONE shared screen transition, used by every AnimatedContent that swaps
- * screens (RoleHome, GuestHome, App) and by sub-screen hosts.
+ * screens (RoleHome, App) and by sub-screen hosts.
  * Forward: new screen slides in from the right (+~24dp) and fades in, old
  * slides out to the left and fades out. Back: mirrored.
  * 280ms, tween with FastOutSlowInEasing.

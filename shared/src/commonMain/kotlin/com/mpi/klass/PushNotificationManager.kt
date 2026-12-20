@@ -78,13 +78,13 @@ internal object PushScheduleMath {
 
     fun activeActionNotificationIds(
         role: UserRole?,
-        studentProfile: StudentProfile?,
+        studentSetup: StudentLocalSetup?,
         teacherPref: TeacherSchedulingPref?,
         publishedPlan: RoutinePlan?,
         permissionGranted: Boolean,
     ): List<String> = buildList {
         if (role == UserRole.STUDENT &&
-            (studentProfile == null || studentProfile.department.isBlank() || studentProfile.semester.isBlank())
+            (studentSetup == null || !studentSetup.isComplete)
         ) {
             add("action_complete_profile")
         }
@@ -171,13 +171,13 @@ internal object PushScheduleMath {
         plan: RoutinePlan?,
         role: UserRole?,
         email: String,
-        studentProfile: StudentProfile?,
+        studentSetup: StudentLocalSetup?,
     ): List<RoutineEntry> {
         val allEntries = plan?.entries ?: return emptyList()
         val cleanEmail = email.trim().lowercase()
         return when (role) {
             UserRole.STUDENT -> {
-                val sp = studentProfile ?: return emptyList()
+                val sp = studentSetup ?: return emptyList()
                 if (sp.department.isBlank() || sp.semester.isBlank()) return emptyList()
                 val dept = RoutineRules.normalizeDepartmentShort(sp.department)
                 val shift = RoutineRules.normalizeShift(sp.shift)
