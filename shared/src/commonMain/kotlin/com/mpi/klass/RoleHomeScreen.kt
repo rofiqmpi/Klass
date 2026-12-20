@@ -846,7 +846,9 @@ when (tab) {
                         )
                     }
                     else -> {
-                        Box(Modifier.fillMaxSize().flatScreenBackground())
+                        // Home/Menu: draw nothing here. The base pager
+                        // underneath IS the screen; an opaque overlay box
+                        // here covered Home with a blank white page.
                     }
                 }
 }

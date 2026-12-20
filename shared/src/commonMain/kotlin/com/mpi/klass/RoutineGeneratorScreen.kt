@@ -7,6 +7,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -39,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -502,6 +504,13 @@ private fun RelaxHoldImage(
                 }
             },
     ) {
+        // Soft radial glow behind the illustration.
+        Box(
+            modifier = Modifier
+                .size(264.dp)
+                .clip(androidx.compose.foundation.shape.CircleShape)
+                .backgroundGlow(primary),
+        )
         Canvas(modifier = Modifier.fillMaxSize()) {
             val strokeWidth = 5.dp.toPx()
             val outerInset = strokeWidth
@@ -547,7 +556,18 @@ private fun RelaxHoldImage(
                     size = Size(size.width - innerInset * 2, size.height - innerInset * 2),
                     style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
                 )
-            } else if (holdProgress > 0f) {
+            } else {
+                // Idle: a faint full ring invites the press-and-hold.
+                drawArc(
+                    color = primary.copy(alpha = 0.16f),
+                    startAngle = -90f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    topLeft = outerTopLeft,
+                    size = outerSize,
+                    style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+                )
+                if (holdProgress > 0f) {
                 drawArc(
                     color = primary.copy(alpha = 0.18f),
                     startAngle = -90f,
@@ -566,6 +586,7 @@ private fun RelaxHoldImage(
                     size = outerSize,
                     style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
                 )
+                }
             }
         }
 
@@ -574,7 +595,7 @@ private fun RelaxHoldImage(
             modifier = Modifier
                 .size(224.dp)
                 .graphicsLayer {
-                    val scale = if (isGenerating) pulse else 1f
+                    val scale = if (isGenerating) pulse else 1f - 0.04f * holdProgress.coerceIn(0f, 1f)
                     scaleX = scale
                     scaleY = scale
                 }
@@ -599,3 +620,14 @@ private fun RelaxHoldImage(
         }
     }
 }
+
+
+/** Radial cobalt glow used behind the generator illustration. */
+private fun Modifier.backgroundGlow(color: androidx.compose.ui.graphics.Color): Modifier =
+    this.then(
+        Modifier.background(
+            Brush.radialGradient(
+                listOf(color.copy(alpha = 0.20f), color.copy(alpha = 0.0f)),
+            ),
+        ),
+    )

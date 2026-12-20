@@ -174,6 +174,7 @@ fun NoticeScreen(
                 items(notices, key = { it.id }) { notice ->
                     MinimalListRow(
                         title = notice.title,
+                        leadingText = "!", 
                         detail = notice.detail,
                         hindSiliguri = hindSiliguri,
                         onClick = notice.onClick,
