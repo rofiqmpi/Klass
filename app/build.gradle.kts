@@ -61,7 +61,9 @@ android {
                 StringReader(text).use { reader -> parsedEnvProps.load(reader) }
             }
         }
-        listOf("GEMINI_API_KEY", "RECAPTCHA_SITE_KEY", "FIRESTORE_DATABASE_ID", "APP_UPDATE_URL").forEach { secretKey ->
+        // No GEMINI_API_KEY: AI uses Firebase AI Logic + App Check only,
+        // so no direct API key is baked into the APK.
+        listOf("RECAPTCHA_SITE_KEY", "FIRESTORE_DATABASE_ID", "APP_UPDATE_URL").forEach { secretKey ->
             val fromEnv = providers.environmentVariable(secretKey).orNull?.trim().orEmpty()
             val fromFile = parsedEnvProps.getProperty(secretKey)?.trim()?.trim('"')?.trim().orEmpty()
             val resolved = fromEnv.ifEmpty { fromFile }
@@ -127,5 +129,7 @@ android {
 secrets {
     propertiesFileName = ".env"
     defaultPropertiesFileName = ".env.example"
+    // GEMINI_API_KEY stays ignored so the secrets plugin can never expose
+    // a direct Gemini key into BuildConfig/APK if one lingers in .env.
     ignoreList.addAll(listOf("GEMINI_API_KEY", "RECAPTCHA_SITE_KEY", "FIRESTORE_DATABASE_ID", "APP_UPDATE_URL"))
 }

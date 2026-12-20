@@ -789,12 +789,7 @@ private fun RoomEditorFullScreen(
                         }
 
                         if (roomType == ClassroomType.LAB) {
-                            val autoDetected = ClassroomItem(
-                                roomNumber = roomNumber,
-                                buildingOrFloor = buildingOrFloor,
-                                roomType = ClassroomType.LAB,
-                                nearestDepartments = selectedNearDepts.toList(),
-                            ).effectiveLabSpecialty()
+
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(
                                     text = "Lab Specialty (for Physics / Chemistry / Subject Routing)".localized(),
@@ -809,7 +804,7 @@ private fun RoomEditorFullScreen(
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     MinimalIconChip(
-                                        label = "Auto (${autoDetected.label})",
+                                        label = "General / Shared (default)",
                                         selected = selectedLabSpecialty == null,
                                         accent = classroomAccent.primary,
                                         isDark = isDark,

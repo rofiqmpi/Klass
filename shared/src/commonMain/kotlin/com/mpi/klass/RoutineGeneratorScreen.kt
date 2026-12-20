@@ -148,6 +148,23 @@ fun RoutineGeneratorScreen(
     var knownTeacherEmails by remember { mutableStateOf<Set<String>>(emptySet()) }
     var knownClassroomIds by remember { mutableStateOf<Set<String>>(emptySet()) }
 
+    // Publish gate: a routine (generated, manually edited, or changed by an
+    // approved edit request) may only be published when the full rules
+    // validation passes with exact weekly counts — no clashes, correct
+    // labs, teacher preference/max/unavailable respected, nothing unplaced.
+    fun publishGateErrors(plan: RoutinePlan): List<String> =
+        RoutineGeneratorEngine.validateRoutine(
+            entries = plan.entries,
+            config = plan.config,
+            books = books,
+            teachers = teachers,
+            classrooms = classrooms,
+            activeBookCodes = activeBookIds,
+            activeTeacherEmails = activeTeacherEmails,
+            activeClassroomIds = activeClassroomIds,
+            requireExactCounts = true,
+        )
+
     var explorerMode by remember { mutableIntStateOf(0) }
     var filterDept by remember { mutableStateOf("CST") }
     var filterShift by remember { mutableStateOf(RoutineRules.SHIFT_1) }
@@ -385,6 +402,13 @@ fun RoutineGeneratorScreen(
                         },
                         onPublishPlan = { planToPub ->
                             if (isProcessing) return@ZedEngineWizardHost
+                            val gateErrors = publishGateErrors(planToPub)
+                            if (gateErrors.isNotEmpty()) {
+                                showToast(
+                                    "Cannot publish yet: ${gateErrors.first()} (${gateErrors.size} problem(s) — see Conflicts.)"
+                                )
+                                return@ZedEngineWizardHost
+                            }
                             scope.launch {
                                 isProcessing = true
                                 try {
@@ -807,6 +831,15 @@ fun RoutineGeneratorScreen(
                                     entries = updatedEntries,
                                     publishedAt = nowTs,
                                 )
+                                if (updatedPlan.status == "PUBLISHED") {
+                                    val gateErrors = publishGateErrors(updatedPlan)
+                                    if (gateErrors.isNotEmpty()) {
+                                        showToast(
+                                            "Cannot approve: the change would break the routine rules. ${gateErrors.first()}"
+                                        )
+                                        return@launch
+                                    }
+                                }
                                 saveRoutinePlanInFirestore(updatedPlan.copy(id = "master_6m"))
                                 if (updatedPlan.status == "PUBLISHED") {
                                     saveRoutinePlanInFirestore(
@@ -898,6 +931,15 @@ fun RoutineGeneratorScreen(
                                     conflicts = updatedConflicts,
                                     publishedAt = nowTs,
                                 )
+                                if (updatedPlan.status == "PUBLISHED") {
+                                    val gateErrors = publishGateErrors(updatedPlan)
+                                    if (gateErrors.isNotEmpty()) {
+                                        showToast(
+                                            "Cannot save to the published routine: ${gateErrors.first()} (${gateErrors.size} problem(s).)"
+                                        )
+                                        return@launch
+                                    }
+                                }
                                 saveRoutinePlanInFirestore(updatedPlan.copy(id = "master_6m"))
                                 if (updatedPlan.status == "PUBLISHED") {
                                     saveRoutinePlanInFirestore(updatedPlan.copy(id = "master_6m_published"))

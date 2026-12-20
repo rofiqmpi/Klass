@@ -34,6 +34,8 @@ class RoutineGeneratorEngineTest {
                 ),
                 theoryClassesPerWeek = 2,
                 practicalClassesPerWeek = 3,
+                practicalBlockPeriods = 3,
+                labSpecialty = "COMPUTER",
                 credit = "3",
             ),
             LibraryBook(
@@ -84,8 +86,8 @@ class RoutineGeneratorEngineTest {
             ClassroomItem(id = "r1", roomNumber = "101", roomType = ClassroomType.THEORY, department = "ALL"),
             ClassroomItem(id = "r2", roomNumber = "102", roomType = ClassroomType.THEORY, department = "ALL"),
             ClassroomItem(id = "r3", roomNumber = "103", roomType = ClassroomType.THEORY, department = "ALL"),
-            ClassroomItem(id = "l1", roomNumber = "Lab-1", roomType = ClassroomType.LAB, department = "ALL"),
-            ClassroomItem(id = "l2", roomNumber = "Lab-2", roomType = ClassroomType.LAB, department = "ALL"),
+            ClassroomItem(id = "l1", roomNumber = "Lab-1", roomType = ClassroomType.LAB, department = "ALL", labSpecialty = LabSpecialty.COMPUTER.key),
+            ClassroomItem(id = "l2", roomNumber = "Lab-2", roomType = ClassroomType.LAB, department = "ALL", labSpecialty = LabSpecialty.COMPUTER.key),
         )
 
         val config = RoutineConfig(
@@ -580,6 +582,8 @@ class RoutineGeneratorEngineTest {
                 departmentSemesters = mapOf("CST" to listOf("১ম সেমিস্টার")),
                 theoryClassesPerWeek = 2,
                 practicalClassesPerWeek = 3,
+                practicalBlockPeriods = 3,
+                labSpecialty = "PHYSICS",
                 credit = "3",
             ),
         )
@@ -723,14 +727,16 @@ class RoutineGeneratorEngineTest {
             departmentSemesters = mapOf("CST" to listOf("১ম সেমিস্টার")),
             theoryClassesPerWeek = 0,
             practicalClassesPerWeek = 3,
+                practicalBlockPeriods = 3,
+                labSpecialty = "GENERAL",
             credit = "1",
         )
         assertTrue(RoutineGeneratorEngine.isFieldSubject(peBook))
-        // Title fallback: the same subject under a mistyped code is still
-        // recognised as a field subject.
-        assertTrue(RoutineGeneratorEngine.isFieldSubject(peBook.copy(subjectCode = "25813")))
+        // No title guessing: the same title under another code is NOT a
+        // field subject — only the explicit BTEB code 25812 is.
+        assertTrue(!RoutineGeneratorEngine.isFieldSubject(peBook.copy(subjectCode = "25813")))
         assertTrue(
-            RoutineGeneratorEngine.isFieldSubject(
+            !RoutineGeneratorEngine.isFieldSubject(
                 peBook.copy(subjectCode = "99999", title = "Physical Education (Field)"),
             ),
         )
@@ -770,6 +776,8 @@ class RoutineGeneratorEngineTest {
                 departmentSemesters = mapOf("CST" to listOf("১ম সেমিস্টার")),
                 theoryClassesPerWeek = 0,
                 practicalClassesPerWeek = 3,
+                practicalBlockPeriods = 3,
+                labSpecialty = "GENERAL",
                 credit = "1",
             ),
             LibraryBook(
@@ -779,6 +787,8 @@ class RoutineGeneratorEngineTest {
                 departmentSemesters = mapOf("CST" to listOf("১ম সেমিস্টার")),
                 theoryClassesPerWeek = 2,
                 practicalClassesPerWeek = 3,
+                practicalBlockPeriods = 3,
+                labSpecialty = "COMPUTER",
                 credit = "3",
             ),
         )
@@ -805,7 +815,7 @@ class RoutineGeneratorEngineTest {
         val classrooms = listOf(
             ClassroomItem(id = "r1", roomNumber = "101", roomType = ClassroomType.THEORY, department = "ALL"),
             ClassroomItem(id = "r2", roomNumber = "102", roomType = ClassroomType.THEORY, department = "ALL"),
-            ClassroomItem(id = "l1", roomNumber = "Lab-1", roomType = ClassroomType.LAB, department = "ALL"),
+            ClassroomItem(id = "l1", roomNumber = "Lab-1", roomType = ClassroomType.LAB, department = "ALL", labSpecialty = LabSpecialty.COMPUTER.key),
         )
         val config = RoutineConfig(
             shift1StartTime = "08:00",
@@ -914,6 +924,8 @@ class RoutineGeneratorEngineTest {
                 departmentSemesters = mapOf("CST" to listOf("১ম সেমিস্টার")),
                 theoryClassesPerWeek = 0,
                 practicalClassesPerWeek = 3,
+                practicalBlockPeriods = 3,
+                labSpecialty = "GENERAL",
                 credit = "1",
             ),
         )
@@ -1056,6 +1068,8 @@ class RoutineGeneratorEngineTest {
                 departmentSemesters = mapOf("CST" to listOf("১ম সেমিস্টার")),
                 theoryClassesPerWeek = 2,
                 practicalClassesPerWeek = 3,
+                practicalBlockPeriods = 3,
+                labSpecialty = "COMPUTER",
                 credit = "3",
             ),
         )
@@ -1072,7 +1086,7 @@ class RoutineGeneratorEngineTest {
         )
         val classrooms = listOf(
             ClassroomItem(id = "r1", roomNumber = "101", roomType = ClassroomType.THEORY, department = "ALL"),
-            ClassroomItem(id = "l1", roomNumber = "Lab-1", roomType = ClassroomType.LAB, department = "ALL"),
+            ClassroomItem(id = "l1", roomNumber = "Lab-1", roomType = ClassroomType.LAB, department = "ALL", labSpecialty = LabSpecialty.COMPUTER.key),
         )
         val config = RoutineConfig(
             shift1StartTime = "08:00",
@@ -1115,6 +1129,8 @@ class RoutineGeneratorEngineTest {
                 departmentSemesters = mapOf("CST" to listOf("১ম সেমিস্টার")),
                 theoryClassesPerWeek = 2,
                 practicalClassesPerWeek = 3,
+                practicalBlockPeriods = 3,
+                labSpecialty = "COMPUTER",
                 credit = "3",
             ),
         )
@@ -1131,7 +1147,7 @@ class RoutineGeneratorEngineTest {
         )
         val classrooms = listOf(
             ClassroomItem(id = "r1", roomNumber = "101", roomType = ClassroomType.THEORY, department = "ALL"),
-            ClassroomItem(id = "l1", roomNumber = "Lab-1", roomType = ClassroomType.LAB, department = "ALL"),
+            ClassroomItem(id = "l1", roomNumber = "Lab-1", roomType = ClassroomType.LAB, department = "ALL", labSpecialty = LabSpecialty.COMPUTER.key),
         )
         val config = RoutineConfig(
             shift1StartTime = "08:00",
