@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -28,19 +27,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -55,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,31 +59,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mpi.klass.theme.AutoModeIcon
 import com.mpi.klass.theme.BackArrowIcon
-import com.mpi.klass.theme.ProSectionLabel
 import com.mpi.klass.theme.MinimalMenuList
 import com.mpi.klass.theme.MinimalMenuItemSpec
 import com.mpi.klass.theme.BookIcon
 import com.mpi.klass.theme.CalendarDaysIcon
-import com.mpi.klass.theme.CheckIcon
-import com.mpi.klass.theme.ChevronRightIcon
-import com.mpi.klass.theme.CloseIcon
 import com.mpi.klass.theme.DarkModeIcon
 import com.mpi.klass.theme.DayNightScene
 import com.mpi.klass.theme.DoorOpenIcon
 import com.mpi.klass.theme.FeatureAccent
 import com.mpi.klass.theme.GraduationCapIcon
-import com.mpi.klass.theme.InfoCircleIcon
 import com.mpi.klass.theme.KlassFeaturePalette
 import com.mpi.klass.theme.LightModeIcon
-import com.mpi.klass.theme.LocationDotIcon
 import com.mpi.klass.theme.LoginIcon
 import com.mpi.klass.theme.LogoutIcon
-import com.mpi.klass.theme.MessageBubbleIcon
 import com.mpi.klass.theme.NotificationIcon
 import com.mpi.klass.theme.PaletteIcon
 import com.mpi.klass.theme.PersonIcon
 import com.mpi.klass.theme.ShieldIcon
-import com.mpi.klass.theme.TelegramAnimatedIcon
 import com.mpi.klass.theme.ThemeMode
 import com.mpi.klass.theme.TrashCanIcon
 import com.mpi.klass.theme.UsersGroupIcon
@@ -397,7 +385,6 @@ fun AppearanceSubScreen(
         // Non-interactive celestial sky & illustration (Light = Sun, Dark = Moon, Default = Sun + Moon).
         DayNightScene(
             themeMode = currentThemeMode,
-            isDark = isDark,
             modifier = Modifier.fillMaxSize(),
         )
 
@@ -466,7 +453,11 @@ fun AppearanceSubScreen(
                 .widthIn(max = 460.dp)
                 .fillMaxWidth(),
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp)),
+            ) {
                 options.forEachIndexed { index, spec ->
                     val selected = spec.mode == currentThemeMode
                     val rowBg by animateColorAsState(
@@ -490,7 +481,11 @@ fun AppearanceSubScreen(
                             .fillMaxWidth()
                             .heightIn(min = rowMinHeight)
                             .background(rowBg)
-                            .clickable { onThemeModeChange(spec.mode) }
+                            .selectable(
+                                selected = selected,
+                                role = Role.RadioButton,
+                                onClick = { onThemeModeChange(spec.mode) },
+                            )
                             .testTag(spec.tag),
                     ) {
                         if (selected) {
@@ -514,7 +509,7 @@ fun AppearanceSubScreen(
                         ) {
                             Surface(
                                 shape = CircleShape,
-                                color = spec.accent.softTint,
+                                color = if (selected) cs.surface else spec.accent.softTint,
                                 border = BorderStroke(1.dp, spec.accent.borderTint),
                                 modifier = Modifier.size(42.dp),
                             ) {
@@ -573,6 +568,7 @@ fun AppearanceSubScreen(
                         HorizontalDivider(
                             thickness = 0.75.dp,
                             color = cs.outlineVariant.copy(alpha = 0.50f),
+                            modifier = Modifier.padding(horizontal = 18.dp),
                         )
                     }
                 }
