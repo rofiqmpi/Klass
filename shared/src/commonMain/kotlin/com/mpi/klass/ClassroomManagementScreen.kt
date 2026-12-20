@@ -144,6 +144,7 @@ fun ClassroomManagementScreen(
                     }
                     MinimalListRow(
                         title = room.roomNumber,
+                        leadingText = if (room.roomType == ClassroomType.LAB) "L" else "R",
                         detail = detail,
                         hindSiliguri = hindSiliguri,
                         trailingText = room.shifts.joinToString(" + ") {

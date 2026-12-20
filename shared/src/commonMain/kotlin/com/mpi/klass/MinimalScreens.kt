@@ -1,5 +1,6 @@
 package com.mpi.klass
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -18,29 +19,32 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Shared minimal building blocks for the restructured screens (Batch 3).
- * Same visual language as the Appearance/theme screen: flat background,
- * plain rows with hairline dividers, small pill chips, no card clutter and
- * no subtitle text unless it carries information the user needs.
+ * Shared building blocks for the restructured screens, in the same visual
+ * language as Home/Appearance: slate surfaces, one cobalt accent, soft
+ * tinted icon badges, pill chips and gentle rounded rows. Clean and
+ * minimal, but warm — no bare text on a blank page.
  */
 
 @Composable
@@ -48,10 +52,19 @@ fun MinimalScreenColumn(
     topContentPadding: Dp = 0.dp,
     content: @Composable () -> Unit,
 ) {
+    val cs = MaterialTheme.colorScheme
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        cs.primary.copy(alpha = 0.07f),
+                        cs.background,
+                        cs.background,
+                    ),
+                ),
+            ),
         contentAlignment = Alignment.TopCenter,
     ) {
         Column(
@@ -74,22 +87,38 @@ fun MinimalSearchField(
     modifier: Modifier = Modifier,
     testTag: String? = null,
 ) {
+    val cs = MaterialTheme.colorScheme
     OutlinedTextField(
         value = query,
         onValueChange = onQueryChange,
         singleLine = true,
+        leadingIcon = {
+            Text(
+                text = "⌕",
+                fontSize = 20.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = cs.primary,
+            )
+        },
         placeholder = {
             Text(
                 text = placeholder,
                 fontFamily = hindSiliguri,
                 fontSize = 14.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = cs.onSurfaceVariant,
             )
         },
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(28.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = cs.surfaceContainerLowest,
+            unfocusedContainerColor = cs.surfaceContainerLowest,
+            focusedBorderColor = cs.primary,
+            unfocusedBorderColor = cs.outlineVariant.copy(alpha = 0.6f),
+        ),
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .shadow(2.dp, RoundedCornerShape(28.dp), clip = false)
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
     )
 }
@@ -106,17 +135,22 @@ fun MinimalChip(
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(20.dp),
-        color = if (selected) cs.primary else cs.surfaceContainerHigh,
-        contentColor = if (selected) cs.onPrimary else cs.onSurface,
+        color = if (selected) cs.primary else cs.surfaceContainerLowest,
+        contentColor = if (selected) cs.onPrimary else cs.onSurfaceVariant,
+        border = if (selected) null else BorderStroke(
+            1.dp,
+            cs.outlineVariant.copy(alpha = 0.7f),
+        ),
+        shadowElevation = if (selected) 3.dp else 0.dp,
         modifier = modifier,
     ) {
         Text(
             text = label,
             fontFamily = hindSiliguri,
             fontSize = 13.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             maxLines = 1,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 15.dp, vertical = 9.dp),
         )
     }
 }
@@ -133,7 +167,7 @@ fun MinimalChipRow(
         modifier = Modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 4.dp),
+            .padding(horizontal = 16.dp, vertical = 5.dp),
     ) {
         labels.forEach { label ->
             MinimalChip(
@@ -148,17 +182,29 @@ fun MinimalChipRow(
 
 @Composable
 fun MinimalSectionLabel(text: String, hindSiliguri: FontFamily) {
-    Text(
-        text = text,
-        fontFamily = hindSiliguri,
-        fontSize = 13.sp,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 6.dp),
-    )
+    val cs = MaterialTheme.colorScheme
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = 4.dp, height = 16.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(cs.primary),
+        )
+        Text(
+            text = text,
+            fontFamily = hindSiliguri,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            color = cs.onSurface,
+        )
+    }
 }
 
-/** One plain list row: optional leading circle, title, one detail line. */
+/** One soft rounded row: tinted badge, title, detail, pill trailing chip. */
 @Composable
 fun MinimalListRow(
     title: String,
@@ -170,29 +216,44 @@ fun MinimalListRow(
     testTag: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = cs.surfaceContainerLowest,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+        shadowElevation = 1.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
+    ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-                .padding(horizontal = 16.dp, vertical = 12.dp)
-                .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
+                .padding(horizontal = 14.dp, vertical = 13.dp),
         ) {
             if (leadingText != null) {
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(44.dp)
                         .clip(CircleShape)
-                        .background(cs.primary.copy(alpha = 0.12f)),
+                        .background(
+                            Brush.linearGradient(
+                                listOf(
+                                    cs.primary.copy(alpha = 0.22f),
+                                    cs.primary.copy(alpha = 0.10f),
+                                ),
+                            ),
+                        ),
                 ) {
                     Text(
                         text = leadingText,
                         fontFamily = hindSiliguri,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
                         color = cs.primary,
                         maxLines = 1,
                     )
@@ -205,64 +266,106 @@ fun MinimalListRow(
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = cs.onSurface,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (detail.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = detail,
                         fontFamily = hindSiliguri,
                         fontSize = 13.sp,
+                        lineHeight = 18.sp,
                         color = cs.onSurfaceVariant,
-                        maxLines = 2,
+                        maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
             if (trailingText != null) {
-                Text(
-                    text = trailingText,
-                    fontFamily = hindSiliguri,
-                    fontSize = 13.sp,
-                    color = cs.onSurfaceVariant,
-                    maxLines = 1,
-                )
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = cs.primary.copy(alpha = 0.12f),
+                ) {
+                    Text(
+                        text = trailingText,
+                        fontFamily = hindSiliguri,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.primary,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    )
+                }
             }
         }
-        HorizontalDivider(
-            thickness = 0.5.dp,
-            color = cs.outlineVariant.copy(alpha = 0.5f),
-            modifier = Modifier.padding(start = 16.dp),
-        )
     }
 }
 
 @Composable
 fun MinimalEmptyText(text: String, hindSiliguri: FontFamily) {
-    Box(
-        contentAlignment = Alignment.Center,
+    val cs = MaterialTheme.colorScheme
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 40.dp),
+            .padding(horizontal = 24.dp, vertical = 48.dp),
     ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(72.dp)
+                .clip(CircleShape)
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            cs.primary.copy(alpha = 0.16f),
+                            cs.primary.copy(alpha = 0.06f),
+                        ),
+                    ),
+                ),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(14.dp)
+                    .clip(CircleShape)
+                    .background(cs.primary.copy(alpha = 0.55f)),
+            )
+        }
         Text(
             text = text,
             fontFamily = hindSiliguri,
             fontSize = 14.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.Center,
+            color = cs.onSurfaceVariant,
         )
     }
 }
 
 @Composable
 fun MinimalLoading() {
+    val cs = MaterialTheme.colorScheme
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 40.dp),
+            .padding(vertical = 48.dp),
     ) {
-        CircularProgressIndicator(modifier = Modifier.size(28.dp))
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(72.dp)
+                .clip(CircleShape)
+                .background(cs.primary.copy(alpha = 0.08f)),
+        ) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(30.dp),
+                color = cs.primary,
+                strokeWidth = 3.dp,
+            )
+        }
     }
 }
 

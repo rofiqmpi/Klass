@@ -115,6 +115,7 @@ fun SubjectsScreen(
                     }
                     MinimalListRow(
                         title = book.title,
+                        leadingText = book.title.trim().firstOrNull()?.uppercase() ?: "S",
                         detail = detail,
                         hindSiliguri = hindSiliguri,
                         trailingText = book.credit.takeIf { it.isNotBlank() }?.let { "$it cr" },
