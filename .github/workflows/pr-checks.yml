@@ -1,0 +1,135 @@
+# Klass — PR checks (artifact-free)
+# Compile + unit tests + lint + web build on every pull request.
+# No artifact uploads anywhere (no failure-report uploads), so the
+# Actions artifact storage quota can never block a check.
+name: PR Checks
+on:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: pr-checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  checks:
+    name: Compile, Tests, Lint, Web
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: zulu
+          java-version: "21"
+      - name: Set up Android SDK (sdkmanager, no Node 20 action)
+        run: |
+          export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | sort | tail -n 1)"
+          fi
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+      - name: Cache Gradle
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-klass-${{ runner.os }}-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties', 'gradle/libs.versions.toml') }}-pr
+          restore-keys: |
+            gradle-klass-${{ runner.os }}-
+      - name: Write build configuration
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          RECAPTCHA_SITE_KEY: ${{ secrets.RECAPTCHA_SITE_KEY }}
+          FIRESTORE_DATABASE_ID: ${{ secrets.FIRESTORE_DATABASE_ID }}
+        run: |
+          set -euo pipefail
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then
+            echo "::error::GOOGLE_SERVICES_JSON secret is not configured."
+            exit 1
+          fi
+          printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          : > .env
+          [ -n "${RECAPTCHA_SITE_KEY:-}" ] && printf 'RECAPTCHA_SITE_KEY=%s\n' "$RECAPTCHA_SITE_KEY" >> .env
+          [ -n "${FIRESTORE_DATABASE_ID:-}" ] && printf 'FIRESTORE_DATABASE_ID=%s\n' "$FIRESTORE_DATABASE_ID" >> .env
+          printf 'APP_UPDATE_URL=https://rofiqmpi.github.io/Klass/version.json\n' >> .env
+          true
+      - name: Configure Firebase Web runtime
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          FIRESTORE_DATABASE_ID: ${{ secrets.FIRESTORE_DATABASE_ID }}
+          FIREBASE_WEB_CONFIG: ${{ secrets.FIREBASE_WEB_CONFIG }}
+          FIREBASE_WEB_APP_ID: ${{ secrets.FIREBASE_WEB_APP_ID }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib
+
+          out_path = pathlib.Path("shared/src/wasmJsMain/resources/firebase-config.js")
+          web_cfg_raw = os.environ.get("FIREBASE_WEB_CONFIG", "").strip()
+          gs_raw = os.environ.get("GOOGLE_SERVICES_JSON", "").strip()
+          db_id = os.environ.get("FIRESTORE_DATABASE_ID", "").strip()
+          web_app_id = os.environ.get("FIREBASE_WEB_APP_ID", "").strip()
+
+          if not web_cfg_raw and not gs_raw and not db_id and not web_app_id:
+              print("Using checked-in firebase-config.js defaults.")
+              raise SystemExit(0)
+
+          cfg = {
+              "apiKey": "AIzaSyBpMzS2jU_vylEcW1_S4XA4EqX7h36F8cQ",
+              "authDomain": "gen-lang-client-0286475017.firebaseapp.com",
+              "projectId": "gen-lang-client-0286475017",
+              "storageBucket": "gen-lang-client-0286475017.firebasestorage.app",
+              "messagingSenderId": "269911028282",
+              "appId": "1:269911028282:web:klassmpi",
+              "databaseId": "ai-studio-android-klass-8e28a555-75a6-4902-af9c-0b216450601b",
+          }
+
+          if gs_raw:
+              gs = json.loads(gs_raw)
+              pinfo = gs.get("project_info", {})
+              project_id = pinfo.get("project_id") or cfg["projectId"]
+              cfg["projectId"] = project_id
+              cfg["authDomain"] = f"{project_id}.firebaseapp.com"
+              cfg["storageBucket"] = pinfo.get("storage_bucket") or f"{project_id}.firebasestorage.app"
+              if pinfo.get("project_number"):
+                  cfg["messagingSenderId"] = str(pinfo["project_number"])
+              clients = gs.get("client") or []
+              if clients:
+                  api_keys = clients[0].get("api_key") or []
+                  if api_keys and api_keys[0].get("current_key"):
+                      cfg["apiKey"] = api_keys[0]["current_key"]
+                  mobile_id = (clients[0].get("client_info") or {}).get("mobilesdk_app_id")
+                  if mobile_id and not web_app_id:
+                      cfg["appId"] = mobile_id
+
+          if web_cfg_raw:
+              cfg.update(json.loads(web_cfg_raw))
+          if web_app_id:
+              cfg["appId"] = web_app_id
+          if db_id:
+              cfg["databaseId"] = db_id
+
+          out_path.write_text(
+              "// Generated during GitHub Actions build\n"
+              f"window.__KLASS_FIREBASE_CONFIG__ = {json.dumps(cfg, indent=2)};\n",
+              encoding="utf-8",
+          )
+          print(f"Configured Firebase Web runtime for project={cfg['projectId']} database={cfg['databaseId']}")
+          PY
+      - name: Compile, unit tests, lint, web build
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --console=plain \
+            :shared:testAndroidHostTest \
+            :app:testDebugUnitTest \
+            :app:assembleDebug \
+            :app:lintDebug \
+            :shared:wasmJsBrowserDistribution -PenableWeb=true \
+            --stacktrace
