@@ -1025,7 +1025,7 @@ class RoutineGeneratorEngineTest {
     }
 
     @Test
-    fun teacherDirectoryMergeFlagsDemoRows() {
+    fun teacherDirectoryMergeKeepsDemoBaseAndFirestoreWins() {
         val firestore = listOf(
             TeacherDirectoryItem(
                 email = "real@mpi.edu.bd",
@@ -1036,10 +1036,11 @@ class RoutineGeneratorEngineTest {
         )
         val merged = CampusDemoCatalog.mergeDirectoryTeachers(firestore)
         assertEquals(331, merged.size)
-        assertEquals(330, merged.count { it.isDemo }, "All 330 demo rows must be flagged")
-        assertTrue(!merged.first { it.email == "real@mpi.edu.bd" }.isDemo, "Firestore rows must not be flagged as demo")
+        val demoEmails = CampusDemoCatalog.demoTeachers.map { it.email.trim().lowercase() }.toSet()
+        assertEquals(330, merged.count { it.email in demoEmails }, "All 330 demo rows must survive the merge")
+        assertEquals("Real Teacher", merged.first { it.email == "real@mpi.edu.bd" }.name)
         // A Firestore row with a demo email (e.g. seeded demo campus) wins
-        // and is NOT flagged demo, so the existing delete path still works.
+        // over the demo base row with the same email.
         val seeded = CampusDemoCatalog.mergeDirectoryTeachers(
             listOf(
                 TeacherDirectoryItem(
@@ -1053,7 +1054,6 @@ class RoutineGeneratorEngineTest {
         assertEquals(330, seeded.size)
         val seededRow = seeded.first { it.email == "demo_cst_1_s1@mpi.edu.bd" }
         assertEquals("Seeded Demo One", seededRow.name)
-        assertTrue(!seededRow.isDemo)
     }
 
     @Test

@@ -391,7 +391,6 @@ object CampusDemoCatalog {
         name = name,
         department = department,
         shift = shift,
-        isDemo = true,
     )
 
     /** Same merge for the Teacher Corner: demo rows as the base, Firestore rows win on email. */
