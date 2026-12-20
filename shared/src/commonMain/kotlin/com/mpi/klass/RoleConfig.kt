@@ -34,75 +34,37 @@ data class UserProfile(
     val updatedAt: Long = 0L,
 )
 
-enum class ProfilePrivacy(
-    val key: String,
-    val labelBn: String,
-) {
-    PUBLIC("PUBLIC", "পাবলিক"),
-    PRIVATE("PRIVATE", "প্রাইভেট");
-
-    companion object {
-        fun fromKey(raw: String?): ProfilePrivacy = when (raw?.trim()?.uppercase()) {
-            "CONNECTIONS", "FRIENDS", "PRIVATE", "ONLY_ME" -> PRIVATE
-            else -> PUBLIC
-        }
-    }
-}
-
 const val PRIMARY_ADMIN_EMAIL = "mdrofiqmpi@gmail.com"
 
 /**
- * LEGACY profile model. Students have no account and no personal data is
- * collected from them (see StudentLocalSetup: department/semester/shift/
- * section, on-device only). This type survives only because existing
- * teacher/admin profile screens still use it as a generic profile holder;
- * it is removed with those screens in the screen-restructure batch.
- * Do not add new student fields or new usages.
+ * A teacher's or admin's own account information — only what the app needs.
+ * Students have no account and no profile: their four class selections live
+ * on the device only (see StudentLocalSetup) and are never collected here.
  */
-data class StudentProfile(
+data class AccountProfile(
     val email: String = "",
     val name: String = "",
-    val bio: String = "",
     val photoUrl: String? = null,
-    val coverPhotoUrl: String? = null,
-    val semester: String = "",
-    val shift: String = "",
     val department: String = "",
-    val section: String = "",
+    val shift: String = "",
     val phone: String = "",
-    val bloodGroup: String = "",
-    val address: String = "",
-    val rollNumber: String = "",
-    val fatherName: String = "",
-    val motherName: String = "",
-    val dob: String = "",
-    val religion: String = "",
-    val gender: String = "",
-    val maritalStatus: String = "",
     val contactEmail: String = "",
-    val permanentAddress: String = "",
-    val registrationNumber: String = "",
-    val profileSetupComplete: Boolean = true,
+    val profileSetupComplete: Boolean = false,
     val registeredAt: Long = 0L,
-    val fieldPrivacy: Map<String, ProfilePrivacy> = emptyMap(),
-) {
-    fun privacyFor(fieldKey: String, defaultPrivacy: ProfilePrivacy = ProfilePrivacy.PUBLIC): ProfilePrivacy =
-        fieldPrivacy[fieldKey] ?: defaultPrivacy
-}
-
-data class SignInControlConfig(
-    val adminSignInEnabled: Boolean = true,
-    val teacherSignInEnabled: Boolean = true,
-    val studentSignInEnabled: Boolean = true,
+    val updatedAt: Long = 0L,
 )
 
-data class AppUpdateConfig(
-    val enabled: Boolean = true,
-    val latestVersion: String = "",
-    val apkUrl: String = "",
-    val notes: String = "",
-    val force: Boolean = false,
-    val updatedAt: Long = 0L,
+/**
+ * Registration on/off switches, set by admin in Settings.
+ *
+ * These control sign-up only: teacher registration and admin registration.
+ * Login/sign-in for existing accounts is always open and is never switched
+ * off. Admin accounts are normally added manually in the database, so admin
+ * registration defaults to off.
+ */
+data class RegistrationControlConfig(
+    val teacherRegistrationEnabled: Boolean = true,
+    val adminRegistrationEnabled: Boolean = false,
 )
 
 enum class AdminStatus {
@@ -112,14 +74,6 @@ enum class AdminStatus {
     NOT_REQUESTED,
 }
 
-data class AdminRequestItem(
-    val email: String = "",
-    val name: String = "",
-    val photoUrl: String? = null,
-    val status: String = "PENDING",
-    val requestedAt: Long = 0L,
-)
-
 data class TeacherDirectoryItem(
     val email: String = "",
     val name: String = "",
@@ -128,18 +82,8 @@ data class TeacherDirectoryItem(
     val contactEmail: String = "",
     val department: String = "",
     val shift: String = "",
-    val bloodGroup: String = "",
-    val gender: String = "",
-    val address: String = "",
-    val permanentAddress: String = "",
     val registeredAt: Long = 0L,
     val updatedAt: Long = 0L,
-    // True for rows bundled with the app (CampusDemoCatalog demo teachers),
-    // not stored in Firestore. Demo rows are shown like real teachers but
-    // cannot be deleted from the database — there is nothing to delete.
-    // A demo teacher that was seeded into Firestore appears as a normal
-    // (non-demo) row instead and stays deletable through the existing path.
-    val isDemo: Boolean = false,
 )
 
 /**
@@ -315,7 +259,7 @@ fun validateLoginPassword(
 
 expect fun saveLocalProfile(email: String, name: String, photoUrl: String?, provider: String, category: String)
 expect fun fetchLocalProfile(email: String): UserProfile?
-expect fun fetchLocalStudentProfile(email: String): StudentProfile?
+expect fun fetchLocalAccountProfile(email: String): AccountProfile?
 expect fun deleteLocalProfile(email: String)
 expect fun updateLocalCategory(email: String, category: String)
 expect suspend fun setOrUpdateLoginPassword(
@@ -331,25 +275,16 @@ expect suspend fun registerTeacherAccount(
     confirmPassword: String,
 ): EmailPasswordLoginResult
 expect suspend fun signInWithEmailAndPasswordAccount(email: String, password: String): EmailPasswordLoginResult
-expect suspend fun saveStudentProfileDataInFirestore(profile: StudentProfile): Result<Unit>
-expect suspend fun fetchStudentProfileDataFromFirestore(email: String): StudentProfile?
-expect suspend fun updateStudentAddressInFirestore(email: String, address: String): Result<Unit>
+expect suspend fun saveAccountProfileDataInFirestore(profile: AccountProfile): Result<Unit>
+expect suspend fun fetchAccountProfileDataFromFirestore(email: String): AccountProfile?
 expect suspend fun saveUserInFirestore(email: String, name: String, photoUrl: String?, provider: String, category: String): Result<Unit>
 expect suspend fun fetchUserFromFirestore(email: String): UserProfile?
 expect suspend fun deleteUserFromFirestore(email: String, role: String): Result<Unit>
-expect suspend fun fetchSignInControlFromFirestore(): SignInControlConfig
-expect suspend fun saveSignInControlInFirestore(config: SignInControlConfig): Result<Unit>
-expect suspend fun fetchAppUpdateConfigFromFirestore(): AppUpdateConfig
-expect suspend fun saveAppUpdateConfigInFirestore(config: AppUpdateConfig): Result<Unit>
+expect suspend fun fetchRegistrationControlFromFirestore(): RegistrationControlConfig
+expect suspend fun saveRegistrationControlInFirestore(config: RegistrationControlConfig): Result<Unit>
 expect suspend fun getAdminStatusFromFirestore(email: String): AdminStatus
-expect suspend fun fetchPendingAdminRequestsFromFirestore(): List<AdminRequestItem>
-expect suspend fun updateAdminRequestStatusInFirestore(email: String, newStatus: String): Result<Unit>
 expect suspend fun fetchLoggedInTeachersFromFirestore(): List<TeacherDirectoryItem>
 expect suspend fun deleteTeacherFromDatabaseInFirestore(email: String): Result<Unit>
-expect suspend fun fetchLibraryBooksFromFirestore(): List<LibraryBook>
-expect suspend fun saveLibraryBookInFirestore(book: LibraryBook): Result<Unit>
-expect suspend fun deleteLibraryBookFromFirestore(bookId: String): Result<Unit>
-expect suspend fun seedBtebLibraryBooksInFirestore(forceReseed: Boolean = false): Result<Int>
 expect suspend fun resolveRegisteredRoleFromFirestore(email: String): UserRole?
 
 object RoleConfig {
@@ -373,7 +308,7 @@ object RoleConfig {
         return saveUserInFirestore(cleanEmail, name, photoUrl, provider, UserRole.TEACHER.name)
     }
 
-    suspend fun saveStudentProfile(
+    suspend fun saveLegacyStudentAccount(
         email: String,
         name: String,
         photoUrl: String?,
@@ -409,7 +344,7 @@ object RoleConfig {
         // distinguished by the category field — no per-role collections.
         return when (category.uppercase()) {
             UserRole.TEACHER.name -> saveTeacherProfile(cleanEmail, name, photoUrl, provider)
-            UserRole.STUDENT.name -> saveStudentProfile(cleanEmail, name, photoUrl, provider)
+            UserRole.STUDENT.name -> saveLegacyStudentAccount(cleanEmail, name, photoUrl, provider)
             else -> saveUserInFirestore(cleanEmail, name, photoUrl, provider, category)
         }
     }
@@ -426,7 +361,7 @@ object RoleConfig {
         val cleanEmail = email.trim().lowercase()
         saveLocalProfile(cleanEmail, name, photoUrl, "google", UserRole.ADMIN.name)
         // Admins live in the single 'users' collection (category ADMIN).
-        // Approval status is NOT set here — it comes from the admin-request flow.
+        // Approval status is NOT set here — admin is added manually in the database.
         return saveUserInFirestore(cleanEmail, name, photoUrl, "google", UserRole.ADMIN.name)
     }
 
@@ -513,30 +448,27 @@ object RoleConfig {
         }
     }
 
-    // Student profile persistence
-    suspend fun fetchStudentProfile(email: String): StudentProfile? {
+    // Teacher/admin account profile persistence
+    suspend fun fetchAccountProfile(email: String): AccountProfile? {
         if (email.isBlank()) return null
-        return fetchStudentProfileDataFromFirestore(email.trim().lowercase())
+        return fetchAccountProfileDataFromFirestore(email.trim().lowercase())
     }
 
-    suspend fun saveStudentProfile(profile: StudentProfile): Result<Unit> {
+    suspend fun saveAccountProfile(profile: AccountProfile): Result<Unit> {
         if (profile.email.isBlank()) return Result.failure(Exception("Invalid email"))
-        return saveStudentProfileDataInFirestore(profile)
+        return saveAccountProfileDataInFirestore(profile)
     }
 
-    suspend fun saveStudentAddress(email: String, address: String): Result<Unit> {
-        if (email.isBlank() || address.isBlank()) return Result.failure(Exception("Invalid address"))
-        return updateStudentAddressInFirestore(email.trim().lowercase(), address.trim())
-    }
-    suspend fun deleteStudentSignInData(email: String): Result<Unit> = deleteUserAccount(email, UserRole.STUDENT)
-    suspend fun fetchSignInControl(): SignInControlConfig = fetchSignInControlFromFirestore()
-    suspend fun saveSignInControl(config: SignInControlConfig): Result<Unit> = saveSignInControlInFirestore(config)
-    suspend fun fetchAppUpdateConfig(): AppUpdateConfig = fetchAppUpdateConfigFromFirestore()
-    suspend fun saveAppUpdateConfig(config: AppUpdateConfig): Result<Unit> = saveAppUpdateConfigInFirestore(config)
-    suspend fun deleteAccountFromFirebase(email: String, role: UserRole): Result<Unit> = deleteUserAccount(email, role)
-    suspend fun getAdminStatusFromFirestore(email: String): AdminStatus = com.mpi.klass.getAdminStatusFromFirestore(email)
-    suspend fun fetchPendingAdminRequestsFromFirestore(): List<AdminRequestItem> = com.mpi.klass.fetchPendingAdminRequestsFromFirestore()
-    suspend fun updateAdminRequestStatusInFirestore(email: String, newStatus: String): Result<Unit> = com.mpi.klass.updateAdminRequestStatusInFirestore(email, newStatus)
+    suspend fun fetchRegistrationControl(): RegistrationControlConfig =
+        fetchRegistrationControlFromFirestore()
+
+    suspend fun saveRegistrationControl(config: RegistrationControlConfig): Result<Unit> =
+        saveRegistrationControlInFirestore(config)
+
+    suspend fun getAdminStatusFromFirestore(email: String): AdminStatus =
+        com.mpi.klass.getAdminStatusFromFirestore(email)
+    suspend fun deleteAccountFromFirebase(email: String, role: UserRole): Result<Unit> =
+        deleteUserAccount(email, role)
     fun fetchLocalProfile(email: String): UserProfile? = com.mpi.klass.fetchLocalProfile(email)
     suspend fun fetchRemoteUserProfile(email: String): UserProfile? = fetchUserFromFirestore(email.trim().lowercase())
     suspend fun fetchLoggedInTeachers(): List<TeacherDirectoryItem> = fetchLoggedInTeachersFromFirestore()
@@ -546,10 +478,6 @@ object RoleConfig {
         deleteLocalProfile(cleanEmail)
         return deleteTeacherFromDatabaseInFirestore(cleanEmail)
     }
-    suspend fun fetchLibraryBooks(): List<LibraryBook> = fetchLibraryBooksFromFirestore()
-    suspend fun saveLibraryBook(book: LibraryBook): Result<Unit> = saveLibraryBookInFirestore(book)
-    suspend fun deleteLibraryBook(bookId: String): Result<Unit> = deleteLibraryBookFromFirestore(bookId)
-    suspend fun seedBtebLibraryBooks(forceReseed: Boolean = false): Result<Int> = seedBtebLibraryBooksInFirestore(forceReseed)
     suspend fun saveLoginPassword(
         email: String,
         newPassword: String,

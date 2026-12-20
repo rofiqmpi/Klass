@@ -1,57 +1,28 @@
 package com.mpi.klass
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -59,87 +30,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.zIndex
 import coil3.compose.AsyncImage
-import com.mpi.klass.theme.CalendarDaysIcon
-import com.mpi.klass.theme.ProSectionLabel
-import com.mpi.klass.theme.CheckIcon
-import com.mpi.klass.theme.ClockIcon
-import com.mpi.klass.theme.CloseIcon
-import com.mpi.klass.theme.CopyIcon
-import com.mpi.klass.theme.DropletIcon
-import com.mpi.klass.theme.EditIcon
-import com.mpi.klass.theme.EnvelopeSolidIcon
-import com.mpi.klass.theme.EyeIcon
-import com.mpi.klass.theme.EyeOffIcon
-import com.mpi.klass.theme.FileLinesIcon
-import com.mpi.klass.theme.GraduationCapIcon
-import com.mpi.klass.theme.IdCardIcon
-import com.mpi.klass.theme.KlassFeaturePalette
-import com.mpi.klass.theme.LanguageGlobeIcon
-import com.mpi.klass.theme.LayerGroupIcon
-import com.mpi.klass.theme.LocationDotIcon
-import com.mpi.klass.theme.LockIcon
-import com.mpi.klass.theme.MessageBubbleIcon
-import com.mpi.klass.theme.PersonIcon
-import com.mpi.klass.theme.PhoneSolidIcon
-import com.mpi.klass.theme.PrayingHandsIcon
-import com.mpi.klass.theme.RingIcon
-import com.mpi.klass.theme.ShieldIcon
 import com.mpi.klass.theme.ThemeMode
-import com.mpi.klass.theme.UsersGroupIcon
-import com.mpi.klass.theme.UsersRectangleIcon
-import com.mpi.klass.theme.VenusMarsIcon
-import com.mpi.klass.theme.VisualFieldTile
-import com.mpi.klass.theme.WarningIcon
 import kotlinx.coroutines.launch
 
-internal enum class ProfileFieldActionType {
-    NONE,
-    PHONE,
-    EMAIL,
-}
-
-internal data class GoogleContactField(
-    val fieldKey: String,
-    val label: String,
-    val value: String,
-    val isEmpty: Boolean,
-    val icon: ImageVector,
-    val isHighlight: Boolean = false,
-    val actionType: ProfileFieldActionType = ProfileFieldActionType.NONE,
-    val privacy: ProfilePrivacy = ProfilePrivacy.PUBLIC,
-)
-
-internal fun canViewerSeeProfileField(
-    fieldKey: String,
-    ownerProfile: StudentProfile,
-    ownerRole: UserRole,
-    isOwnProfile: Boolean,
-): Boolean {
-    if (isOwnProfile) return true
-    val resolved = ownerProfile.fieldPrivacy[fieldKey] ?: defaultProfileFieldPrivacy(fieldKey, ownerRole)
-    return resolved == ProfilePrivacy.PUBLIC
-}
-
+/**
+ * Profile — one screen for teacher and admin (view and edit together).
+ * Only the information the app needs: name, photo, department, shift and
+ * phone. Students have no profile; they only keep four local selections.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProfileScreen(
     userName: String,
@@ -153,876 +63,260 @@ fun ProfileScreen(
     photoUrl: String? = null,
     onUpdateProfile: ((newName: String, newPhotoUrl: String?) -> Unit)? = null,
     topContentPadding: Dp = 0.dp,
-    isEditingMode: Boolean = false,
-    onEditingModeChange: ((Boolean) -> Unit)? = null,
-    onFullScreenOverlayChange: (Boolean) -> Unit = {},
     onOpenTeachingPrefs: (() -> Unit)? = null,
 ) {
-    if (role == null) {
-        GuestSignInPrompt(
-            isDark = isDark,
-            hindSiliguri = hindSiliguri,
-            onSignInClick = onSignOut,
-        )
-        return
-    }
-
-    val coroutineScope = rememberCoroutineScope()
-    val currentLang = LocalAppLanguage.current
-    val cleanEmail = email.ifBlank { loadUserSession()?.email ?: "" }.trim().lowercase()
-
-    var internalEditingMode by remember { mutableStateOf(false) }
-    val effectiveEditingMode = if (onEditingModeChange != null) isEditingMode else internalEditingMode
-    fun setEditingMode(editing: Boolean) {
-        if (onEditingModeChange != null) {
-            onEditingModeChange(editing)
-        } else {
-            internalEditingMode = editing
-        }
-    }
-
-    var isSavingProfile by remember { mutableStateOf(false) }
-    val cachedProfileSnapshot = remember(cleanEmail) {
-        if (cleanEmail.isNotBlank()) fetchLocalStudentProfile(cleanEmail) else null
-    }
-    var isLoadingProfile by remember(cleanEmail) { mutableStateOf(cachedProfileSnapshot == null) }
-    var hasLoginPassword by remember(cleanEmail) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val cleanEmail = email.trim().lowercase()
+    var name by remember(cleanEmail, userName) { mutableStateOf(userName) }
+    var currentPhotoUrl by remember(cleanEmail, photoUrl) { mutableStateOf(photoUrl) }
+    var department by remember(cleanEmail) { mutableStateOf("") }
+    var shift by remember(cleanEmail) { mutableStateOf(RoutineRules.SHIFT_1) }
+    var phone by remember(cleanEmail) { mutableStateOf("") }
+    var isLoading by remember(cleanEmail) { mutableStateOf(cleanEmail.isNotBlank()) }
+    var isSaving by remember { mutableStateOf(false) }
     var showPasswordDialog by remember { mutableStateOf(false) }
-    var currentPhotoUrl by remember(cleanEmail, photoUrl) { mutableStateOf(photoUrl ?: "") }
-    var currentCoverPhotoUrl by remember(cleanEmail) { mutableStateOf("") }
+    var hasPassword by remember(cleanEmail) { mutableStateOf(false) }
 
-    var profileData by remember(cleanEmail) {
-        val cached = cachedProfileSnapshot
-        mutableStateOf(
-            cached?.copy(
-                name = cached.name.ifBlank { userName },
-                photoUrl = cached.photoUrl?.ifBlank { null } ?: photoUrl,
-                contactEmail = cached.contactEmail.ifBlank { cleanEmail },
-            ) ?: StudentProfile(
-                email = cleanEmail,
-                name = userName,
-                photoUrl = photoUrl,
-                contactEmail = cleanEmail,
-            )
-        )
-    }
-
-    LaunchedEffect(profileData.coverPhotoUrl) {
-        val cover = profileData.coverPhotoUrl?.ifBlank { null }
-        if (cover != null && currentCoverPhotoUrl.isBlank()) {
-            currentCoverPhotoUrl = cover
-        }
-    }
-
-    // Photo picker lives strictly for EditProfileContent (never triggered directly on Profile View)
     val launchPhotoPicker = rememberPhotoPickerLauncher { pickedUri ->
         if (pickedUri.isNotBlank()) {
             currentPhotoUrl = pickedUri
-            val updated = profileData.copy(photoUrl = pickedUri)
-            profileData = updated
-            val activeName = updated.name.ifBlank { userName }
-            coroutineScope.launch {
-                val result = RoleConfig.saveStudentProfile(updated)
-                onUpdateProfile?.invoke(activeName, pickedUri)
-                if (result.isSuccess) {
-                    showToast(AppStrings.translate("প্রোফাইল সফলভাবে সংরক্ষিত হয়েছে!", currentLang))
-                } else {
-                    showToast(AppStrings.translate("তথ্য সংরক্ষণ ব্যর্থ হয়েছে। আবার চেষ্টা করুন।", currentLang))
-                }
-            }
         }
     }
 
-    LaunchedEffect(cleanEmail, role) {
-        if (cleanEmail.isNotBlank()) {
-            if (cachedProfileSnapshot == null) isLoadingProfile = true
-            val fetched = RoleConfig.fetchStudentProfile(cleanEmail)
-            if (fetched != null) {
-                val savedPhoto = fetched.photoUrl?.ifBlank { null }
-                val resolvedPhoto = when {
-                    savedPhoto != null && savedPhoto.startsWith("data:image", ignoreCase = true) -> savedPhoto
-                    !savedPhoto.isNullOrBlank() -> savedPhoto
-                    else -> currentPhotoUrl.ifBlank { photoUrl }
-                }
-                if (!resolvedPhoto.isNullOrBlank()) {
-                    currentPhotoUrl = resolvedPhoto
-                }
-                val resolvedCover = fetched.coverPhotoUrl?.ifBlank { null }
-                    ?: currentCoverPhotoUrl.ifBlank { null }
-                if (!resolvedCover.isNullOrBlank()) {
-                    currentCoverPhotoUrl = resolvedCover
-                }
-                profileData = fetched.copy(
-                    name = fetched.name.ifBlank { userName },
-                    photoUrl = resolvedPhoto,
-                    coverPhotoUrl = resolvedCover,
-                    contactEmail = fetched.contactEmail.ifBlank { cleanEmail },
-                )
-            } else {
-                profileData = StudentProfile(
+    LaunchedEffect(cleanEmail) {
+        if (cleanEmail.isBlank()) {
+            isLoading = false
+            return@LaunchedEffect
+        }
+        isLoading = true
+        try {
+            val profile = RoleConfig.fetchAccountProfile(cleanEmail)
+            if (profile != null) {
+                if (profile.name.isNotBlank()) name = profile.name
+                if (!profile.photoUrl.isNullOrBlank()) currentPhotoUrl = profile.photoUrl
+                department = RoutineRules.normalizeDepartmentShort(profile.department)
+                if (profile.shift.isNotBlank()) shift = RoutineRules.normalizeShift(profile.shift)
+                phone = profile.phone
+            }
+            if (role == UserRole.TEACHER) {
+                hasPassword = RoleConfig.hasPasswordSet(cleanEmail)
+            }
+        } finally {
+            isLoading = false
+        }
+    }
+
+    fun save() {
+        if (cleanEmail.isBlank() || role == null) return
+        if (name.isBlank()) {
+            showToast("Enter your name")
+            return
+        }
+        scope.launch {
+            isSaving = true
+            try {
+                val profile = AccountProfile(
                     email = cleanEmail,
-                    name = userName,
-                    photoUrl = currentPhotoUrl.ifBlank { photoUrl },
-                    coverPhotoUrl = currentCoverPhotoUrl.ifBlank { null },
+                    name = name.trim(),
+                    photoUrl = currentPhotoUrl,
+                    department = department,
+                    shift = shift,
+                    phone = phone.trim(),
                     contactEmail = cleanEmail,
+                    profileSetupComplete = true,
+                    updatedAt = getCurrentTimeMillis(),
                 )
+                val result = RoleConfig.saveAccountProfile(profile)
+                if (result.isSuccess) {
+                    showToast("Profile saved")
+                    onUpdateProfile?.invoke(profile.name, profile.photoUrl)
+                } else {
+                    showToast("Could not save profile")
+                }
+            } finally {
+                isSaving = false
             }
-            isLoadingProfile = false
-            hasLoginPassword = if (role == UserRole.TEACHER) {
-                RoleConfig.hasPasswordSet(cleanEmail)
-            } else {
-                false
-            }
-        } else {
-            isLoadingProfile = false
         }
     }
 
-    var activeDetailCategory by remember { mutableStateOf<String?>(null) }
-    var isEditPickerOpen by remember { mutableStateOf(false) }
-
-    LaunchedEffect(activeDetailCategory, isEditPickerOpen, showPasswordDialog) {
-        onFullScreenOverlayChange(activeDetailCategory != null || isEditPickerOpen || showPasswordDialog)
-    }
-    DisposableEffect(Unit) {
-        onDispose { onFullScreenOverlayChange(false) }
-    }
-
-    AppBackHandler(enabled = (effectiveEditingMode && !isEditPickerOpen && !showPasswordDialog) || activeDetailCategory != null) {
-        if (activeDetailCategory != null) {
-            activeDetailCategory = null
-        } else if (effectiveEditingMode && !isEditPickerOpen) {
-            setEditingMode(false)
+    MinimalScreenColumn(topContentPadding = topContentPadding) {
+        if (role == null) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(24.dp),
+            ) {
+                Text(
+                    text = "Sign in to see your profile",
+                    fontFamily = hindSiliguri,
+                    fontSize = 15.sp,
+                )
+                MinimalSpacer(12.dp)
+                Button(onClick = onSignOut) {
+                    Text("Sign in", fontFamily = hindSiliguri)
+                }
+            }
+            return@MinimalScreenColumn
         }
-    }
+        if (isLoading) {
+            MinimalLoading()
+            return@MinimalScreenColumn
+        }
 
-    val activePhotoUrl = currentPhotoUrl.ifBlank { profileData.photoUrl ?: photoUrl ?: "" }.ifBlank { null }
-    val activeCoverPhotoUrl = currentCoverPhotoUrl.ifBlank { profileData.coverPhotoUrl ?: "" }.ifBlank { null }
-
-    AnimatedContent(
-        targetState = effectiveEditingMode,
-        label = "ProfileViewEditTransition",
-        modifier = Modifier.fillMaxSize(),
-    ) { editing ->
-        if (editing) {
-            EditProfileContent(
-                initialProfile = profileData,
-                photoUrl = activePhotoUrl,
-                coverPhotoUrl = activeCoverPhotoUrl,
-                fallbackName = userName,
-                fallbackEmail = cleanEmail,
-                role = role,
-                hindSiliguri = hindSiliguri,
-                topContentPadding = 0.dp,
-                isSaving = isSavingProfile,
-                isDark = isDark,
-                hasLoginPassword = hasLoginPassword,
-                onOverlayStateChange = { isEditPickerOpen = it },
-                onAvatarClick = { launchPhotoPicker() },
-                
-                onPasswordSetupClick = { showPasswordDialog = true },
-                onOpenTeachingPrefs = onOpenTeachingPrefs,
-                onViewProfileClick = {
-                    isEditPickerOpen = false
-                    setEditingMode(false)
-                },
-                onSaveProfile = { updated ->
-                    coroutineScope.launch {
-                        isSavingProfile = true
-                        val preservedPhoto = activePhotoUrl ?: updated.photoUrl
-                        val preservedCover = activeCoverPhotoUrl ?: updated.coverPhotoUrl
-                        val finalProfile = updated.copy(
-                            photoUrl = preservedPhoto,
-                            coverPhotoUrl = preservedCover,
-                            address = updated.address.ifBlank { profileData.address },
+        Column(
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 16.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(64.dp)
+                        .clip(CircleShape)
+                        .clickable { launchPhotoPicker() }
+                        .testTag("profile_photo_button"),
+                ) {
+                    val model = resolveProfileImageModel(currentPhotoUrl)
+                    if (model != null) {
+                        AsyncImage(
+                            model = model,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
                         )
-                        val result = RoleConfig.saveStudentProfile(finalProfile)
-                        profileData = finalProfile
-                        isSavingProfile = false
-                        if (result.isSuccess) {
-                            onUpdateProfile?.invoke(finalProfile.name, preservedPhoto)
-                            showToast(AppStrings.translate("প্রোফাইল সফলভাবে সংরক্ষিত হয়েছে!", currentLang))
-                        } else {
-                            showToast(AppStrings.translate("তথ্য সংরক্ষণ ব্যর্থ হয়েছে। আবার চেষ্টা করুন।", currentLang))
-                        }
+                    } else {
+                        DynamicAvatar(
+                            seed = cleanEmail.ifBlank { name },
+                            modifier = Modifier.fillMaxSize(),
+                        )
                     }
-                },
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = name.ifBlank { role.defaultName },
+                        fontFamily = hindSiliguri,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = cleanEmail,
+                        fontFamily = hindSiliguri,
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                singleLine = true,
+                label = { Text("Name", fontFamily = hindSiliguri) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("profile_name_input"),
             )
-        } else {
-            FacebookProfileContent(
-                profile = profileData,
-                photoUrl = activePhotoUrl,
-                coverPhotoUrl = activeCoverPhotoUrl,
-                fallbackName = userName,
-                cleanEmail = cleanEmail,
-                role = role,
-                isOwnProfile = true,
-                isLoading = isLoadingProfile,
-                isDark = isDark,
-                hindSiliguri = hindSiliguri,
-                topContentPadding = topContentPadding,
-                activeDetailCategory = activeDetailCategory,
-                onSelectDetailCategory = { activeDetailCategory = it },
-                onEditProfileClick = { setEditingMode(true) },
+            OutlinedTextField(
+                value = phone,
+                onValueChange = { phone = it },
+                singleLine = true,
+                label = { Text("Phone", fontFamily = hindSiliguri) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("profile_phone_input"),
             )
+
+            Text(
+                text = "Department",
+                fontFamily = hindSiliguri,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                RoutineRules.ALL_TEACHER_DEPARTMENTS.forEach { dept ->
+                    MinimalChip(
+                        label = dept,
+                        selected = department == dept,
+                        hindSiliguri = hindSiliguri,
+                        onClick = { department = dept },
+                    )
+                }
+            }
+            Text(
+                text = "Shift",
+                fontFamily = hindSiliguri,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(RoutineRules.SHIFT_1, RoutineRules.SHIFT_2).forEach { item ->
+                    MinimalChip(
+                        label = item,
+                        selected = shift == item,
+                        hindSiliguri = hindSiliguri,
+                        onClick = { shift = item },
+                    )
+                }
+            }
+
+            Button(
+                onClick = { save() },
+                enabled = !isSaving,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("profile_save_button"),
+            ) {
+                Text(if (isSaving) "Saving..." else "Save", fontFamily = hindSiliguri)
+            }
+
+            if (onOpenTeachingPrefs != null) {
+                TextButton(onClick = onOpenTeachingPrefs) {
+                    Text("My preferences", fontFamily = hindSiliguri)
+                }
+            }
+            if (role == UserRole.TEACHER && cleanEmail.isNotBlank()) {
+                TextButton(onClick = { showPasswordDialog = true }) {
+                    Text(
+                        if (hasPassword) "Change password" else "Set password",
+                        fontFamily = hindSiliguri,
+                    )
+                }
+            }
         }
     }
 
     if (showPasswordDialog && role == UserRole.TEACHER && cleanEmail.isNotBlank()) {
         LoginPasswordSetupDialog(
             email = cleanEmail,
-            hasExistingPassword = hasLoginPassword,
+            hasExistingPassword = hasPassword,
             isOnboardingPrompt = false,
             isDark = isDark,
             hindSiliguri = hindSiliguri,
             onSuccess = {
-                hasLoginPassword = true
                 showPasswordDialog = false
+                hasPassword = true
             },
             onDismiss = { showPasswordDialog = false },
         )
     }
 }
 
-/**
- * Facebook-inspired strictly read-only profile layout.
- */
-@Composable
-internal fun FacebookProfileContent(
-    profile: StudentProfile,
-    photoUrl: String?,
-    coverPhotoUrl: String?,
-    fallbackName: String,
-    cleanEmail: String,
-    role: UserRole,
-    isOwnProfile: Boolean = true,
-    isLoading: Boolean = false,
-    isDark: Boolean,
-    hindSiliguri: FontFamily,
-    topContentPadding: Dp = 0.dp,
-    activeDetailCategory: String? = null,
-    onSelectDetailCategory: (String?) -> Unit = {},
-    onEditProfileClick: (() -> Unit)? = null,
-) {
-    val cs = MaterialTheme.colorScheme
-    val isBengali = LocalAppLanguage.current == AppLanguage.BENGALI
-    val displayName = profile.name.ifBlank { fallbackName }
-        .ifBlank { cleanEmail.substringBefore("@") }
-        .ifBlank { role.defaultName }
-
-    val profileAccent = KlassFeaturePalette.routine(isDark)
-    val routineAccent = KlassFeaturePalette.routine(isDark)
-    val primaryAccent = profileAccent.primary
-
-    val currentLang = LocalAppLanguage.current
-    val roleCategoryLine = remember(role, profile, isBengali, currentLang) {
-        val roleText = when (role) {
-            UserRole.STUDENT -> "শিক্ষার্থী".localized(currentLang)
-            UserRole.TEACHER -> "শিক্ষক".localized(currentLang)
-            UserRole.ADMIN -> "এডমিন".localized(currentLang)
-        }
-        val deptShort = RoutineRules.normalizeDepartmentShort(profile.department)
-        val semShort = if (role == UserRole.STUDENT && profile.semester.isNotBlank() && !profile.semester.contains("৮ম") && !profile.semester.startsWith("8")) {
-            profile.semester.localized(currentLang)
-        } else {
-            ""
-        }
-        listOf(roleText, deptShort, semShort).filter { it.isNotBlank() }.joinToString(" • ")
-    }
-
-    val dobDisplay = formatProfileDob(profile.dob, isBengali)
-    val emailDisplay = profile.contactEmail.ifBlank { cleanEmail }
-
-    fun privacyOf(key: String): ProfilePrivacy =
-        profile.fieldPrivacy[key] ?: defaultProfileFieldPrivacy(key, role)
-
-    val academicFields = buildList {
-        if (role != UserRole.ADMIN) {
-            val deptValue = if (profile.department == "নন টেক") "নন টেক".localized() else profile.department
-            if (deptValue.isNotBlank() && canViewerSeeProfileField("department", profile, role, isOwnProfile)) {
-                add(GoogleContactField("department", "Department".localized(), deptValue, false, GraduationCapIcon, privacy = privacyOf("department")))
-            }
-            if (role == UserRole.STUDENT && canViewerSeeProfileField("semester", profile, role, isOwnProfile)) {
-                val isValidSem = profile.semester.isNotBlank() && !profile.semester.contains("৮ম") && !profile.semester.startsWith("8")
-                if (isValidSem) add(GoogleContactField("semester", "সেমিস্টার".localized(), profile.semester.localized(), false, LayerGroupIcon, privacy = privacyOf("semester")))
-            }
-            if (profile.shift.isNotBlank() && canViewerSeeProfileField("shift", profile, role, isOwnProfile)) {
-                add(GoogleContactField("shift", "শিফট".localized(), profile.shift.localized(), false, ClockIcon, privacy = privacyOf("shift")))
-            }
-            if (role == UserRole.STUDENT) {
-                if (profile.section.isNotBlank() && canViewerSeeProfileField("section", profile, role, isOwnProfile)) {
-                    add(GoogleContactField("section", "সেকশন (Section)".localized(), profile.section, false, UsersRectangleIcon, privacy = privacyOf("section")))
-                }
-                if (profile.rollNumber.isNotBlank() && canViewerSeeProfileField("roll", profile, role, isOwnProfile)) {
-                    add(GoogleContactField("roll", "বোর্ড রোল নম্বর (Roll)".localized(), profile.rollNumber, false, IdCardIcon, privacy = privacyOf("roll")))
-                }
-                if (profile.registrationNumber.isNotBlank() && canViewerSeeProfileField("registration", profile, role, isOwnProfile)) {
-                    add(GoogleContactField("registration", "রেজিস্ট্রেশন নম্বর (Registration)".localized(), profile.registrationNumber, false, FileLinesIcon, privacy = privacyOf("registration")))
-                }
-            }
-        }
-    }
-
-    val contactFields = buildList {
-        if (profile.phone.isNotBlank() && canViewerSeeProfileField("phone", profile, role, isOwnProfile)) {
-            add(GoogleContactField("phone", "মোবাইল নম্বর".localized(), profile.phone, false, PhoneSolidIcon, actionType = ProfileFieldActionType.PHONE, privacy = privacyOf("phone")))
-        }
-        if (emailDisplay.isNotBlank() && canViewerSeeProfileField("contact_email", profile, role, isOwnProfile)) {
-            add(GoogleContactField("contact_email", "ইমেল ঠিকানা".localized(), emailDisplay, false, EnvelopeSolidIcon, actionType = ProfileFieldActionType.EMAIL, privacy = privacyOf("contact_email")))
-        }
-        // Approved profile structure: contact shows phone + email only —
-        // no address lines on the profile view.
-    }
-
-    val personalFields = buildList {
-        // Admins keep only name + phone + auth email: no personal details.
-        if (role != UserRole.ADMIN && profile.bloodGroup.isNotBlank() && canViewerSeeProfileField("blood_group", profile, role, isOwnProfile)) {
-            add(GoogleContactField("blood_group", "রক্তের গ্রুপ".localized(), profile.bloodGroup, false, DropletIcon, isHighlight = true, privacy = privacyOf("blood_group")))
-        }
-        if (role != UserRole.ADMIN && dobDisplay.isNotBlank() && canViewerSeeProfileField("dob", profile, role, isOwnProfile)) {
-            add(GoogleContactField("dob", "জন্ম তারিখ".localized(), dobDisplay, false, CalendarDaysIcon, privacy = privacyOf("dob")))
-        }
-        if (role != UserRole.ADMIN && profile.gender.isNotBlank() && canViewerSeeProfileField("gender", profile, role, isOwnProfile)) {
-            add(GoogleContactField("gender", "লিঙ্গ".localized(), profile.gender.localized(), false, VenusMarsIcon, privacy = privacyOf("gender")))
-        }
-        if (role != UserRole.ADMIN && profile.religion.isNotBlank() && canViewerSeeProfileField("religion", profile, role, isOwnProfile)) {
-            add(GoogleContactField("religion", "ধর্ম".localized(), profile.religion.localized(), false, PrayingHandsIcon, privacy = privacyOf("religion")))
-        }
-        if (role != UserRole.ADMIN && profile.maritalStatus.isNotBlank() && canViewerSeeProfileField("marital_status", profile, role, isOwnProfile)) {
-            add(GoogleContactField("marital_status", "বৈবাহিক অবস্থা".localized(), profile.maritalStatus.localized(), false, RingIcon, privacy = privacyOf("marital_status")))
-        }
-    }
-    val avatarSize = 96.dp
-
-    MinimalBackdrop(isDark = isDark, focusAccent = profileAccent.primary) {
-        if (isLoading) {
-            KlassProfileSkeleton(
-                isDark = isDark,
-                topContentPadding = topContentPadding,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .widthIn(max = 780.dp)
-                    .align(Alignment.TopCenter)
-                    .testTag("profile_skeleton_loader"),
-            )
-            return@MinimalBackdrop
-        }
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .widthIn(max = 780.dp)
-                    .verticalScroll(rememberScrollState())
-                    .navigationBarsPadding()
-                    .padding(bottom = 32.dp),
-            ) {
-                if (topContentPadding > 0.dp) {
-                    Spacer(modifier = Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
-                    Spacer(modifier = Modifier.height(topContentPadding))
-                }
-
-                    // Centered 96dp circular Profile Picture (strictly read-only)
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.CenterHorizontally)
-                            .statusBarsPadding()
-                            .size(avatarSize)
-                            .padding(top = 24.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = cs.surfaceContainerHigh,
-                            border = BorderStroke(3.dp, cs.background),
-                            shadowElevation = 0.dp,
-                            tonalElevation = 0.dp,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .testTag("profile_avatar_view"),
-                        ) {
-                            val resolvedModel = resolveProfileImageModel(photoUrl)
-                            if (resolvedModel != null) {
-                                AsyncImage(
-                                    model = resolvedModel,
-                                    contentDescription = displayName,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .clip(CircleShape),
-                                )
-                            } else {
-                                DynamicAvatar(
-                                    seed = cleanEmail.ifBlank { displayName },
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .clip(CircleShape),
-                                )
-                            }
-                        }
-                    }
-
-                // Minimal identity block: name, role and bio on plain background
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(cs.background)
-                        .padding(horizontal = 16.dp)
-                        .padding(top = 4.dp, bottom = 14.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    // Centered Name + Verified Badge
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            text = displayName,
-                            color = cs.onSurface,
-                            fontSize = 24.sp,
-                            lineHeight = 30.sp,
-                            fontFamily = hindSiliguri,
-                            fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Center,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Surface(
-                            shape = CircleShape,
-                            color = profileAccent.softTint,
-                            border = BorderStroke(0.75.dp, profileAccent.borderTint),
-                            modifier = Modifier.size(21.dp),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = CheckIcon,
-                                    contentDescription = null,
-                                    tint = primaryAccent,
-                                    modifier = Modifier.size(11.dp),
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(3.dp))
-
-                    // Category / Role subtitle
-                    Text(
-                        text = roleCategoryLine,
-                        color = cs.onSurfaceVariant,
-                        fontSize = 14.5.sp,
-                        fontFamily = hindSiliguri,
-                        fontWeight = FontWeight.Medium,
-                        textAlign = TextAlign.Center,
-                    )
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    // Centered Bio (admins keep only name + phone + auth email)
-                    if (role != UserRole.ADMIN && profile.bio.isNotBlank() && canViewerSeeProfileField("bio", profile, role, isOwnProfile)) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = profile.bio,
-                            color = cs.onSurface,
-                            fontSize = 14.5.sp,
-                            lineHeight = 20.sp,
-                            fontFamily = hindSiliguri,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(horizontal = 12.dp),
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    // The former About tab is replaced by the profile edit action.
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (isOwnProfile && onEditProfileClick != null) {
-                            Surface(
-                                onClick = onEditProfileClick,
-                                shape = CircleShape,
-                                color = profileAccent.softTint,
-                                border = BorderStroke(0.75.dp, profileAccent.borderTint),
-                                shadowElevation = 0.dp,
-                                modifier = Modifier
-                                    .height(48.dp)
-                                    .testTag("profile_cta_edit_button"),
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 16.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = EditIcon,
-                                        contentDescription = null,
-                                        tint = primaryAccent,
-                                        modifier = Modifier.size(15.dp),
-                                    )
-                                    Text(
-                                        text = "প্রোফাইল এডিট".localized(),
-                                        color = primaryAccent,
-                                        fontSize = 14.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontFamily = hindSiliguri,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // ── TAB CONTENT (STRICTLY READ-ONLY) ──
-                val hasAnyVisible = academicFields.isNotEmpty() || contactFields.isNotEmpty() || personalFields.isNotEmpty()
-
-                if (hasAnyVisible) {
-                    ProfileAllDetailsSections(
-                        academicFields = academicFields,
-                        contactFields = contactFields,
-                        personalFields = personalFields,
-                        isOwnProfile = isOwnProfile,
-                        isDark = isDark,
-                        hindSiliguri = hindSiliguri,
-                    )
-                } else {
-                    Spacer(Modifier.height(28.dp))
-                    Box(modifier = Modifier.padding(horizontal = 16.dp)) {
-                        KlassEmptyState(
-                            icon = LockIcon,
-                            title = "তথ্য সম্পূর্ণ নয়".localized(),
-                            subtitle = (if (isOwnProfile) "Tap Edit Profile above to add information." else "No visible profile details for your privacy level.").localized(),
-                            accent = profileAccent.primary,
-                            isDark = isDark,
-                            hindSiliguri = hindSiliguri,
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-
-    AnimatedVisibility(
-        visible = activeDetailCategory != null,
-        enter = fadeIn(tween(200)) + slideInVertically(tween(240)) { it / 8 },
-        exit = fadeOut(tween(180)) + slideOutVertically(tween(200)) { it / 8 },
-        modifier = Modifier
-            .fillMaxSize()
-            .zIndex(80f),
-    ) {
-        val cat = activeDetailCategory
-        val fieldsToShow = when (cat) {
-            "Academic" -> academicFields
-            "Contact" -> contactFields
-            "Personal" -> personalFields
-            else -> emptyList()
-        }
-        val sheetIcon = when (cat) {
-            "Academic" -> GraduationCapIcon
-            "Contact" -> PhoneSolidIcon
-            else -> PersonIcon
-        }
-        val sheetAccent = when (cat) {
-            "Academic" -> KlassFeaturePalette.routine(isDark).primary
-            "Contact" -> KlassFeaturePalette.routine(isDark).primary
-            else -> KlassFeaturePalette.routine(isDark).primary
-        }
-        if (cat != null) {
-            ProfileDetailsSubScreen(
-                title = cat.localized(),
-                icon = sheetIcon,
-                accent = sheetAccent,
-                fields = fieldsToShow,
-                isDark = isDark,
-                hindSiliguri = hindSiliguri,
-                onBack = { onSelectDetailCategory(null) },
-            )
-        }
-    }
-}
-
-@Composable
-private fun ProfileAllDetailsSections(
-    academicFields: List<GoogleContactField>,
-    contactFields: List<GoogleContactField>,
-    personalFields: List<GoogleContactField>,
-    isOwnProfile: Boolean,
-    isDark: Boolean,
-    hindSiliguri: FontFamily,
-) {
-    val cs = MaterialTheme.colorScheme
-    val uriHandler = LocalUriHandler.current
-    val bloodAccent = KlassFeaturePalette.blood(isDark)
-
-    fun handleFieldTap(field: GoogleContactField) {
-        when (field.actionType) {
-            ProfileFieldActionType.PHONE -> openPhoneDialer(field.value)
-            ProfileFieldActionType.EMAIL -> runCatching { uriHandler.openUri("mailto:${field.value}") }
-                .onFailure {
-                    copyTextToClipboard(field.value, field.label)
-                    showToast("কপি করা হয়েছে!".localized())
-                }
-            ProfileFieldActionType.NONE -> {
-                copyTextToClipboard(field.value, field.label)
-                showToast("কপি করা হয়েছে!".localized())
-            }
-        }
-    }
-
-    @Composable
-    fun visualFieldGrid(
-        fields: List<GoogleContactField>,
-        accentFor: (GoogleContactField) -> Color,
-    ) {
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val cols = if (maxWidth >= 560.dp) 2 else 1
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 8.dp),
-            ) {
-                fields.chunked(cols).forEach { pair ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        pair.forEach { field ->
-                            VisualFieldTile(
-                                icon = field.icon,
-                                label = field.label,
-                                value = field.value,
-                                accent = accentFor(field),
-                                isDark = isDark,
-                                hindSiliguri = hindSiliguri,
-                                trailingContent = if (isOwnProfile) {
-                                    { ProfileFieldPrivacyTinyIcon(field.privacy, cs.onSurfaceVariant) }
-                                } else null,
-                                modifier = Modifier.weight(1f),
-                                onClick = { handleFieldTap(field) },
-                            )
-                        }
-                        if (pair.size == 1) {
-                            Spacer(modifier = Modifier.weight(1f))
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    if (academicFields.isNotEmpty()) {
-        Spacer(Modifier.height(28.dp))
-        ProSectionLabel(
-            title = "Academic".localized(),
-            accent = KlassFeaturePalette.routine(isDark).primary,
-            hindSiliguri = hindSiliguri,
-        )
-        visualFieldGrid(academicFields) { KlassFeaturePalette.routine(isDark).primary }
-    }
-
-    if (contactFields.isNotEmpty()) {
-        Spacer(Modifier.height(28.dp))
-        ProSectionLabel(
-            title = "Contact".localized(),
-            accent = KlassFeaturePalette.routine(isDark).primary,
-            hindSiliguri = hindSiliguri,
-        )
-        visualFieldGrid(contactFields) { KlassFeaturePalette.routine(isDark).primary }
-    }
-
-    if (personalFields.isNotEmpty()) {
-        Spacer(Modifier.height(28.dp))
-        ProSectionLabel(
-            title = "Personal".localized(),
-            accent = KlassFeaturePalette.routine(isDark).primary,
-            hindSiliguri = hindSiliguri,
-        )
-        visualFieldGrid(personalFields) { field ->
-            if (field.isHighlight) bloodAccent.primary else KlassFeaturePalette.routine(isDark).primary
-        }
-    }
-}
-
-@Composable
-private fun ProfileFieldPrivacyTinyIcon(
-    privacy: ProfilePrivacy,
-    tint: Color,
-) {
-    Icon(
-        imageVector = when (privacy) {
-            ProfilePrivacy.PUBLIC -> LanguageGlobeIcon
-            ProfilePrivacy.PRIVATE -> LockIcon
-        },
-        contentDescription = privacy.labelBn.localized(),
-        tint = tint.copy(alpha = 0.72f),
-        modifier = Modifier.size(15.dp),
-    )
-}
-
-@Composable
-private fun ProfileDetailsSubScreen(
-    title: String,
-    icon: ImageVector,
-    accent: Color,
-    fields: List<GoogleContactField>,
-    isDark: Boolean,
-    hindSiliguri: FontFamily,
-    onBack: () -> Unit,
-) {
-    val uriHandler = LocalUriHandler.current
-
-    MinimalFullScreenSheet(
-        title = title,
-        subtitle = "${fields.size} টি তথ্য",
-        levelLabel = "প্রোফাইল • বিবরণ",
-        icon = icon,
-        accent = accent,
-        isDark = isDark,
-        hindSiliguri = hindSiliguri,
-        onDismiss = onBack,
-        closeTestTag = "profile_details_back_button",
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(bottom = 28.dp),
-        ) {
-            Spacer(modifier = Modifier.height(10.dp))
-            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                val cols = if (maxWidth >= 560.dp) 2 else 1
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 8.dp),
-                ) {
-                    fields.chunked(cols).forEach { pair ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            pair.forEach { field ->
-                                val rowAccent = if (field.isHighlight) KlassFeaturePalette.blood(isDark).primary else accent
-                                VisualFieldTile(
-                                    icon = field.icon,
-                                    label = field.label,
-                                    value = field.value,
-                                    accent = rowAccent,
-                                    isDark = isDark,
-                                    hindSiliguri = hindSiliguri,
-                                    modifier = Modifier.weight(1f),
-                                    onClick = {
-                                        when (field.actionType) {
-                                            ProfileFieldActionType.PHONE -> openPhoneDialer(field.value)
-                                            ProfileFieldActionType.EMAIL -> runCatching { uriHandler.openUri("mailto:${field.value}") }
-                                                .onFailure {
-                                                    copyTextToClipboard(field.value, field.label)
-                                                    showToast("কপি করা হয়েছে!".localized())
-                                                }
-                                            ProfileFieldActionType.NONE -> {
-                                                copyTextToClipboard(field.value, field.label)
-                                                showToast("কপি করা হয়েছে!".localized())
-                                            }
-                                        }
-                                    },
-                                )
-                            }
-                            if (pair.size == 1) {
-                                Spacer(modifier = Modifier.weight(1f))
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun GuestSignInPrompt(
-    isDark: Boolean,
-    hindSiliguri: FontFamily,
-    onSignInClick: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val profileAccent = KlassFeaturePalette.routine(isDark)
-    MinimalBackdrop(isDark = isDark, focusAccent = profileAccent.primary) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 24.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 380.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = profileAccent.softTint,
-                    border = BorderStroke(1.25.dp, profileAccent.borderTint),
-                    modifier = Modifier.size(76.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = PersonIcon,
-                            contentDescription = null,
-                            tint = profileAccent.primary,
-                            modifier = Modifier.size(36.dp),
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Text(
-                    text = "Sign in to Klass".localized(),
-                    color = cs.onSurface,
-                    fontSize = 23.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = hindSiliguri,
-                    textAlign = TextAlign.Center,
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Text(
-                    text = "View your class routine, profile, and automatic class reminders.".localized(),
-                    color = cs.onSurfaceVariant,
-                    fontSize = 16.sp,
-                    lineHeight = 22.sp,
-                    fontFamily = hindSiliguri,
-                    textAlign = TextAlign.Center,
-                )
-
-                Spacer(modifier = Modifier.height(24.dp))
-
-                KlassPrimaryButton(
-                    text = "সাইন ইন করুন".localized(),
-                    hindSiliguri = hindSiliguri,
-                    isDark = isDark,
-                    customPrimaryColor = profileAccent.primary,
-                    height = 50.dp,
-                    cornerRadius = 25.dp,
-                    testTag = "guest_sign_in_button",
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = onSignInClick,
-                )
-            }
-        }
-    }
-}
-
+/** Set / change the teacher email-login password. */
 @Composable
 internal fun LoginPasswordSetupDialog(
     email: String,
@@ -1033,131 +327,35 @@ internal fun LoginPasswordSetupDialog(
     onSuccess: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
-    val currentLang = LocalAppLanguage.current
     val scope = rememberCoroutineScope()
-    val accent = KlassFeaturePalette.routine(isDark)
-    val errorAccent = KlassFeaturePalette.error(isDark)
-    val okAccent = KlassFeaturePalette.success(isDark)
-
     var currentPassword by remember { mutableStateOf("") }
     var newPassword by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
-    var showCurrentPw by remember { mutableStateOf(false) }
-    var showNewPw by remember { mutableStateOf(false) }
-    var showConfirmPw by remember { mutableStateOf(false) }
+    var showPasswords by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var isSaving by remember { mutableStateOf(false) }
-
-    val strengthEval = remember(newPassword, email) {
+    val strength = remember(newPassword, email) {
         evaluatePasswordStrength(newPassword, email)
-    }
-    val strengthTargetColor = when (strengthEval.level) {
-        PasswordStrengthLevel.EMPTY -> cs.onSurfaceVariant.copy(alpha = 0.45f)
-        PasswordStrengthLevel.WEAK -> Color(0xFFEF4444)
-        PasswordStrengthLevel.FAIR -> Color(0xFFF59E0B)
-        PasswordStrengthLevel.GOOD -> Color(0xFF3B82F6)
-        PasswordStrengthLevel.STRONG -> Color(0xFF10B981)
-    }
-    val strengthColor by animateColorAsState(
-        targetValue = strengthTargetColor,
-        animationSpec = tween(220),
-        label = "pw_strength_color",
-    )
-    val strengthLabel = when (strengthEval.level) {
-        PasswordStrengthLevel.EMPTY -> "খুবই দুর্বল".localized()
-        PasswordStrengthLevel.WEAK -> "দুর্বল".localized()
-        PasswordStrengthLevel.FAIR -> "মাঝারি".localized()
-        PasswordStrengthLevel.GOOD -> "ভালো".localized()
-        PasswordStrengthLevel.STRONG -> "শক্তিশালী".localized()
-    }
-
-    val confirmMatches = confirmPassword.isNotEmpty() && newPassword == confirmPassword
-    val confirmMismatched = confirmPassword.isNotEmpty() && newPassword != confirmPassword
-
-    val panelSurface = cs.surfaceContainerLow
-    val borderSubtle = cs.outlineVariant
-
-    val screenTitle = if (hasExistingPassword) {
-        "পাসওয়ার্ড পরিবর্তন করুন".localized()
-    } else {
-        "পাসওয়ার্ড সেট করুন".localized()
-    }
-    val screenDesc = if (hasExistingPassword) {
-        "নিরাপত্তার জন্য বর্তমান পাসওয়ার্ড যাচাই করে নতুন শক্তিশালী পাসওয়ার্ড সেট করুন।".localized()
-    } else {
-        "পরবর্তীতে ইমেইল ও পাসওয়ার্ড দিয়ে সরাসরি লগইন করতে একটি শক্তিশালী পাসওয়ার্ড সেট করুন।".localized()
     }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .zIndex(95f),
+            .testTag("password_setup_dialog"),
     ) {
-        MinimalFullScreenSheet(
-            title = screenTitle,
-            subtitle = email.ifBlank { "সুরক্ষিত অ্যাকাউন্ট".localized() },
-            levelLabel = "সুরক্ষিত অ্যাকাউন্ট".localized(),
-            icon = LockIcon,
-            accent = accent.primary,
-            isDark = isDark,
-            hindSiliguri = hindSiliguri,
-            onDismiss = onDismiss,
-            dismissEnabled = !isSaving,
-            closeTestTag = "password_setup_close_button",
-            maxContentWidth = 640.dp,
-            headerActions = {
-                HeaderSavePillButton(
-                    text = if (isSaving) "..." else "সংরক্ষণ".localized(),
-                    accent = accent.primary,
-                    isDark = isDark,
-                    hindSiliguri = hindSiliguri,
-                    isLoading = isSaving,
-                    enabled = !isSaving && (!hasExistingPassword || currentPassword.isNotBlank()) && validateLoginPassword(newPassword, confirmPassword, email) == null,
-                    testTag = "password_setup_save_button",
-                    onClick = {
-                        if (hasExistingPassword && currentPassword.isBlank()) {
-                            errorMsg = "বর্তমান পাসওয়ার্ডটি লিখুন"
-                            return@HeaderSavePillButton
-                        }
-                        val validation = validateLoginPassword(newPassword, confirmPassword, email)
-                        if (validation != null) {
-                            errorMsg = validation
-                            return@HeaderSavePillButton
-                        }
-                        isSaving = true
-                        scope.launch {
-                            val res = RoleConfig.saveLoginPassword(
-                                email = email,
-                                newPassword = newPassword,
-                                currentPassword = if (hasExistingPassword) currentPassword else null,
-                            )
-                            isSaving = false
-                            if (res.isSuccess) {
-                                showToast("পাসওয়ার্ড সফলভাবে সংরক্ষিত হয়েছে!".localized(currentLang))
-                                onSuccess()
-                            } else {
-                                errorMsg = res.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
-                                    ?: "পাসওয়ার্ড সংরক্ষণ ব্যর্থ হয়েছে। আবার চেষ্টা করুন।"
-                            }
-                        }
-                    },
-                )
-            },
-        ) {
+        MinimalScreenColumn {
             Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 18.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
             ) {
                 Text(
-                    text = screenDesc,
-                    color = cs.onSurfaceVariant,
-                    fontSize = 13.5.sp,
-                    lineHeight = 19.sp,
+                    text = if (hasExistingPassword) "Change password" else "Set password",
                     fontFamily = hindSiliguri,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
                 )
                 if (hasExistingPassword) {
                     OutlinedTextField(
@@ -1168,48 +366,18 @@ internal fun LoginPasswordSetupDialog(
                         },
                         singleLine = true,
                         enabled = !isSaving,
-                        label = { Text("বর্তমান পাসওয়ার্ড".localized(), fontFamily = hindSiliguri, fontSize = 13.5.sp) },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = LockIcon,
-                                contentDescription = null,
-                                tint = cs.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp),
-                            )
+                        label = { Text("Current password", fontFamily = hindSiliguri) },
+                        visualTransformation = if (showPasswords) {
+                            VisualTransformation.None
+                        } else {
+                            PasswordVisualTransformation()
                         },
-                        visualTransformation = if (showCurrentPw) VisualTransformation.None else PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Password,
-                            imeAction = ImeAction.Next,
-                        ),
-                        trailingIcon = {
-                            IconButton(
-                                onClick = { showCurrentPw = !showCurrentPw },
-                                modifier = Modifier.testTag("password_setup_toggle_current"),
-                            ) {
-                                Icon(
-                                    imageVector = if (showCurrentPw) EyeOffIcon else EyeIcon,
-                                    contentDescription = if (showCurrentPw) "Hide password" else "Show password",
-                                    tint = cs.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        },
-                        textStyle = TextStyle(fontFamily = hindSiliguri, fontSize = 15.sp),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = accent.primary,
-                            unfocusedBorderColor = borderSubtle,
-                            focusedLabelColor = accent.primary,
-                            focusedContainerColor = panelSurface.copy(alpha = 0.55f),
-                            unfocusedContainerColor = panelSurface.copy(alpha = 0.45f),
-                        ),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("password_setup_current_input"),
                     )
                 }
-
                 OutlinedTextField(
                     value = newPassword,
                     onValueChange = {
@@ -1218,172 +386,31 @@ internal fun LoginPasswordSetupDialog(
                     },
                     singleLine = true,
                     enabled = !isSaving,
-                    label = { Text("নতুন পাসওয়ার্ড".localized(), fontFamily = hindSiliguri, fontSize = 13.5.sp) },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = ShieldIcon,
-                            contentDescription = null,
-                            tint = if (newPassword.isEmpty()) cs.onSurfaceVariant else strengthColor,
-                            modifier = Modifier.size(18.dp),
-                        )
+                    label = { Text("New password", fontFamily = hindSiliguri) },
+                    visualTransformation = if (showPasswords) {
+                        VisualTransformation.None
+                    } else {
+                        PasswordVisualTransformation()
                     },
-                    visualTransformation = if (showNewPw) VisualTransformation.None else PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Password,
-                        imeAction = ImeAction.Next,
-                    ),
-                    trailingIcon = {
-                        IconButton(
-                            onClick = { showNewPw = !showNewPw },
-                            modifier = Modifier.testTag("password_setup_toggle_new"),
-                        ) {
-                            Icon(
-                                imageVector = if (showNewPw) EyeOffIcon else EyeIcon,
-                                contentDescription = if (showNewPw) "Hide password" else "Show password",
-                                tint = cs.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    },
-                    textStyle = TextStyle(fontFamily = hindSiliguri, fontSize = 15.sp),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = if (newPassword.isEmpty()) accent.primary else strengthColor,
-                        unfocusedBorderColor = if (newPassword.isEmpty()) borderSubtle else strengthColor.copy(alpha = 0.6f),
-                        focusedLabelColor = accent.primary,
-                        focusedContainerColor = panelSurface.copy(alpha = 0.55f),
-                        unfocusedContainerColor = panelSurface.copy(alpha = 0.45f),
-                    ),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("password_setup_new_input"),
                 )
-
-                // Password strength: plain rows, no card.
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("password_strength_card")
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                text = "পাসওয়ার্ডের শক্তি".localized(),
-                                fontFamily = hindSiliguri,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = cs.onSurfaceVariant,
-                            )
-
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = strengthColor.copy(alpha = 0.15f),
-                                border = BorderStroke(1.dp, strengthColor.copy(alpha = 0.4f)),
-                            ) {
-                                Text(
-                                    text = if (newPassword.isEmpty()) "—" else strengthLabel,
-                                    fontFamily = hindSiliguri,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = strengthColor,
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 2.dp),
-                                )
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            for (segment in 1..4) {
-                                val filled = newPassword.isNotEmpty() && strengthEval.score >= segment
-                                val barColor by animateColorAsState(
-                                    targetValue = if (filled) {
-                                        strengthColor
-                                    } else {
-                                        cs.onSurface.copy(alpha = if (isDark) 0.10f else 0.08f)
-                                    },
-                                    animationSpec = tween(220),
-                                    label = "pw_seg_$segment",
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(6.dp)
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .background(barColor),
-                                )
-                            }
-                        }
-
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                PasswordCriterionChip(
-                                    label = "৮+ অক্ষর".localized(),
-                                    met = strengthEval.hasMinLength,
-                                    isDark = isDark,
-                                    hindSiliguri = hindSiliguri,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                PasswordCriterionChip(
-                                    label = "A-Z ও a-z".localized(),
-                                    met = strengthEval.hasUppercase && strengthEval.hasLowercase,
-                                    isDark = isDark,
-                                    hindSiliguri = hindSiliguri,
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                PasswordCriterionChip(
-                                    label = "০-৯ সংখ্যা".localized(),
-                                    met = strengthEval.hasDigit,
-                                    isDark = isDark,
-                                    hindSiliguri = hindSiliguri,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                PasswordCriterionChip(
-                                    label = "@#$ চিহ্ন".localized(),
-                                    met = strengthEval.hasSpecialChar,
-                                    isDark = isDark,
-                                    hindSiliguri = hindSiliguri,
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                        }
-
-                        if (newPassword.isNotEmpty() && (!strengthEval.hasNoWhitespace || !strengthEval.notCommonOrEmailDerived)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Icon(
-                                    imageVector = WarningIcon,
-                                    contentDescription = null,
-                                    tint = Color(0xFFF59E0B),
-                                    modifier = Modifier.size(14.dp),
-                                )
-                                Text(
-                                    text = "সতর্কতা: পাসওয়ার্ডে স্পেস, ইমেইলের অংশ বা সহজ প্যাটার্ন ব্যবহার করবেন না।".localized(),
-                                    fontFamily = hindSiliguri,
-                                    fontSize = 11.5.sp,
-                                    lineHeight = 15.sp,
-                                    color = Color(0xFFD97706),
-                                )
-                            }
-                        }
-                    }
-
+                if (newPassword.isNotEmpty()) {
+                    Text(
+                        text = when (strength.level) {
+                            PasswordStrengthLevel.EMPTY -> ""
+                            PasswordStrengthLevel.WEAK -> "Weak"
+                            PasswordStrengthLevel.FAIR -> "Fair"
+                            PasswordStrengthLevel.GOOD -> "Good"
+                            PasswordStrengthLevel.STRONG -> "Strong"
+                        },
+                        fontFamily = hindSiliguri,
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 OutlinedTextField(
                     value = confirmPassword,
                     onValueChange = {
@@ -1392,209 +419,69 @@ internal fun LoginPasswordSetupDialog(
                     },
                     singleLine = true,
                     enabled = !isSaving,
-                    label = { Text("পাসওয়ার্ড নিশ্চিত করুন".localized(), fontFamily = hindSiliguri, fontSize = 13.5.sp) },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = if (confirmMatches) CheckIcon else LockIcon,
-                            contentDescription = null,
-                            tint = when {
-                                confirmMatches -> okAccent.primary
-                                confirmMismatched -> errorAccent.primary
-                                else -> cs.onSurfaceVariant
-                            },
-                            modifier = Modifier.size(18.dp),
-                        )
+                    label = { Text("Confirm password", fontFamily = hindSiliguri) },
+                    visualTransformation = if (showPasswords) {
+                        VisualTransformation.None
+                    } else {
+                        PasswordVisualTransformation()
                     },
-                    visualTransformation = if (showConfirmPw) VisualTransformation.None else PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Password,
-                        imeAction = ImeAction.Done,
-                    ),
-                    trailingIcon = {
-                        IconButton(
-                            onClick = { showConfirmPw = !showConfirmPw },
-                            modifier = Modifier.testTag("password_setup_toggle_confirm"),
-                        ) {
-                            Icon(
-                                imageVector = if (showConfirmPw) EyeOffIcon else EyeIcon,
-                                contentDescription = if (showConfirmPw) "Hide password" else "Show password",
-                                tint = cs.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    },
-                    supportingText = if (confirmMatches || confirmMismatched) {
-                        {
-                            Text(
-                                text = if (confirmMatches) {
-                                    "মিলেছে".localized()
-                                } else {
-                                    "পাসওয়ার্ড মিলছে না".localized()
-                                },
-                                fontFamily = hindSiliguri,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (confirmMatches) okAccent.primary else errorAccent.primary,
-                            )
-                        }
-                    } else null,
-                    textStyle = TextStyle(fontFamily = hindSiliguri, fontSize = 15.sp),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = when {
-                            confirmMatches -> okAccent.primary
-                            confirmMismatched -> errorAccent.primary
-                            else -> accent.primary
-                        },
-                        unfocusedBorderColor = when {
-                            confirmMatches -> okAccent.primary.copy(alpha = 0.65f)
-                            confirmMismatched -> errorAccent.primary.copy(alpha = 0.7f)
-                            else -> borderSubtle
-                        },
-                        focusedLabelColor = accent.primary,
-                        focusedContainerColor = panelSurface.copy(alpha = 0.55f),
-                        unfocusedContainerColor = panelSurface.copy(alpha = 0.45f),
-                    ),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("password_setup_confirm_input"),
                 )
-
-                errorMsg?.let { err ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(
-                            imageVector = WarningIcon,
-                            contentDescription = null,
-                            tint = errorAccent.primary,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Text(
-                            text = err.localized(),
-                            fontFamily = hindSiliguri,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = errorAccent.primary,
-                        )
-                    }
-                }
-
-                if (isOnboardingPrompt) {
-                    OutlinedButton(
-                        onClick = onDismiss,
-                        enabled = !isSaving,
-                        shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(1.dp, borderSubtle),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(44.dp)
-                            .testTag("password_setup_skip_button"),
-                    ) {
-                        Text(
-                            text = "পরে করব".localized(),
-                            fontFamily = hindSiliguri,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 14.sp,
-                            color = cs.onSurfaceVariant,
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = ShieldIcon,
-                        contentDescription = null,
-                        tint = okAccent.primary.copy(alpha = 0.85f),
-                        modifier = Modifier.size(12.dp),
-                    )
-                    Spacer(modifier = Modifier.width(5.dp))
+                TextButton(onClick = { showPasswords = !showPasswords }) {
                     Text(
-                        text = "Firebase Authentication দিয়ে সুরক্ষিত".localized(),
+                        if (showPasswords) "Hide passwords" else "Show passwords",
                         fontFamily = hindSiliguri,
-                        fontSize = 11.5.sp,
-                        color = cs.onSurfaceVariant.copy(alpha = 0.82f),
                     )
                 }
-
-                Spacer(modifier = Modifier.height(16.dp))
+                errorMsg?.let { message ->
+                    Text(
+                        text = message,
+                        fontFamily = hindSiliguri,
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                Button(
+                    enabled = !isSaving &&
+                        (!hasExistingPassword || currentPassword.isNotBlank()) &&
+                        validateLoginPassword(newPassword, confirmPassword, email) == null,
+                    onClick = {
+                        val validation = validateLoginPassword(newPassword, confirmPassword, email)
+                        if (validation != null) {
+                            errorMsg = validation
+                            return@Button
+                        }
+                        isSaving = true
+                        scope.launch {
+                            val result = RoleConfig.saveLoginPassword(
+                                email = email,
+                                newPassword = newPassword,
+                                currentPassword = if (hasExistingPassword) currentPassword else null,
+                            )
+                            isSaving = false
+                            if (result.isSuccess) {
+                                showToast("Password saved")
+                                onSuccess()
+                            } else {
+                                errorMsg = result.exceptionOrNull()?.message
+                                    ?.takeIf { it.isNotBlank() }
+                                    ?: "Could not save password"
+                            }
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("password_setup_save_button"),
+                ) {
+                    Text(if (isSaving) "Saving..." else "Save", fontFamily = hindSiliguri)
+                }
+                TextButton(onClick = onDismiss, enabled = !isSaving) {
+                    Text("Cancel", fontFamily = hindSiliguri)
+                }
             }
-        }
-    }
-}
-
-@Composable
-private fun PasswordCriterionChip(
-    label: String,
-    met: Boolean,
-    isDark: Boolean,
-    hindSiliguri: FontFamily,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    val metColor = Color(0xFF10B981)
-    val bgColor by animateColorAsState(
-        targetValue = if (met) {
-            metColor.copy(alpha = if (isDark) 0.16f else 0.11f)
-        } else {
-            cs.onSurface.copy(alpha = if (isDark) 0.06f else 0.04f)
-        },
-        animationSpec = tween(200),
-        label = "pw_chip_bg",
-    )
-    val borderColor by animateColorAsState(
-        targetValue = if (met) {
-            metColor.copy(alpha = 0.45f)
-        } else {
-            cs.onSurface.copy(alpha = 0.12f)
-        },
-        animationSpec = tween(200),
-        label = "pw_chip_border",
-    )
-
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = bgColor,
-        border = BorderStroke(1.dp, borderColor),
-        modifier = modifier,
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(14.dp)
-                    .clip(CircleShape)
-                    .background(if (met) metColor else cs.onSurface.copy(alpha = 0.18f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = CheckIcon,
-                    contentDescription = null,
-                    tint = if (met) Color.White else cs.onSurfaceVariant.copy(alpha = 0.7f),
-                    modifier = Modifier.size(9.dp),
-                )
-            }
-            Text(
-                text = label,
-                fontFamily = hindSiliguri,
-                fontSize = 11.5.sp,
-                fontWeight = if (met) FontWeight.Bold else FontWeight.Medium,
-                color = if (met) metColor else cs.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }

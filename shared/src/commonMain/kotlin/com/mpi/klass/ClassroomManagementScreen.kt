@@ -1,47 +1,24 @@
 package com.mpi.klass
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.FloatingActionButtonDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -52,1201 +29,341 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.mpi.klass.theme.BookIcon
-import com.mpi.klass.theme.ProHairlineDivider
-import com.mpi.klass.theme.ProSectionLabel
-import com.mpi.klass.theme.CheckIcon
-import com.mpi.klass.theme.ChevronRightIcon
-import com.mpi.klass.theme.ClockIcon
-import com.mpi.klass.theme.DoorOpenIcon
-import com.mpi.klass.theme.EditIcon
-import com.mpi.klass.theme.GraduationCapIcon
-import com.mpi.klass.theme.KlassFeaturePalette
-import com.mpi.klass.theme.LayerGroupIcon
-import com.mpi.klass.theme.LocationDotIcon
-import com.mpi.klass.theme.MoreVertIcon
-import com.mpi.klass.theme.PersonIcon
-import com.mpi.klass.theme.PlusIcon
-import com.mpi.klass.theme.RefreshIcon
-import com.mpi.klass.theme.SparkleIcon
-import com.mpi.klass.theme.TrashCanIcon
-import com.mpi.klass.theme.VisualIconChip
 import kotlinx.coroutines.launch
 
+/**
+ * Rooms — classrooms and lab rooms of the institute.
+ *
+ * Admin adds and updates rooms; everyone else only views the list. This is
+ * the only dataset admin types in by hand (subjects are the fixed board
+ * list, teachers enter their own information).
+ */
 @Composable
 fun ClassroomManagementScreen(
     isDark: Boolean,
     hindSiliguri: FontFamily,
-    canEdit: Boolean = true,
-    topContentPadding: Dp = 72.dp,
+    canEdit: Boolean = false,
+    topContentPadding: Dp = 0.dp,
     onFullScreenOverlayChange: (Boolean) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
-    val cs = MaterialTheme.colorScheme
-    val classroomAccent = KlassFeaturePalette.routine(isDark)
-    val theoryAccent = KlassFeaturePalette.routine(isDark)
-    val errorAccent = KlassFeaturePalette.error(isDark)
-
     var rooms by remember { mutableStateOf<List<ClassroomItem>>(emptyList()) }
-    var routinePlan by remember { mutableStateOf<RoutinePlan?>(null) }
     var isLoading by remember { mutableStateOf(true) }
-    var typeFilter by remember { mutableStateOf<ClassroomType?>(null) }
-    var searchQuery by remember { mutableStateOf("") }
-
-    var editingRoom by remember { mutableStateOf<ClassroomItem?>(null) }
-    var isAddEditorOpen by remember { mutableStateOf(false) }
-    var inspectScheduleRoom by remember { mutableStateOf<ClassroomItem?>(null) }
-    var confirmDeleteRoom by remember { mutableStateOf<ClassroomItem?>(null) }
-    var confirmFreshReset by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    var typeFilter by remember { mutableStateOf("All") }
+    var editing by remember { mutableStateOf<ClassroomItem?>(null) }
+    var isAdding by remember { mutableStateOf(false) }
     var isBusy by remember { mutableStateOf(false) }
 
-    val anyOverlay = isAddEditorOpen || editingRoom != null || inspectScheduleRoom != null || confirmDeleteRoom != null || confirmFreshReset
-    LaunchedEffect(anyOverlay) {
-        onFullScreenOverlayChange(anyOverlay)
+    LaunchedEffect(isAdding, editing) {
+        onFullScreenOverlayChange(isAdding || editing != null)
     }
     DisposableEffect(Unit) {
         onDispose { onFullScreenOverlayChange(false) }
     }
 
-    fun refreshAll() {
+    fun refresh() {
         scope.launch {
             isLoading = true
             try {
-                rooms = fetchClassroomsFromFirestore()
-                routinePlan = fetchRoutinePlanFromFirestore("master_6m_published")
-                    ?: fetchRoutinePlanFromFirestore("master_6m")
+                rooms = dedupeClassroomsByRoomNumber(fetchClassroomsFromFirestore())
+                    .sortedBy { it.roomNumber.lowercase() }
             } finally {
                 isLoading = false
             }
         }
     }
 
-    LaunchedEffect(Unit) {
-        refreshAll()
-    }
+    LaunchedEffect(Unit) { refresh() }
 
-    val filteredRooms = remember(rooms, typeFilter, searchQuery) {
-        val q = searchQuery.trim().lowercase()
-        rooms.filter { r ->
-            val typeOk = typeFilter == null || r.roomType == typeFilter
+    val filtered = remember(rooms, query, typeFilter) {
+        val q = query.trim().lowercase()
+        rooms.filter { room ->
+            val typeOk = when (typeFilter) {
+                "Theory" -> room.roomType == ClassroomType.THEORY
+                "Labs" -> room.roomType == ClassroomType.LAB
+                else -> true
+            }
             val queryOk = q.isBlank() ||
-                r.roomNumber.lowercase().contains(q) ||
-                r.buildingOrFloor.lowercase().contains(q) ||
-                r.nearestDepartment.lowercase().contains(q) ||
-                r.effectiveNearestDepartments().any { it.lowercase().contains(q) } ||
-                r.effectiveLabSpecialty().label.lowercase().contains(q) ||
-                r.department.lowercase().contains(q)
+                room.roomNumber.lowercase().contains(q) ||
+                room.buildingOrFloor.lowercase().contains(q) ||
+                room.effectiveNearestDepartments().any { it.lowercase().contains(q) } ||
+                room.effectiveLabSpecialty().label.lowercase().contains(q)
             typeOk && queryOk
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        MinimalBackdrop(isDark = isDark, focusAccent = classroomAccent.primary) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .navigationBarsPadding(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                if (topContentPadding > 0.dp) {
-                    Spacer(modifier = Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
-                    Spacer(modifier = Modifier.height(topContentPadding))
-                } else {
-                    Spacer(modifier = Modifier.height(6.dp))
-                }
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .widthIn(max = 960.dp),
-                ) {
-                    // Single Search + Colored Actions Row
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        MinimalSearchBar(
-                            query = searchQuery,
-                            onQueryChange = { searchQuery = it },
-                            placeholder = "Search rooms & labs (${filteredRooms.size})",
-                            accent = classroomAccent.primary,
-                            isDark = isDark,
-                            hindSiliguri = hindSiliguri,
-                            modifier = Modifier.weight(1f),
-                        )
-
-                        KlassHeaderIconButton(
-                            icon = RefreshIcon,
-                            contentDescription = "Refresh classrooms".localized(),
-                            isDark = isDark,
-                            containerColor = classroomAccent.softTint,
-                            iconTint = classroomAccent.primary,
-                            borderColor = classroomAccent.borderTint,
-                            isLoading = isLoading,
-                            enabled = !isLoading,
-                            testTag = "classroom_refresh_button",
-                            onClick = { refreshAll() },
-                        )
-
-                        if (canEdit && rooms.isNotEmpty()) {
-                            KlassHeaderIconButton(
-                                icon = TrashCanIcon,
-                                contentDescription = "Reset all rooms".localized(),
-                                isDark = isDark,
-                                containerColor = errorAccent.softTint,
-                                iconTint = errorAccent.primary,
-                                borderColor = errorAccent.borderTint,
-                                visualSize = 40.dp,
-                                iconSize = 18.dp,
-                                testTag = "reset_classrooms_button",
-                                onClick = { confirmFreshReset = true },
-                            )
-                        }
-                    }
-
-                    // Colored Filter Chips Row
-                    val chips = remember {
-                        listOf(
-                            null to "All",
-                            ClassroomType.THEORY to "Theory",
-                            ClassroomType.LAB to "Labs",
-                        )
-                    }
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        itemsIndexed(chips) { _, (typeVal, label) ->
-                            val chipAccent = cs.primary
-                            MinimalIconChip(
-                                label = label,
-                                selected = typeFilter == typeVal,
-                                accent = chipAccent,
-                                isDark = isDark,
-                                hindSiliguri = hindSiliguri,
-                                onClick = { typeFilter = typeVal },
-                            )
-                        }
-                    }
-
-                    SocialSectionDividerBand(isDark = isDark, height = 6.dp)
-
-                    when {
-                        isLoading && rooms.isEmpty() -> {
-                            KlassRowListSkeleton(
-                                isDark = isDark,
-                                showHeaderBar = true,
-                                showChipRow = true,
-                                showActionPill = false,
-                                badgeSize = 46.dp,
-                                badgeCornerRadius = 14.dp,
-                            )
-                        }
-
-                        filteredRooms.isEmpty() -> {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(horizontal = 24.dp, vertical = 32.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                                ) {
-                                    KlassEmptyState(
-                                        icon = DoorOpenIcon,
-                                        title = "No Classrooms Found".localized(),
-                                        subtitle = if (canEdit) {
-                                            "Tap Add Room to add theory rooms and labs."
-                                        } else {
-                                            "No classroom schedule data is available yet."
-                                        },
-                                        accent = classroomAccent.primary,
-                                        isDark = isDark,
-                                        hindSiliguri = hindSiliguri,
-                                        actionLabel = if (canEdit) "Add Room" else null,
-                                        onActionClick = if (canEdit) {
-                                            {
-                                                editingRoom = null
-                                                isAddEditorOpen = true
-                                            }
-                                        } else {
-                                            null
-                                        },
-                                    )
-                                }
-                            }
-                        }
-
-                        else -> {
-                            val allEntries = routinePlan?.entries ?: emptyList()
-                            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                                // Plain list (clean minimal): one row per room,
-                                // hairline dividers, no tiles.
-                                val cols = 1
-                                val indexedRows = remember(filteredRooms, cols) {
-                                    filteredRooms.withIndex().chunked(cols)
-                                }
-
-                                LazyColumn(
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentPadding = PaddingValues(
-                                        bottom = if (canEdit) 88.dp else 24.dp,
-                                    ),
-                                ) {
-                                    itemsIndexed(
-                                        items = indexedRows,
-                                        key = { rowIdx, row ->
-                                            row.firstOrNull()?.value?.id ?: "room_row_$rowIdx"
-                                        },
-                                    ) { rowIdx, rowItems ->
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                            verticalAlignment = Alignment.Top,
-                                        ) {
-                                            rowItems.forEach { indexed ->
-                                                val room = indexed.value
-                                                val occupiedCount = remember(allEntries, room.roomNumber) {
-                                                    allEntries.count {
-                                                        it.roomNumber.trim().equals(room.roomNumber.trim(), ignoreCase = true)
-                                                    }
-                                                }
-                                                val isLab = room.roomType == ClassroomType.LAB
-                                                val roomAccent = if (isLab) classroomAccent else theoryAccent
-                                                val nearDepts = room.effectiveNearestDepartments()
-
-                                                Box(modifier = Modifier.weight(1f)) {
-                                                    AnimatedStaggeredItem(index = rowIdx) {
-                                                        var menuExpanded by remember { mutableStateOf(false) }
-
-                                                        // Plain row (clean minimal): door icon + bold "Room N" +
-                                                        // grey "Type • N slots • Near X" line.
-                                                        Column(
-                                                            modifier = Modifier
-                                                                .fillMaxWidth()
-                                                                .testTag("room_card_${room.roomNumber}"),
-                                                        ) {
-                                                            Row(
-                                                                modifier = Modifier
-                                                                    .fillMaxWidth()
-                                                                    .clickable { inspectScheduleRoom = room }
-                                                                    .padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
-                                                                verticalAlignment = Alignment.CenterVertically,
-                                                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                                            ) {
-                                                                Surface(
-                                                                    shape = CircleShape,
-                                                                    color = roomAccent.softTint,
-                                                                    modifier = Modifier.size(40.dp),
-                                                                ) {
-                                                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                                                        Icon(
-                                                                            imageVector = DoorOpenIcon,
-                                                                            contentDescription = null,
-                                                                            tint = roomAccent.primary,
-                                                                            modifier = Modifier.size(20.dp),
-                                                                        )
-                                                                    }
-                                                                }
-                                                                Column(
-                                                                    modifier = Modifier.weight(1f),
-                                                                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                                                                ) {
-                                                                    Text(
-                                                                        text = "Room ${room.roomNumber}",
-                                                                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold, fontFamily = hindSiliguri),
-                                                                        color = cs.onSurface,
-                                                                        maxLines = 1,
-                                                                        overflow = TextOverflow.Ellipsis,
-                                                                    )
-                                                                    Text(
-                                                                        text = buildString {
-                                                                            append(if (isLab) room.effectiveLabSpecialty().label else "Theory")
-                                                                            append(" • $occupiedCount slots")
-                                                                            val near = listOfNotNull(
-                                                                                nearDepts.takeIf { it.isNotEmpty() }?.let { "Near ${it.joinToString(", ")}" } ?: "All Depts",
-                                                                                room.buildingOrFloor.takeIf { it.isNotBlank() },
-                                                                            ).joinToString(" • ")
-                                                                            append(" • $near")
-                                                                        },
-                                                                        style = MaterialTheme.typography.bodyMedium.copy(fontFamily = hindSiliguri),
-                                                                        color = cs.onSurfaceVariant,
-                                                                        maxLines = 1,
-                                                                        overflow = TextOverflow.Ellipsis,
-                                                                    )
-                                                                }
-                                                                if (canEdit) {
-                                                                    Box {
-                                                                        IconButton(
-                                                                            onClick = { menuExpanded = true },
-                                                                            modifier = Modifier.size(48.dp),
-                                                                        ) {
-                                                                            com.mpi.klass.theme.TelegramAnimatedIcon(
-                                                                                icon = MoreVertIcon,
-                                                                                contentDescription = "Room actions".localized(),
-                                                                                tint = cs.onSurfaceVariant,
-                                                                                size = 18.dp,
-                                                                            )
-                                                                        }
-                                                                        DropdownMenu(
-                                                                            expanded = menuExpanded,
-                                                                            onDismissRequest = { menuExpanded = false },
-                                                                            containerColor = cs.surfaceContainerLow,
-                                                                        ) {
-                                                                            DropdownMenuItem(
-                                                                                text = { Text("Edit".localized(), fontFamily = hindSiliguri) },
-                                                                                leadingIcon = {
-                                                                                    com.mpi.klass.theme.TelegramAnimatedIcon(
-                                                                                        icon = EditIcon,
-                                                                                        contentDescription = null,
-                                                                                        tint = classroomAccent.primary,
-                                                                                        size = 18.dp,
-                                                                                    )
-                                                                                },
-                                                                                onClick = {
-                                                                                    menuExpanded = false
-                                                                                    editingRoom = room
-                                                                                    isAddEditorOpen = true
-                                                                                },
-                                                                            )
-                                                                            DropdownMenuItem(
-                                                                                text = { Text("Delete".localized(), color = errorAccent.primary, fontFamily = hindSiliguri) },
-                                                                                leadingIcon = {
-                                                                                    com.mpi.klass.theme.TelegramAnimatedIcon(
-                                                                                        icon = TrashCanIcon,
-                                                                                        contentDescription = null,
-                                                                                        tint = errorAccent.primary,
-                                                                                        size = 18.dp,
-                                                                                    )
-                                                                                },
-                                                                                onClick = {
-                                                                                    menuExpanded = false
-                                                                                    confirmDeleteRoom = room
-                                                                                },
-                                                                            )
-                                                                        }
-                                                                    }
-                                                                } else {
-                                                                    com.mpi.klass.theme.TelegramAnimatedIcon(
-                                                                        icon = ChevronRightIcon,
-                                                                        contentDescription = null,
-                                                                        tint = cs.onSurfaceVariant.copy(alpha = 0.7f),
-                                                                        size = 18.dp,
-                                                                    )
-                                                                }
-                                                            }
-                                                            ProHairlineDivider()
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                            if (cols == 2 && rowItems.size == 1) {
-                                                Spacer(modifier = Modifier.weight(1f))
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        if (canEdit && !anyOverlay) {
-            FloatingActionButton(
-                onClick = {
-                    editingRoom = null
-                    isAddEditorOpen = true
-                },
-                containerColor = classroomAccent.primary,
-                contentColor = cs.onPrimary,
-                elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 3.dp),
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .navigationBarsPadding()
-                    .padding(16.dp)
-                    .testTag("add_classroom_button"),
-            ) {
-                Icon(
-                    imageVector = PlusIcon,
-                    contentDescription = "Add room".localized(),
-                    modifier = Modifier.size(22.dp),
+    MinimalScreenColumn(topContentPadding = topContentPadding) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Box(modifier = Modifier.weight(1f)) {
+                MinimalSearchField(
+                    query = query,
+                    onQueryChange = { query = it },
+                    placeholder = "Search rooms (${filtered.size})",
+                    hindSiliguri = hindSiliguri,
+                    testTag = "rooms_search_input",
                 )
             }
+            if (canEdit) {
+                Button(
+                    onClick = { isAdding = true },
+                    modifier = Modifier
+                        .padding(end = 16.dp)
+                        .testTag("add_classroom_button"),
+                ) {
+                    Text("Add", fontFamily = hindSiliguri)
+                }
+            }
         }
-
-        KlassSubScreenHost(visible = isAddEditorOpen, zIndex = 80f) {
-            RoomEditorFullScreen(
-                initialRoom = editingRoom,
-                isDark = isDark,
-                hindSiliguri = hindSiliguri,
-                isSaving = isBusy,
-                onDismiss = {
-                    if (!isBusy) {
-                        isAddEditorOpen = false
-                        editingRoom = null
+        MinimalChipRow(
+            labels = listOf("All", "Theory", "Labs"),
+            selected = typeFilter,
+            hindSiliguri = hindSiliguri,
+            onSelect = { typeFilter = it },
+        )
+        when {
+            isLoading && rooms.isEmpty() -> MinimalLoading()
+            filtered.isEmpty() -> MinimalEmptyText(
+                if (canEdit) "No rooms yet. Tap Add." else "No rooms yet",
+                hindSiliguri,
+            )
+            else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
+                items(filtered, key = { it.id.ifBlank { it.roomNumber } }) { room ->
+                    val detail = buildString {
+                        append(if (room.roomType == ClassroomType.LAB) room.effectiveLabSpecialty().label else "Theory room")
+                        if (room.buildingOrFloor.isNotBlank()) append("  •  ${room.buildingOrFloor}")
+                        val near = room.effectiveNearestDepartments()
+                        if (near.isNotEmpty()) append("\nNear ${near.joinToString(", ")}")
                     }
-                },
-                onSave = { roomToSave ->
+                    MinimalListRow(
+                        title = room.roomNumber,
+                        detail = detail,
+                        hindSiliguri = hindSiliguri,
+                        trailingText = room.shifts.joinToString(" + ") {
+                            if (RoutineRules.normalizeShift(it) == RoutineRules.SHIFT_2) "2nd" else "1st"
+                        },
+                        onClick = if (canEdit) {
+                            { editing = room }
+                        } else {
+                            null
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    if (canEdit && (isAdding || editing != null)) {
+        RoomEditorDialog(
+            initial = editing,
+            hindSiliguri = hindSiliguri,
+            isBusy = isBusy,
+            onDismiss = {
+                if (!isBusy) {
+                    isAdding = false
+                    editing = null
+                }
+            },
+            onSave = { room ->
+                scope.launch {
+                    isBusy = true
+                    try {
+                        val result = saveClassroomInFirestore(room)
+                        if (result.isSuccess) {
+                            showToast("Room saved")
+                            isAdding = false
+                            editing = null
+                            refresh()
+                        } else {
+                            showToast("Could not save room")
+                        }
+                    } finally {
+                        isBusy = false
+                    }
+                }
+            },
+            onDelete = editing?.let { room ->
+                {
                     scope.launch {
                         isBusy = true
                         try {
-                            val res = saveClassroomInFirestore(roomToSave)
-                            if (res.isSuccess) {
-                                showToast("Room saved successfully!".localized())
-                                isAddEditorOpen = false
-                                editingRoom = null
-                                refreshAll()
-                            } else {
-                                showToast("Failed to save room.".localized())
-                            }
+                            deleteClassroomFromFirestore(room.id)
+                            showToast("Room deleted")
+                            editing = null
+                            refresh()
                         } finally {
                             isBusy = false
                         }
                     }
-                },
-            )
-        }
-
-        KlassSubScreenHost(visible = inspectScheduleRoom != null, zIndex = 80f) {
-            inspectScheduleRoom?.let { inspecting ->
-                RoomScheduleViewerFullScreen(
-                    room = inspecting,
-                    plan = routinePlan,
-                    canEdit = canEdit,
-                    isDark = isDark,
-                    hindSiliguri = hindSiliguri,
-                    onEditRoom = {
-                        editingRoom = inspecting
-                        inspectScheduleRoom = null
-                        isAddEditorOpen = true
-                    },
-                    onDismiss = { inspectScheduleRoom = null },
-                )
-            }
-        }
-    }
-
-    val toDelete = confirmDeleteRoom
-    if (toDelete != null) {
-        KlassConfirmDialog(
-            title = "Delete Room ${toDelete.roomNumber}?",
-            message = "This removes Room ${toDelete.roomNumber} from the classroom inventory.",
-            icon = TrashCanIcon,
-            accent = errorAccent.primary,
-            isDark = isDark,
-            hindSiliguri = hindSiliguri,
-            confirmText = "Delete",
-            cancelText = "Cancel",
-            isDestructive = true,
-            onConfirm = {
-                scope.launch {
-                    isBusy = true
-                    try {
-                        deleteClassroomFromFirestore(toDelete.id)
-                        confirmDeleteRoom = null
-                        refreshAll()
-                        showToast("Room deleted.".localized())
-                    } finally {
-                        isBusy = false
-                    }
                 }
             },
-            onDismiss = { if (!isBusy) confirmDeleteRoom = null },
-        )
-    }
-
-    if (confirmFreshReset) {
-        KlassConfirmDialog(
-            title = "Clear All Rooms?".localized(),
-            message = "All existing classrooms and labs will be deleted for fresh entry.".localized(),
-            icon = TrashCanIcon,
-            accent = errorAccent.primary,
-            isDark = isDark,
-            hindSiliguri = hindSiliguri,
-            confirmText = "Delete All",
-            cancelText = "Cancel",
-            isDestructive = true,
-            onConfirm = {
-                scope.launch {
-                    isBusy = true
-                    try {
-                        deleteAllClassroomsFromFirestore()
-                        confirmFreshReset = false
-                        refreshAll()
-                        showToast("All classrooms cleared for fresh entry.".localized())
-                    } finally {
-                        isBusy = false
-                    }
-                }
-            },
-            onDismiss = { if (!isBusy) confirmFreshReset = false },
         )
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RoomEditorFullScreen(
-    initialRoom: ClassroomItem?,
-    isDark: Boolean,
+private fun RoomEditorDialog(
+    initial: ClassroomItem?,
     hindSiliguri: FontFamily,
-    isSaving: Boolean,
+    isBusy: Boolean,
     onDismiss: () -> Unit,
     onSave: (ClassroomItem) -> Unit,
+    onDelete: (() -> Unit)?,
 ) {
-    val cs = MaterialTheme.colorScheme
-    val classroomAccent = KlassFeaturePalette.routine(isDark)
-    val theoryAccent = KlassFeaturePalette.routine(isDark)
-
-    var roomNumber by remember(initialRoom) { mutableStateOf(initialRoom?.roomNumber ?: "") }
-    var buildingOrFloor by remember(initialRoom) { mutableStateOf(initialRoom?.buildingOrFloor ?: "") }
-    var roomType by remember(initialRoom) { mutableStateOf(initialRoom?.roomType ?: ClassroomType.THEORY) }
-    var selectedLabSpecialty by remember(initialRoom) {
-        mutableStateOf(LabSpecialty.fromRaw(initialRoom?.labSpecialty))
+    var roomNumber by remember(initial) { mutableStateOf(initial?.roomNumber ?: "") }
+    var building by remember(initial) { mutableStateOf(initial?.buildingOrFloor ?: "") }
+    var isLab by remember(initial) { mutableStateOf(initial?.roomType == ClassroomType.LAB) }
+    var specialty by remember(initial) {
+        mutableStateOf(LabSpecialty.fromRaw(initial?.labSpecialty) ?: LabSpecialty.GENERAL)
     }
-    var selectedNearDepts by remember(initialRoom) {
-        mutableStateOf(initialRoom?.effectiveNearestDepartments()?.toSet() ?: emptySet())
+    var nearDepts by remember(initial) {
+        mutableStateOf(initial?.effectiveNearestDepartments()?.toSet() ?: emptySet())
     }
-    var shift1Enabled by remember(initialRoom) {
-        mutableStateOf(initialRoom == null || RoutineRules.SHIFT_1 in initialRoom.shifts)
+    var shift1 by remember(initial) {
+        mutableStateOf(initial == null || RoutineRules.SHIFT_1 in initial.shifts)
     }
-    var shift2Enabled by remember(initialRoom) {
-        mutableStateOf(initialRoom == null || RoutineRules.SHIFT_2 in initialRoom.shifts)
+    var shift2 by remember(initial) {
+        mutableStateOf(initial == null || RoutineRules.SHIFT_2 in initial.shifts)
     }
 
-    fun submitRoom() {
-        val cleanRoom = roomNumber.trim()
-        if (cleanRoom.isBlank()) {
-            showToast("Please enter a room number or lab name.".localized())
-            return
-        }
-        val shifts = buildList {
-            if (shift1Enabled) add(RoutineRules.SHIFT_1)
-            if (shift2Enabled) add(RoutineRules.SHIFT_2)
-        }
-        if (shifts.isEmpty()) {
-            showToast("Select at least one shift.".localized())
-            return
-        }
-        val sortedNear = RoutineRules.TECH_DEPARTMENTS.filter { it in selectedNearDepts }
-        val safeId = initialRoom?.id?.takeIf { it.isNotBlank() }
-            ?: ("room_" + cleanRoom.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_') + "_" + getCurrentTimeMillis())
-        onSave(
-            ClassroomItem(
-                id = safeId,
-                roomNumber = cleanRoom,
-                buildingOrFloor = buildingOrFloor.trim(),
-                roomType = roomType,
-                department = "ALL",
-                nearestDepartment = sortedNear.joinToString(", "),
-                nearestDepartments = sortedNear,
-                shifts = shifts,
-                labSpecialty = if (roomType == ClassroomType.LAB) (selectedLabSpecialty?.key ?: "") else "",
-                updatedAt = getCurrentTimeMillis(),
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = if (initial == null) "Add room" else "Edit room",
+                fontFamily = hindSiliguri,
             )
-        )
-    }
-
-    val activeTypeAccent = if (roomType == ClassroomType.LAB) classroomAccent else theoryAccent
-    val sortedSelectedNear = RoutineRules.TECH_DEPARTMENTS.filter { it in selectedNearDepts }
-    val deptAccent = classroomAccent
-
-    Box(modifier = Modifier.fillMaxSize()) {
-        MinimalFullScreenSheet(
-            title = if (initialRoom == null) "Add Classroom / Lab" else "Edit Room ${initialRoom.roomNumber}",
-            subtitle = "Classroom Inventory".localized(),
-            levelLabel = "Classrooms • Level 1",
-            icon = DoorOpenIcon,
-            accent = activeTypeAccent.primary,
-            isDark = isDark,
-            hindSiliguri = hindSiliguri,
-            onDismiss = onDismiss,
-            dismissEnabled = !isSaving,
-            maxContentWidth = 760.dp,
-            headerActions = {
-                HeaderSavePillButton(
-                    text = if (initialRoom == null) "Save" else "Update",
-                    accent = classroomAccent.primary,
-                    isDark = isDark,
-                    hindSiliguri = hindSiliguri,
-                    isLoading = isSaving,
-                    enabled = !isSaving && roomNumber.trim().isNotBlank() && (shift1Enabled || shift2Enabled),
-                    testTag = "save_room_button",
-                    onClick = { submitRoom() },
-                )
-            },
-        ) {
+        },
+        text = {
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState()),
             ) {
-                SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
-                    ProSectionLabel(
-                        title = "Room Details".localized(),
-                        hindSiliguri = hindSiliguri,
-                        accent = activeTypeAccent.primary,
-                    )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                            val twoCol = maxWidth >= 560.dp
-                            if (twoCol) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                ) {
-                                    ClassroomTextInput(
-                                        label = "Room Number / Lab *".localized(),
-                                        value = roomNumber,
-                                        placeholder = "e.g. 301 or CST-Lab-1".localized(),
-                                        accent = activeTypeAccent.primary,
-                                        onValueChange = { roomNumber = it },
-                                        hindSiliguri = hindSiliguri,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    ClassroomTextInput(
-                                        label = "Building / Floor".localized(),
-                                        value = buildingOrFloor,
-                                        placeholder = "e.g. Academic Bldg 2, 3F".localized(),
-                                        accent = activeTypeAccent.primary,
-                                        onValueChange = { buildingOrFloor = it },
-                                        hindSiliguri = hindSiliguri,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
-                            } else {
-                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    ClassroomTextInput(
-                                        label = "Room Number / Lab *".localized(),
-                                        value = roomNumber,
-                                        placeholder = "e.g. 301 or CST-Lab-1".localized(),
-                                        accent = activeTypeAccent.primary,
-                                        onValueChange = { roomNumber = it },
-                                        hindSiliguri = hindSiliguri,
-                                    )
-                                    ClassroomTextInput(
-                                        label = "Building / Floor".localized(),
-                                        value = buildingOrFloor,
-                                        placeholder = "e.g. Academic Bldg 2, 3F".localized(),
-                                        accent = activeTypeAccent.primary,
-                                        onValueChange = { buildingOrFloor = it },
-                                        hindSiliguri = hindSiliguri,
-                                    )
-                                }
-                            }
-                        }
-
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                text = "Room Category".localized(),
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                fontFamily = hindSiliguri,
-                                color = cs.onSurfaceVariant,
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                ClassroomType.entries.forEach { t ->
-                                    val tAccent = cs.primary
-                                    MinimalIconChip(
-                                        label = t.label,
-                                        selected = roomType == t,
-                                        accent = tAccent,
-                                        isDark = isDark,
-                                        hindSiliguri = hindSiliguri,
-                                        modifier = Modifier.weight(1f),
-                                        onClick = { roomType = t },
-                                    )
-                                }
-                            }
-                        }
-
-                        if (roomType == ClassroomType.LAB) {
-
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(
-                                    text = "Lab Specialty (for Physics / Chemistry / Subject Routing)".localized(),
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontFamily = hindSiliguri,
-                                    color = cs.onSurfaceVariant,
-                                )
-                                FlowRow(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    MinimalIconChip(
-                                        label = "General / Shared (default)",
-                                        selected = selectedLabSpecialty == null,
-                                        accent = classroomAccent.primary,
-                                        isDark = isDark,
-                                        hindSiliguri = hindSiliguri,
-                                        onClick = { selectedLabSpecialty = null },
-                                    )
-                                    LabSpecialty.entries.forEach { spec ->
-                                        MinimalIconChip(
-                                            label = spec.label,
-                                            selected = selectedLabSpecialty == spec,
-                                            accent = classroomAccent.primary,
-                                            isDark = isDark,
-                                            hindSiliguri = hindSiliguri,
-                                            onClick = { selectedLabSpecialty = spec },
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
-                    ProSectionLabel(
-                        title = "Near Departments & Shifts".localized(),
-                        hindSiliguri = hindSiliguri,
-                        accent = deptAccent.primary,
-                    )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Near Departments (Multi-select)".localized(),
-                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold, fontFamily = hindSiliguri),
-                                    color = cs.onSurface,
-                                )
-                                Text(
-                                    text = if (sortedSelectedNear.isEmpty()) {
-                                        "Shared across all departments (Campus Center)"
-                                    } else {
-                                        "Prioritized for ${sortedSelectedNear.joinToString(", ")} — open to all"
-                                    },
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = hindSiliguri),
-                                    color = cs.onSurfaceVariant,
-                                )
-                            }
-                            Surface(
-                                shape = CircleShape,
-                                color = deptAccent.softTint,
-                                border = BorderStroke(0.75.dp, deptAccent.borderTint),
-                            ) {
-                                Text(
-                                    text = if (sortedSelectedNear.isEmpty()) "All Depts" else "${sortedSelectedNear.size} selected",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = hindSiliguri,
-                                    color = deptAccent.primary,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                )
-                            }
-                        }
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            MinimalIconChip(
-                                label = "All Depts (Center)".localized(),
-                                selected = selectedNearDepts.isEmpty(),
-                                accent = classroomAccent.primary,
-                                isDark = isDark,
-                                hindSiliguri = hindSiliguri,
-                                onClick = { selectedNearDepts = emptySet() },
-                            )
-                            RoutineRules.TECH_DEPARTMENTS.forEach { dept ->
-                                val dAccent = cs.primary
-                                val isSelected = dept in selectedNearDepts
-                                MinimalIconChip(
-                                    label = dept,
-                                    selected = isSelected,
-                                    accent = dAccent,
-                                    isDark = isDark,
-                                    hindSiliguri = hindSiliguri,
-                                    onClick = {
-                                        selectedNearDepts = if (isSelected) {
-                                            selectedNearDepts - dept
-                                        } else {
-                                            selectedNearDepts + dept
-                                        }
-                                    },
-                                )
-                            }
-                        }
-                    }
-                    SocialInsetDivider(startIndent = 16.dp)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        MinimalIconChip(
-                            label = RoutineRules.SHIFT_1,
-                            selected = shift1Enabled,
-                            accent = classroomAccent.primary,
-                            isDark = isDark,
-                            hindSiliguri = hindSiliguri,
-                            modifier = Modifier.weight(1f),
-                            onClick = { shift1Enabled = !shift1Enabled },
-                        )
-                        MinimalIconChip(
-                            label = RoutineRules.SHIFT_2,
-                            selected = shift2Enabled,
-                            accent = classroomAccent.primary,
-                            isDark = isDark,
-                            hindSiliguri = hindSiliguri,
-                            modifier = Modifier.weight(1f),
-                            onClick = { shift2Enabled = !shift2Enabled },
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun RoomScheduleViewerFullScreen(
-    room: ClassroomItem,
-    plan: RoutinePlan?,
-    canEdit: Boolean,
-    isDark: Boolean,
-    hindSiliguri: FontFamily,
-    onEditRoom: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val isLab = room.roomType == ClassroomType.LAB
-    val roomAccent = KlassFeaturePalette.routine(isDark)
-    val freeAccent = KlassFeaturePalette.success(isDark)
-
-    var selectedShift by remember {
-        mutableStateOf(RoutineRules.normalizeShift(room.shifts.firstOrNull() ?: RoutineRules.SHIFT_1))
-    }
-    var inspectingSlot by remember { mutableStateOf<Pair<RoutineEntry, Int>?>(null) }
-
-    val config = plan?.config ?: RoutineConfig()
-    val periodsCount = config.periodsPerDay.coerceIn(4, 10)
-    val roomEntries = remember(plan, room.roomNumber, selectedShift) {
-        (plan?.entries ?: emptyList()).filter {
-            it.roomNumber.trim().equals(room.roomNumber.trim(), ignoreCase = true) &&
-                RoutineRules.normalizeShift(it.shift) == RoutineRules.normalizeShift(selectedShift)
-        }
-    }
-
-    Box(modifier = Modifier.fillMaxSize()) {
-        val zoneLabel = room.effectiveNearestDepartments()
-            .takeIf { it.isNotEmpty() }
-            ?.let { "Near ${it.joinToString(", ")}" }
-            ?: "All Departments"
-        val typeLabel = if (isLab) room.effectiveLabSpecialty().label else room.roomType.label
-        MinimalFullScreenSheet(
-            title = "Room ${room.roomNumber} Schedule",
-            subtitle = "$typeLabel • $zoneLabel",
-            levelLabel = "Classroom Schedule • Level 1",
-            icon = DoorOpenIcon,
-            accent = roomAccent.primary,
-            isDark = isDark,
-            hindSiliguri = hindSiliguri,
-            onDismiss = onDismiss,
-            maxContentWidth = 880.dp,
-            headerActions = {
-                if (canEdit) {
-                    KlassTonalButton(
-                        text = "Edit".localized(),
-                        icon = EditIcon,
-                        accent = roomAccent.primary,
-                        isDark = isDark,
-                        hindSiliguri = hindSiliguri,
-                        height = 36.dp,
-                        onClick = onEditRoom,
-                    )
-                }
-            },
-        ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                Row(
+                OutlinedTextField(
+                    value = roomNumber,
+                    onValueChange = { roomNumber = it },
+                    singleLine = true,
+                    label = { Text("Room number / lab name", fontFamily = hindSiliguri) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        .testTag("room_number_input"),
+                )
+                OutlinedTextField(
+                    value = building,
+                    onValueChange = { building = it },
+                    singleLine = true,
+                    label = { Text("Building / floor", fontFamily = hindSiliguri) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    listOf(RoutineRules.SHIFT_1, RoutineRules.SHIFT_2).forEach { sh ->
-                        MinimalIconChip(
-                            label = sh,
-                            selected = selectedShift == sh,
-                            accent = roomAccent.primary,
-                            isDark = isDark,
+                    Text("Lab room", fontFamily = hindSiliguri)
+                    Switch(checked = isLab, onCheckedChange = { isLab = it })
+                }
+                if (isLab) {
+                    Text("Lab type", fontFamily = hindSiliguri)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        LabSpecialty.entries.forEach { item ->
+                            MinimalChip(
+                                label = item.label,
+                                selected = specialty == item,
+                                hindSiliguri = hindSiliguri,
+                                onClick = { specialty = item },
+                            )
+                        }
+                    }
+                }
+                Text("Near departments", fontFamily = hindSiliguri)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    RoutineRules.TECH_DEPARTMENTS.forEach { dept ->
+                        MinimalChip(
+                            label = dept,
+                            selected = dept in nearDepts,
                             hindSiliguri = hindSiliguri,
-                            modifier = Modifier.weight(1f),
-                            onClick = { selectedShift = sh },
+                            onClick = {
+                                nearDepts = if (dept in nearDepts) nearDepts - dept else nearDepts + dept
+                            },
                         )
                     }
                 }
-
-                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                    val cols = if (maxWidth >= 640.dp) 2 else 1
-                    val dayRows = remember(cols) { RoutineRules.WORKING_DAYS.chunked(cols) }
-
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp),
-                    ) {
-
-                        itemsIndexed(dayRows) { rowIdx, rowDays ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.Top,
-                            ) {
-                                rowDays.forEach { day ->
-                                    val dayIdx = RoutineRules.WORKING_DAYS.indexOf(day).coerceAtLeast(0)
-                                    val dayAccent = roomAccent
-                                    Box(modifier = Modifier.weight(1f)) {
-                                        SocialSurfaceBlock(
-                                            isDark = isDark,
-                                            showTopHairline = true,
-                                            showBottomHairline = true,
-                                        ) {
-                                            ProSectionLabel(
-                                                title = day,
-                                                hindSiliguri = hindSiliguri,
-                                                accent = dayAccent.primary,
-                                            )
-                                            for (p in 0 until periodsCount) {
-                                                val slot = roomEntries.firstOrNull {
-                                                    it.day.equals(day, ignoreCase = true) && it.periodIndex == p
-                                                }
-                                                val (st, et) = RoutineRules.periodTimeRange(selectedShift, p, config)
-                                                Row(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .then(
-                                                            if (slot != null) {
-                                                                Modifier.clickable { inspectingSlot = slot to dayIdx }
-                                                            } else {
-                                                                Modifier
-                                                            }
-                                                        )
-                                                        .padding(horizontal = 16.dp, vertical = 11.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                ) {
-                                                    Surface(
-                                                        shape = RoundedCornerShape(16.dp),
-                                                        color = if (slot == null) freeAccent.softTint else dayAccent.softTint,
-                                                        border = BorderStroke(
-                                                            0.75.dp,
-                                                            if (slot == null) freeAccent.borderTint else dayAccent.borderTint,
-                                                        ),
-                                                    ) {
-                                                        Text(
-                                                            text = "P${p + 1} • $st",
-                                                            fontSize = 13.sp,
-                                                            fontWeight = FontWeight.Bold,
-                                                            fontFamily = hindSiliguri,
-                                                            color = if (slot == null) freeAccent.primary else dayAccent.primary,
-                                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                                        )
-                                                    }
-                                                    Spacer(modifier = Modifier.width(12.dp))
-                                                    if (slot == null) {
-                                                        Text(
-                                                            text = "Free ($st–$et)",
-                                                            fontSize = 15.sp,
-                                                            fontWeight = FontWeight.Medium,
-                                                            fontFamily = hindSiliguri,
-                                                            color = freeAccent.primary,
-                                                        )
-                                                    } else {
-                                                        Column(modifier = Modifier.weight(1f)) {
-                                                            Text(
-                                                                text = "${slot.subjectTitle} (${slot.subjectCode})",
-                                                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold, fontFamily = hindSiliguri),
-                                                                color = cs.onSurface,
-                                                                maxLines = 1,
-                                                                overflow = TextOverflow.Ellipsis,
-                                                            )
-                                                            Text(
-                                                                text = "${slot.department} • ${RoutineRules.semesterShortLabel(slot.semester)} • ${slot.group} • ${slot.teacherName}",
-                                                                fontSize = 13.5.sp,
-                                                                fontFamily = hindSiliguri,
-                                                                color = cs.onSurfaceVariant,
-                                                                maxLines = 1,
-                                                                overflow = TextOverflow.Ellipsis,
-                                                            )
-                                                        }
-                                                        Icon(
-                                                            imageVector = ChevronRightIcon,
-                                                            contentDescription = null,
-                                                            tint = dayAccent.primary,
-                                                            modifier = Modifier.size(17.dp),
-                                                        )
-                                                    }
-                                                }
-                                                if (p < periodsCount - 1) {
-                                                    SocialInsetDivider(startIndent = 16.dp)
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                                if (cols == 2 && rowDays.size == 1) {
-                                    Spacer(modifier = Modifier.weight(1f))
-                                }
-                            }
-                            if (rowIdx < dayRows.lastIndex) {
-                                SocialSectionDividerBand(isDark = isDark)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Level 2 Sub-Sub-Screen: Occupied Room Slot Details
-        KlassSubScreenHost(visible = inspectingSlot != null, zIndex = 90f) {
-            inspectingSlot?.let { (slot, _) ->
-                val dayAccent = roomAccent
-                val deptAccent = roomAccent
-                MinimalFullScreenSheet(
-                    title = slot.subjectTitle,
-                    subtitle = "${slot.day} • Period ${slot.periodIndex + 1}",
-                    levelLabel = "Room Slot • Level 2",
-                    icon = BookIcon,
-                    accent = dayAccent.primary,
-                    isDark = isDark,
-                    hindSiliguri = hindSiliguri,
-                    onDismiss = { inspectingSlot = null },
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
-                            KlassDetailFieldRow(
-                                label = "Department & Group".localized(),
-                                value = "${slot.department} • ${RoutineRules.semesterDisplayLabel(slot.semester)} • ${slot.group}",
-                                icon = LayerGroupIcon,
-                                accent = deptAccent.primary,
-                                isDark = isDark,
-                                hindSiliguri = hindSiliguri,
-                            )
-                            SocialInsetDivider(startIndent = 68.dp)
-                            KlassDetailFieldRow(
-                                label = "Instructor".localized(),
-                                value = slot.teacherName.ifBlank { slot.teacherEmail },
-                                icon = PersonIcon,
-                                accent = cs.primary,
-                                isDark = isDark,
-                                hindSiliguri = hindSiliguri,
-                            )
-                            SocialInsetDivider(startIndent = 68.dp)
-                            KlassDetailFieldRow(
-                                label = "Shift & Timing".localized(),
-                                value = "${slot.shift} • ${slot.day} (${slot.startTime} – ${slot.endTime})",
-                                icon = ClockIcon,
-                                accent = dayAccent.primary,
-                                isDark = isDark,
-                                hindSiliguri = hindSiliguri,
-                            )
-                            SocialInsetDivider(startIndent = 68.dp)
-                            KlassDetailFieldRow(
-                                label = "Session Type".localized(),
-                                value = if (slot.isPractical) "Practical / Lab Class" else "Theory Lecture",
-                                icon = SparkleIcon,
-                                accent = cs.primary,
-                                isDark = isDark,
-                                hindSiliguri = hindSiliguri,
-                            )
-                        }
+                    Text("1st shift", fontFamily = hindSiliguri)
+                    Switch(checked = shift1, onCheckedChange = { shift1 = it })
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("2nd shift", fontFamily = hindSiliguri)
+                    Switch(checked = shift2, onCheckedChange = { shift2 = it })
+                }
+                if (onDelete != null) {
+                    TextButton(onClick = onDelete, enabled = !isBusy) {
+                        Text("Delete room", fontFamily = hindSiliguri)
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun ClassroomTextInput(
-    label: String,
-    value: String,
-    placeholder: String,
-    accent: Color,
-    onValueChange: (String) -> Unit,
-    hindSiliguri: FontFamily,
-    modifier: Modifier = Modifier,
-    keyboardType: KeyboardType = KeyboardType.Text,
-) {
-    val cs = MaterialTheme.colorScheme
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        singleLine = true,
-        label = {
-            Text(
-                text = label,
-                fontFamily = hindSiliguri,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         },
-        placeholder = {
-            Text(
-                text = placeholder,
-                fontFamily = hindSiliguri,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        confirmButton = {
+            Button(
+                enabled = !isBusy && roomNumber.isNotBlank() && (shift1 || shift2),
+                onClick = {
+                    val cleanRoom = roomNumber.trim()
+                    val sortedNear = RoutineRules.TECH_DEPARTMENTS.filter { it in nearDepts }
+                    val id = initial?.id?.takeIf { it.isNotBlank() }
+                        ?: ("room_" + cleanRoom.lowercase()
+                            .replace(Regex("[^a-z0-9]+"), "_").trim('_') +
+                            "_" + getCurrentTimeMillis())
+                    onSave(
+                        ClassroomItem(
+                            id = id,
+                            roomNumber = cleanRoom,
+                            buildingOrFloor = building.trim(),
+                            roomType = if (isLab) ClassroomType.LAB else ClassroomType.THEORY,
+                            department = "ALL",
+                            nearestDepartment = sortedNear.joinToString(", "),
+                            nearestDepartments = sortedNear,
+                            shifts = buildList {
+                                if (shift1) add(RoutineRules.SHIFT_1)
+                                if (shift2) add(RoutineRules.SHIFT_2)
+                            },
+                            capacity = initial?.capacity ?: 40,
+                            labSpecialty = if (isLab) specialty.key else "",
+                            updatedAt = getCurrentTimeMillis(),
+                        )
+                    )
+                },
+                modifier = Modifier.testTag("save_room_button"),
+            ) {
+                Text(if (initial == null) "Save" else "Update", fontFamily = hindSiliguri)
+            }
         },
-        textStyle = TextStyle(
-            fontSize = 16.sp,
-            fontFamily = hindSiliguri,
-        ),
-        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-        shape = RoundedCornerShape(16.dp),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = accent,
-            unfocusedBorderColor = cs.outlineVariant,
-            focusedLabelColor = accent,
-            unfocusedLabelColor = cs.onSurfaceVariant,
-        ),
-        modifier = modifier.fillMaxWidth(),
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !isBusy) {
+                Text("Cancel", fontFamily = hindSiliguri)
+            }
+        },
     )
 }

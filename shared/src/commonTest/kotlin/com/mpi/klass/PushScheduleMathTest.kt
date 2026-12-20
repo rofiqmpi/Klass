@@ -67,7 +67,7 @@ class PushScheduleMathTest {
         )
         val plan = RoutinePlan(id = "master_6m_published", entries = entries)
 
-        val studentProfile = StudentProfile(
+        val studentSetup = StudentLocalSetup(
             department = "CST (Computer Science & Technology)",
             semester = "6th Semester",
             shift = "1st Shift",
@@ -77,7 +77,7 @@ class PushScheduleMathTest {
             plan = plan,
             role = UserRole.STUDENT,
             email = "stu@mpi.edu.bd",
-            studentProfile = studentProfile,
+            studentSetup = studentSetup,
         )
         assertEquals(listOf("e1"), studentAlerts.map { it.id })
 
@@ -85,7 +85,7 @@ class PushScheduleMathTest {
             plan = plan,
             role = UserRole.TEACHER,
             email = "KARIM@MPI.EDU.BD",
-            studentProfile = null,
+            studentSetup = null,
         )
         assertEquals(listOf("e2"), teacherAlerts.map { it.id })
     }

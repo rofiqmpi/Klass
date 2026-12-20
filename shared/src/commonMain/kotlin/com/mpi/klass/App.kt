@@ -96,7 +96,6 @@ import org.jetbrains.compose.resources.painterResource
 sealed interface AppScreen {
     data class Welcome(val openLogin: Boolean = false) : AppScreen
     data object TeacherSignUp : AppScreen
-    data object GuestHome : AppScreen
     data class RoleHome(
         val role: UserRole = UserRole.ADMIN,
         val email: String,
@@ -105,13 +104,16 @@ sealed interface AppScreen {
         // Initial tab to show on entry ("home" or "profile")
         val initialTab: String = "home",
         val showPasswordSetupOnEntry: Boolean = false,
+        /** Guest: limited Home (Subjects, Rooms, Notice, Appearance). */
+        val isGuest: Boolean = false,
     ) : AppScreen
     data class ProfileSetup(
         val role: UserRole,
         val email: String,
         val name: String,
         val photoUrl: String?,
-        val profile: StudentProfile,
+        val profile: AccountProfile,
+        val studentSetup: StudentLocalSetup? = null,
         val showPasswordSetupOnEntry: Boolean = false,
         /** No-auth student setup: only the four routine selections, saved on-device. */
         val localStudentSetup: Boolean = false,
@@ -239,9 +241,9 @@ fun App(
         showPasswordSetup: Boolean,
     ) {
         coroutineScope.launch {
-            val adminProfile = RoleConfig.fetchStudentProfile(email)
+            val adminProfile = RoleConfig.fetchAccountProfile(email)
             if (adminProfile?.phone.isNullOrBlank()) {
-                val setupProfile = adminProfile ?: StudentProfile(
+                val setupProfile = adminProfile ?: AccountProfile(
                     email = email.trim().lowercase(),
                     name = name,
                     photoUrl = photoUrl,
@@ -283,9 +285,9 @@ fun App(
             return
         }
         coroutineScope.launch {
-            val profile = RoleConfig.fetchStudentProfile(email)
+            val profile = RoleConfig.fetchAccountProfile(email)
             if (profile?.profileSetupComplete != true) {
-                val setupProfile = profile ?: StudentProfile(
+                val setupProfile = profile ?: AccountProfile(
                     email = email.trim().lowercase(),
                     name = name,
                     photoUrl = photoUrl,
@@ -301,6 +303,7 @@ fun App(
                     // Students never authenticate: an incomplete student goes
                     // through the short four-selection setup instead of the
                     // full profile wizard.
+                    studentSetup = if (role == UserRole.STUDENT) loadStudentLocalSetup() else null,
                     localStudentSetup = role == UserRole.STUDENT,
                 )
                 isLoadingOverlay = false
@@ -331,9 +334,9 @@ fun App(
         }
         val sessionRole = UserRole.fromRaw(session.role) ?: UserRole.STUDENT
         if (sessionRole != UserRole.ADMIN) {
-            val profile = RoleConfig.fetchStudentProfile(session.email)
+            val profile = RoleConfig.fetchAccountProfile(session.email)
             if (profile?.profileSetupComplete != true) {
-                val setupProfile = profile ?: StudentProfile(
+                val setupProfile = profile ?: AccountProfile(
                     email = session.email.trim().lowercase(),
                     name = session.name,
                     photoUrl = session.photoUrl,
@@ -347,6 +350,7 @@ fun App(
                     profile = setupProfile,
                     // Students never authenticate: the short four-selection
                     // setup, not the full profile wizard.
+                    studentSetup = if (sessionRole == UserRole.STUDENT) loadStudentLocalSetup() else null,
                     localStudentSetup = sessionRole == UserRole.STUDENT,
                 )
             }
@@ -364,14 +368,14 @@ fun App(
                 } else {
                     // Admin setup is only name + phone: prompt for the phone
                     // when a returning admin has not set one yet.
-                    val adminProfile = RoleConfig.fetchStudentProfile(session.email)
+                    val adminProfile = RoleConfig.fetchAccountProfile(session.email)
                     if (adminProfile?.phone.isNullOrBlank()) {
                         currentScreen = AppScreen.ProfileSetup(
                             role = UserRole.ADMIN,
                             email = session.email,
                             name = session.name,
                             photoUrl = session.photoUrl,
-                            profile = adminProfile ?: StudentProfile(
+                            profile = adminProfile ?: AccountProfile(
                                 email = session.email.trim().lowercase(),
                                 name = session.name,
                                 photoUrl = session.photoUrl,
@@ -406,8 +410,8 @@ fun App(
             email = "",
             name = "",
             photoUrl = null,
-            profile = existing?.toStudentProfile()
-                ?: StudentProfile(profileSetupComplete = false),
+            profile = AccountProfile(),
+            studentSetup = existing,
             localStudentSetup = true,
         )
     }
@@ -532,7 +536,13 @@ fun App(
             clearUserSession()
             cancelAllClassPushNotifications()
             triggerWelcomePush("Guest", "Guest")
-            currentScreen = AppScreen.GuestHome
+            currentScreen = AppScreen.RoleHome(
+                role = UserRole.STUDENT,
+                email = "",
+                name = "Guest",
+                photoUrl = null,
+                isGuest = true,
+            )
             isLoadingOverlay = false
         }
     }
@@ -649,119 +659,65 @@ fun App(
                                 ProfileSetupScreen(
                                     role = screen.role,
                                     initialProfile = screen.profile,
+                                    initialStudentSetup = screen.studentSetup,
                                     hindSiliguri = hindSiliguri,
                                     isDark = isDark,
                                     localOnly = screen.localStudentSetup,
-                                    onSave = { updatedProfile ->
-                                        if (screen.localStudentSetup) {
-                                            // No-auth student setup: the four selections
-                                            // live on this device only — no Firestore
-                                            // profile and no Firebase Auth account.
-                                            saveStudentLocalSetup(
-                                                StudentLocalSetup(
-                                                    department = updatedProfile.department,
-                                                    semester = updatedProfile.semester,
-                                                    shift = updatedProfile.shift,
-                                                    section = updatedProfile.section,
-                                                )
-                                            )
-                                            if (screen.email.isNotBlank()) {
-                                                // Legacy student with an existing account:
-                                                // keep the Firestore profile in sync with
-                                                // the four new selections. Server data is
-                                                // never deleted.
-                                                val provider = RoleConfig.fetchUserProfile(screen.email)
-                                                    ?.provider?.ifBlank { "google" } ?: "google"
-                                                val userResult = RoleConfig.saveUserProfile(
-                                                    email = screen.email,
-                                                    name = updatedProfile.name,
-                                                    photoUrl = updatedProfile.photoUrl,
-                                                    provider = provider,
-                                                    category = screen.role.name,
-                                                )
-                                                if (userResult.isFailure) {
-                                                    userResult
-                                                } else {
-                                                    RoleConfig.saveStudentProfile(updatedProfile)
-                                                }
-                                            } else {
-                                                Result.success(Unit)
-                                            }
+                                    onSaveAccount = { updatedProfile ->
+                                        val defaultProvider =
+                                            if (screen.role == UserRole.ADMIN) "google" else "teacher_account"
+                                        val provider = RoleConfig.fetchUserProfile(screen.email)
+                                            ?.provider?.ifBlank { defaultProvider } ?: defaultProvider
+                                        val userResult = RoleConfig.saveUserProfile(
+                                            email = screen.email,
+                                            name = updatedProfile.name,
+                                            photoUrl = updatedProfile.photoUrl,
+                                            provider = provider,
+                                            category = screen.role.name,
+                                        )
+                                        if (userResult.isFailure) {
+                                            userResult
                                         } else {
-                                            val defaultProvider = if (screen.role == UserRole.ADMIN) "google" else "teacher_account"
-                                            val provider = RoleConfig.fetchUserProfile(screen.email)
-                                                ?.provider?.ifBlank { defaultProvider } ?: defaultProvider
-                                            val userResult = RoleConfig.saveUserProfile(
-                                                email = screen.email,
-                                                name = updatedProfile.name,
-                                                photoUrl = updatedProfile.photoUrl,
-                                                provider = provider,
-                                                category = screen.role.name,
-                                            )
-                                            if (userResult.isFailure) {
-                                                userResult
-                                            } else {
-                                                RoleConfig.saveStudentProfile(updatedProfile)
-                                            }
+                                            RoleConfig.saveAccountProfile(updatedProfile)
                                         }
                                     },
+                                    onSaveStudentSetup = { setup ->
+                                        // Four selections, on this device only.
+                                        saveStudentLocalSetup(setup)
+                                    },
                                     onComplete = { completedProfile ->
-                                        if (screen.localStudentSetup) {
-                                            // No session is saved for a no-auth student
-                                            // (there is no email to restore it with);
-                                            // the four local selections restore the home.
-                                            if (screen.email.isNotBlank()) {
-                                                saveUserSession(
-                                                    UserSession(
-                                                        role = screen.role.name,
-                                                        email = screen.email,
-                                                        name = completedProfile.name,
-                                                        photoUrl = completedProfile.photoUrl,
-                                                    )
-                                                )
-                                            }
-                                            currentScreen = AppScreen.RoleHome(
-                                                role = screen.role,
-                                                email = screen.email,
-                                                name = completedProfile.name.ifBlank { "শিক্ষার্থী" },
-                                                photoUrl = completedProfile.photoUrl,
-                                                initialTab = "home",
-                                                showPasswordSetupOnEntry = screen.showPasswordSetupOnEntry,
-                                            )
-                                        } else {
+                                        val completedName = completedProfile?.name
+                                            ?.ifBlank { null } ?: screen.name
+                                        val completedPhoto = completedProfile?.photoUrl
+                                            ?: screen.photoUrl
+                                        if (screen.email.isNotBlank()) {
                                             saveUserSession(
                                                 UserSession(
                                                     role = screen.role.name,
                                                     email = screen.email,
-                                                    name = completedProfile.name,
-                                                    photoUrl = completedProfile.photoUrl,
+                                                    name = completedName,
+                                                    photoUrl = completedPhoto,
                                                 )
                                             )
-                                            currentScreen = AppScreen.RoleHome(
-                                                role = screen.role,
-                                                email = screen.email,
-                                                name = completedProfile.name,
-                                                photoUrl = completedProfile.photoUrl,
-                                                initialTab = if (screen.role == UserRole.TEACHER) "teacher_prefs" else "home",
-                                                showPasswordSetupOnEntry = screen.showPasswordSetupOnEntry,
-                                            )
                                         }
+                                        currentScreen = AppScreen.RoleHome(
+                                            role = screen.role,
+                                            email = screen.email,
+                                            name = completedName.ifBlank {
+                                                if (screen.localStudentSetup) "শিক্ষার্থী" else ""
+                                            },
+                                            photoUrl = completedPhoto,
+                                            initialTab = if (
+                                                !screen.localStudentSetup &&
+                                                screen.role == UserRole.TEACHER
+                                            ) {
+                                                "teacher_prefs"
+                                            } else {
+                                                "home"
+                                            },
+                                            showPasswordSetupOnEntry = screen.showPasswordSetupOnEntry,
+                                        )
                                     },
-                                )
-                            }
-                        }
-
-                        AppScreen.GuestHome -> {
-                            CompositionLocalProvider(LocalAppLanguage provides AppLanguage.ENGLISH) {
-                                GuestHomeScreen(
-                                    currentThemeMode = themeMode,
-                                    onThemeModeChange = { newMode ->
-                                        themeMode = newMode
-                                        saveThemeMode(newMode)
-                                    },
-                                    onSwitchToLogin = { signOutAndReturnToWelcome() },
-                                    onCloseApp = onCloseApp,
-                                    onBackToWelcome = { navigateBackToWelcomeWithoutSignOut() },
                                 )
                             }
                         }
@@ -784,27 +740,23 @@ fun App(
                                     onProfileUpdated = { newName, newPhotoUrl ->
                                         currentScreen = screen.copy(name = newName, photoUrl = newPhotoUrl)
                                     },
-                                    onEditStudentClass = { currentStudentProfile ->
-                                        // Student changes their class (department /
-                                        // semester / shift / group) — same short
-                                        // four-selection setup, pre-filled. For a
-                                        // legacy student with an account the
-                                        // Firestore profile is kept in sync on save.
-                                        val local = loadStudentLocalSetup()
-                                        val initial = currentStudentProfile
-                                            ?: local?.toStudentProfile()
-                                            ?: StudentProfile(profileSetupComplete = false)
+                                    onEditStudentClass = { currentStudentSetup ->
+                                        // Student changes their class: same
+                                        // four-selection setup, pre-filled.
                                         currentScreen = AppScreen.ProfileSetup(
                                             role = UserRole.STUDENT,
                                             email = screen.email,
                                             name = screen.name,
                                             photoUrl = screen.photoUrl,
-                                            profile = initial,
+                                            profile = AccountProfile(),
+                                            studentSetup = currentStudentSetup
+                                                ?: loadStudentLocalSetup(),
                                             localStudentSetup = true,
                                         )
                                     },
                                     initialTab = screen.initialTab,
                                     promptPasswordSetup = screen.showPasswordSetupOnEntry,
+                                    isGuest = screen.isGuest,
                                 )
                             }
                         }

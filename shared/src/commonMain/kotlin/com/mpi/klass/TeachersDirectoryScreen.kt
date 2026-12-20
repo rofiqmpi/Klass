@@ -1,887 +1,195 @@
 package com.mpi.klass
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.zIndex
-import coil3.compose.AsyncImage
-import com.mpi.klass.theme.ChevronRightIcon
-import com.mpi.klass.theme.ProHairlineDivider
-import com.mpi.klass.theme.BookIcon
-import com.mpi.klass.theme.CheckIcon
-import com.mpi.klass.theme.ProSectionLabel
-import com.mpi.klass.theme.ClockIcon
-import com.mpi.klass.theme.DropletIcon
-import com.mpi.klass.theme.EnvelopeSolidIcon
-import com.mpi.klass.theme.GraduationCapIcon
-import com.mpi.klass.theme.KlassFeaturePalette
-import com.mpi.klass.theme.LocationDotIcon
-import com.mpi.klass.theme.PhoneSolidIcon
-import com.mpi.klass.theme.RefreshIcon
-import com.mpi.klass.theme.TrashCanIcon
-import com.mpi.klass.theme.VenusMarsIcon
-import com.mpi.klass.theme.VisualFieldTile
-import com.mpi.klass.theme.VisualIconChip
 import kotlinx.coroutines.launch
 
+/**
+ * Teachers — one plain list. Teachers add and update their own information;
+ * this screen only shows it (admin may remove a teacher record).
+ */
 @Composable
 fun TeachersDirectoryScreen(
     isDark: Boolean,
     hindSiliguri: FontFamily,
-    canEdit: Boolean = true,
-    topContentPadding: Dp = 72.dp,
+    canEdit: Boolean = false,
+    topContentPadding: Dp = 0.dp,
     onFullScreenOverlayChange: (Boolean) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
-    val cs = MaterialTheme.colorScheme
-
-    val teachersAccent = KlassFeaturePalette.routine(isDark)
     var teachers by remember { mutableStateOf<List<TeacherDirectoryItem>>(emptyList()) }
+    var prefsByEmail by remember { mutableStateOf<Map<String, TeacherSchedulingPref>>(emptyMap()) }
     var isLoading by remember { mutableStateOf(true) }
-    var searchQuery by remember { mutableStateOf("") }
-    var selectedDeptFilter by remember { mutableStateOf("All") }
-    var selectedTeacher by remember { mutableStateOf<TeacherDirectoryItem?>(null) }
+    var query by remember { mutableStateOf("") }
+    var dept by remember { mutableStateOf("All") }
+    var expandedEmail by remember { mutableStateOf<String?>(null) }
     var teacherToDelete by remember { mutableStateOf<TeacherDirectoryItem?>(null) }
-    var isDeletingTeacher by remember { mutableStateOf(false) }
-
-    val anyOverlay = selectedTeacher != null || teacherToDelete != null
-    LaunchedEffect(anyOverlay) {
-        onFullScreenOverlayChange(anyOverlay)
-    }
-    DisposableEffect(Unit) {
-        onDispose { onFullScreenOverlayChange(false) }
-    }
-
-    fun loadTeachers() {
-        scope.launch {
-            isLoading = true
-            try {
-                // Real teachers only; no demo rows in the directory.
-                teachers = RoleConfig.fetchLoggedInTeachers()
-            } finally {
-                isLoading = false
-            }
-        }
-    }
+    var isDeleting by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        loadTeachers()
-    }
-
-    val filteredTeachers = remember(teachers, searchQuery, selectedDeptFilter) {
-        val q = searchQuery.trim().lowercase()
-        teachers.filter { item ->
-            val deptOk = selectedDeptFilter == "All" ||
-                RoutineRules.normalizeDepartmentShort(item.department).equals(selectedDeptFilter, ignoreCase = true)
-            val queryOk = q.isBlank() ||
-                item.name.lowercase().contains(q) ||
-                item.email.lowercase().contains(q) ||
-                item.department.lowercase().contains(q) ||
-                item.phone.lowercase().contains(q) ||
-                item.shift.lowercase().contains(q)
-            deptOk && queryOk
+        isLoading = true
+        try {
+            teachers = RoleConfig.fetchLoggedInTeachers()
+            prefsByEmail = fetchAllTeacherSchedulingPrefsFromFirestore()
+                .associateBy { it.email.trim().lowercase() }
+        } finally {
+            isLoading = false
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        MinimalBackdrop(isDark = isDark, focusAccent = teachersAccent.primary) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .navigationBarsPadding(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                if (topContentPadding > 0.dp) {
-                    Spacer(modifier = Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
-                    Spacer(modifier = Modifier.height(topContentPadding))
-                } else {
-                    Spacer(modifier = Modifier.height(6.dp))
-                }
+    val filtered = remember(teachers, query, dept) {
+        val q = query.trim().lowercase()
+        teachers.filter { teacher ->
+            val deptOk = dept == "All" ||
+                RoutineRules.normalizeDepartmentShort(teacher.department)
+                    .equals(dept, ignoreCase = true)
+            val queryOk = q.isBlank() ||
+                teacher.name.lowercase().contains(q) ||
+                teacher.email.lowercase().contains(q) ||
+                teacher.department.lowercase().contains(q) ||
+                teacher.phone.lowercase().contains(q)
+            deptOk && queryOk
+        }.sortedBy { it.name.lowercase() }
+    }
 
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .widthIn(max = 960.dp),
-                ) {
-                    // Clean Search Toolbar
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        MinimalSearchBar(
-                            query = searchQuery,
-                            onQueryChange = { searchQuery = it },
-                            placeholder = "Search teachers (${filteredTeachers.size})",
-                            accent = teachersAccent.primary,
-                            isDark = isDark,
-                            hindSiliguri = hindSiliguri,
-                            testTag = "teachers_search_input",
-                            clearTestTag = "teachers_search_clear_button",
-                            modifier = Modifier.weight(1f),
-                        )
+    val subjectTitleByCode = remember {
+        BtebBooksCatalog.books.associate { it.subjectCode.trim() to it.title }
+    }
 
-                        KlassHeaderIconButton(
-                            icon = RefreshIcon,
-                            contentDescription = "Refresh teachers".localized(),
-                            isDark = isDark,
-                            iconTint = teachersAccent.primary,
-                            isLoading = isLoading,
-                            enabled = !isLoading,
-                            testTag = "teachers_refresh_button",
-                            onClick = { loadTeachers() },
-                        )
-                    }
-
-                    val deptChoices = remember { listOf("All") + RoutineRules.ALL_TEACHER_DEPARTMENTS }
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        items(deptChoices) { dept ->
-                            val chipAcc = teachersAccent
-                            MinimalIconChip(
-                                label = dept,
-                                selected = selectedDeptFilter == dept,
-                                accent = chipAcc.primary,
-                                isDark = isDark,
-                                hindSiliguri = hindSiliguri,
-                                onClick = { selectedDeptFilter = dept },
-                            )
+    MinimalScreenColumn(topContentPadding = topContentPadding) {
+        MinimalSearchField(
+            query = query,
+            onQueryChange = { query = it },
+            placeholder = "Search teachers (${filtered.size})",
+            hindSiliguri = hindSiliguri,
+            testTag = "teachers_search_input",
+        )
+        MinimalChipRow(
+            labels = listOf("All") + RoutineRules.ALL_TEACHER_DEPARTMENTS,
+            selected = dept,
+            hindSiliguri = hindSiliguri,
+            onSelect = { dept = it },
+        )
+        when {
+            isLoading && teachers.isEmpty() -> MinimalLoading()
+            filtered.isEmpty() -> MinimalEmptyText("No teachers yet", hindSiliguri)
+            else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
+                items(filtered, key = { it.email }) { teacher ->
+                    val pref = prefsByEmail[teacher.email.trim().lowercase()]
+                    val expanded = expandedEmail == teacher.email
+                    val detail = buildString {
+                        val deptLabel = RoutineRules.normalizeDepartmentShort(teacher.department)
+                        if (deptLabel.isNotBlank()) append(deptLabel)
+                        if (teacher.shift.isNotBlank()) {
+                            if (isNotEmpty()) append("  •  ")
+                            append(RoutineRules.normalizeShift(teacher.shift))
                         }
-                    }
-
-                    SocialSectionDividerBand(isDark = isDark, height = 6.dp)
-
-                    when {
-                        isLoading && teachers.isEmpty() -> {
-                            KlassRowListSkeleton(
-                                isDark = isDark,
-                                showHeaderBar = true,
-                                showActionPill = false,
-                                badgeSize = 48.dp,
-                                badgeCornerRadius = 24.dp,
-                            )
+                        if (teacher.phone.isNotBlank()) {
+                            if (isNotEmpty()) append("\n")
+                            append(teacher.phone)
                         }
-
-                        filteredTeachers.isEmpty() -> {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(horizontal = 20.dp, vertical = 32.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                KlassEmptyState(
-                                    icon = GraduationCapIcon,
-                                    title = if (searchQuery.isBlank() && selectedDeptFilter == "All") {
-                                        "No teachers registered yet"
-                                    } else {
-                                        "No matching teachers found"
-                                    },
-                                    subtitle = "Signed-in teachers appear here automatically.".localized(),
-                                    accent = teachersAccent.primary,
-                                    isDark = isDark,
-                                    hindSiliguri = hindSiliguri,
-                                    modifier = Modifier.widthIn(max = 380.dp),
+                        if (expanded) {
+                            val codes = pref?.effectivePreferredSubjectCodes().orEmpty()
+                            if (codes.isNotEmpty()) {
+                                append("\n")
+                                append(
+                                    codes.joinToString(", ") { code ->
+                                        subjectTitleByCode[code.trim()] ?: code
+                                    }
                                 )
                             }
+                            if (pref != null && pref.maxClassesPerWeek > 0) {
+                                append("\nMax ${pref.maxClassesPerWeek} classes/week")
+                            }
                         }
-
-                        else -> {
-                            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                                // Plain list (clean minimal): one row per teacher,
-                                // hairline dividers, no cards.
-                                val cols = 1
-                                val indexedRows = remember(filteredTeachers, cols) {
-                                    filteredTeachers.withIndex().chunked(cols)
-                                }
-
-                                LazyColumn(
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentPadding = PaddingValues(bottom = 28.dp),
-                                ) {
-                                    itemsIndexed(
-                                        items = indexedRows,
-                                        key = { rowIdx, row ->
-                                            row.firstOrNull()?.value?.email ?: "row_$rowIdx"
-                                        },
-                                    ) { rowIdx, rowItems ->
-                                        Column(modifier = Modifier.fillMaxWidth()) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                                verticalAlignment = Alignment.Top,
-                                            ) {
-                                                rowItems.forEach { indexed ->
-                                                    val index = indexed.index
-                                                    val teacher = indexed.value
-                                                    Box(modifier = Modifier.weight(1f)) {
-                                                        AnimatedStaggeredItem(index = rowIdx) {
-                                                            MessengerTeacherChatCard(
-                                                                teacher = teacher,
-                                                                canEdit = canEdit,
-                                                                isDark = isDark,
-                                                                hindSiliguri = hindSiliguri,
-                                                                testTag = "teacher_card_$index",
-                                                                deleteTestTag = "teacher_delete_button_$index",
-                                                                onClick = { selectedTeacher = teacher },
-                                                                onDeleteClick = { teacherToDelete = teacher },
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                                if (cols == 2 && rowItems.size == 1) {
-                                                    Spacer(modifier = Modifier.weight(1f))
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
+                    }
+                    Column {
+                        MinimalListRow(
+                            title = teacher.name.ifBlank { teacher.email.substringBefore("@") },
+                            detail = detail,
+                            hindSiliguri = hindSiliguri,
+                            leadingText = teacher.name.trim().firstOrNull()?.uppercase()
+                                ?: teacher.email.firstOrNull()?.uppercase() ?: "?",
+                            onClick = {
+                                expandedEmail = if (expanded) null else teacher.email
+                            },
+                        )
+                        if (expanded && canEdit) {
+                            TextButton(
+                                onClick = { teacherToDelete = teacher },
+                                modifier = Modifier.padding(start = 52.dp),
+                            ) {
+                                Text("Remove teacher", fontFamily = hindSiliguri)
                             }
                         }
                     }
                 }
-            }
-        }
-
-        AnimatedVisibility(
-            visible = selectedTeacher != null,
-            enter = fadeIn(tween(220)) + slideInVertically(tween(240)) { it / 6 },
-            exit = fadeOut(tween(180)) + slideOutVertically(tween(200)) { it / 6 },
-            modifier = Modifier
-                .fillMaxSize()
-                .zIndex(80f),
-        ) {
-            selectedTeacher?.let { teacher ->
-                FullScreenTeacherDetailScreen(
-                    teacher = teacher,
-                    canEdit = canEdit,
-                    isDark = isDark,
-                    hindSiliguri = hindSiliguri,
-                    onDismiss = { selectedTeacher = null },
-                    onDeleteClick = {
-                        selectedTeacher = null
-                        teacherToDelete = teacher
-                    },
-                )
             }
         }
     }
 
     teacherToDelete?.let { target ->
-        val displayTarget = target.name.ifBlank { target.email.substringBefore("@") }
-        KlassConfirmDialog(
-            title = "Remove Teacher".localized(),
-            message = "Permanently remove $displayTarget (${target.email}) from the database?",
-            icon = TrashCanIcon,
-            accent = KlassFeaturePalette.error(isDark).primary,
-            isDark = isDark,
-            hindSiliguri = hindSiliguri,
-            confirmText = if (isDeletingTeacher) "Deleting..." else "Delete",
-            cancelText = "Cancel",
-            isDestructive = true,
-            confirmTestTag = "confirm_delete_teacher_button",
-            cancelTestTag = "cancel_delete_teacher_button",
-            onConfirm = {
-                if (!isDeletingTeacher) {
-                    isDeletingTeacher = true
-                    scope.launch {
-                        val result = RoleConfig.deleteTeacherFromDatabase(target.email)
-                        isDeletingTeacher = false
-                        if (result.isSuccess) {
-                            teachers = teachers.filterNot { it.email.equals(target.email, ignoreCase = true) }
-                            teacherToDelete = null
-                            showToast("Teacher removed from database!".localized())
-                        } else {
-                            showToast("Failed to remove teacher. Try again.".localized())
-                        }
-                    }
-                }
-            },
-            onDismiss = { if (!isDeletingTeacher) teacherToDelete = null },
-        )
-    }
-}
-
-@Composable
-private fun MessengerTeacherChatCard(
-    teacher: TeacherDirectoryItem,
-    canEdit: Boolean,
-    isDark: Boolean,
-    hindSiliguri: FontFamily,
-    testTag: String,
-    deleteTestTag: String,
-    onClick: () -> Unit,
-    onDeleteClick: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val deptShort = remember(teacher.department) {
-        teacher.department.substringBefore(" (").trim()
-    }
-    val deptAcc = KlassFeaturePalette.routine(isDark)
-    val shiftLabel = teacher.shift.takeIf { it.isNotBlank() }?.let { RoutineRules.normalizeShift(it) }
-    val subtitle = listOfNotNull(
-        deptShort.takeIf { it.isNotBlank() },
-        shiftLabel,
-    ).joinToString(" • ")
-
-    // Plain row (clean minimal): avatar + bold name + grey
-    // "Dept • Shift" line + trailing action, hairline divider.
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag(testTag),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onClick)
-                .padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .background(cs.surfaceContainerHigh, CircleShape),
-            ) {
-                val resolvedModel = resolveProfileImageModel(teacher.photoUrl)
-                if (resolvedModel != null) {
-                    AsyncImage(
-                        model = resolvedModel,
-                        contentDescription = teacher.name,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(CircleShape),
-                    )
-                } else {
-                    DynamicAvatar(
-                        seed = teacher.email.ifBlank { teacher.name },
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(CircleShape),
-                    )
-                }
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
+        AlertDialog(
+            onDismissRequest = { if (!isDeleting) teacherToDelete = null },
+            title = { Text("Remove teacher?", fontFamily = hindSiliguri) },
+            text = {
                 Text(
-                    text = teacher.name.ifBlank { teacher.email.substringBefore("@") },
-                    color = cs.onSurface,
-                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold, fontFamily = hindSiliguri),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (subtitle.isNotBlank()) {
-                    Text(
-                        text = subtitle,
-                        color = cs.onSurfaceVariant,
-                        fontSize = 13.sp,
-                        fontFamily = hindSiliguri,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            if (teacher.bloodGroup.isNotBlank()) {
-                Text(
-                    text = teacher.bloodGroup,
-                    color = deptAcc.primary,
-                    fontSize = 13.sp,
+                    "${target.name.ifBlank { target.email }} (${target.email})",
                     fontFamily = hindSiliguri,
-                    fontWeight = FontWeight.Bold,
                 )
-            }
-            if (canEdit && !teacher.isDemo) {
-                IconButton(
-                    onClick = onDeleteClick,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag(deleteTestTag),
-                ) {
-                    com.mpi.klass.theme.TelegramAnimatedIcon(
-                        icon = TrashCanIcon,
-                        contentDescription = "Remove teacher".localized(),
-                        tint = KlassFeaturePalette.error(isDark).primary.copy(alpha = 0.85f),
-                        size = 19.dp,
-                    )
-                }
-            } else {
-                com.mpi.klass.theme.TelegramAnimatedIcon(
-                    icon = ChevronRightIcon,
-                    contentDescription = null,
-                    tint = cs.onSurfaceVariant.copy(alpha = 0.7f),
-                    size = 18.dp,
-                )
-            }
-        }
-        ProHairlineDivider()
-    }
-}
-
-private data class TeacherDetailField(
-    val label: String,
-    val value: String,
-    val icon: ImageVector,
-    val accent: Color,
-)
-
-@Composable
-private fun FullScreenTeacherDetailScreen(
-    teacher: TeacherDirectoryItem,
-    canEdit: Boolean,
-    isDark: Boolean,
-    hindSiliguri: FontFamily,
-    onDismiss: () -> Unit,
-    onDeleteClick: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val currentLang = LocalAppLanguage.current
-    val uriHandler = LocalUriHandler.current
-    val teachersAccent = KlassFeaturePalette.routine(isDark)
-    val deptShort = teacher.department.substringBefore(" (").trim()
-    val deptAcc = teachersAccent
-    val emptyText = "Not provided"
-
-    var showSubjectsSheet by remember { mutableStateOf(false) }
-    var teacherPref by remember(teacher.email) { mutableStateOf<TeacherSchedulingPref?>(null) }
-    var isLoadingPref by remember(teacher.email) { mutableStateOf(false) }
-
-    val contactEmail = teacher.contactEmail.ifBlank { teacher.email }
-    val fields = remember(teacher, isDark, currentLang) {
-        listOf(
-            TeacherDetailField(
-                label = "Department".localized(currentLang),
-                value = teacher.department.ifBlank { emptyText },
-                icon = GraduationCapIcon,
-                accent = deptAcc.primary,
-            ),
-            TeacherDetailField(
-                label = "Shift".localized(currentLang),
-                value = if (teacher.shift.isNotBlank()) RoutineRules.normalizeShift(teacher.shift) else emptyText,
-                icon = ClockIcon,
-                accent = KlassFeaturePalette.routine(isDark).primary,
-            ),
-            TeacherDetailField(
-                label = "Phone Number".localized(currentLang),
-                value = teacher.phone.ifBlank { emptyText },
-                icon = PhoneSolidIcon,
-                accent = cs.primary,
-            ),
-            TeacherDetailField(
-                label = "Email Address".localized(currentLang),
-                value = contactEmail.ifBlank { emptyText },
-                icon = EnvelopeSolidIcon,
-                accent = teachersAccent.primary,
-            ),
-            TeacherDetailField(
-                label = "Blood Group".localized(currentLang),
-                value = teacher.bloodGroup.ifBlank { emptyText },
-                icon = DropletIcon,
-                accent = cs.primary,
-            ),
-            TeacherDetailField(
-                label = "Gender".localized(currentLang),
-                value = teacher.gender.ifBlank { emptyText },
-                icon = VenusMarsIcon,
-                accent = cs.primary,
-            ),
-            TeacherDetailField(
-                label = "Present Address".localized(currentLang),
-                value = teacher.address.ifBlank { emptyText },
-                icon = LocationDotIcon,
-                accent = cs.primary,
-            ),
-            TeacherDetailField(
-                label = "Permanent Address".localized(currentLang),
-                value = teacher.permanentAddress.ifBlank { emptyText },
-                icon = LocationDotIcon,
-                accent = cs.primary,
-            ),
-        )
-    }
-
-    LaunchedEffect(showSubjectsSheet, teacher.email) {
-        if (showSubjectsSheet && teacherPref == null && teacher.email.isNotBlank()) {
-            isLoadingPref = true
-            try {
-                teacherPref = fetchTeacherSchedulingPrefFromFirestore(teacher.email)
-            } finally {
-                isLoadingPref = false
-            }
-        }
-    }
-
-    Box(modifier = Modifier.fillMaxSize()) {
-        MinimalFullScreenSheet(
-            title = "Teacher Profile".localized(),
-            subtitle = "Faculty Directory".localized(),
-            levelLabel = "Teachers Directory • Profile",
-            icon = GraduationCapIcon,
-            accent = deptAcc.primary,
-            isDark = isDark,
-            hindSiliguri = hindSiliguri,
-            onDismiss = onDismiss,
-            closeTestTag = "teacher_detail_close_button",
-            maxContentWidth = 760.dp,
-            headerActions = {
-                if (canEdit && !teacher.isDemo) {
-                    HeaderSavePillButton(
-                        text = "Remove".localized(),
-                        accent = KlassFeaturePalette.error(isDark).primary,
-                        isDark = isDark,
-                        hindSiliguri = hindSiliguri,
-                        testTag = "teacher_detail_delete_button",
-                        onClick = onDeleteClick,
-                    )
-                }
             },
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(104.dp)
-                            .border(3.dp, deptAcc.primary.copy(alpha = 0.72f), CircleShape)
-                            .padding(3.5.dp)
-                            .clip(CircleShape)
-                            .background(cs.surfaceContainerHigh, CircleShape),
-                    ) {
-                        val resolvedModel = resolveProfileImageModel(teacher.photoUrl)
-                        if (resolvedModel != null) {
-                            AsyncImage(
-                                model = resolvedModel,
-                                contentDescription = teacher.name,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .clip(CircleShape),
-                            )
-                        } else {
-                            DynamicAvatar(
-                                seed = teacher.email.ifBlank { teacher.name },
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .clip(CircleShape),
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    Text(
-                        text = teacher.name.ifBlank { teacher.email.substringBefore("@") },
-                        color = cs.onSurface,
-                        fontSize = 24.sp,
-                        fontFamily = hindSiliguri,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                    )
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    Surface(
-                        shape = CircleShape,
-                        color = deptAcc.softTint,
-                        border = BorderStroke(0.75.dp, deptAcc.borderTint),
-                    ) {
-                        Text(
-                            text = if (deptShort.isNotBlank()) "Faculty • $deptShort" else "Faculty",
-                            color = deptAcc.primary,
-                            fontSize = 13.5.sp,
-                            fontFamily = hindSiliguri,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
-                        )
-                    }
-
-                    if (teacher.isDemo) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "Demo teacher — bundled with the app".localized(),
-                            color = cs.onSurfaceVariant,
-                            fontSize = 12.5.sp,
-                            fontFamily = hindSiliguri,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                    ) {
-                        if (teacher.phone.isNotBlank()) {
-                            KlassTonalButton(
-                                text = "Call".localized(),
-                                icon = PhoneSolidIcon,
-                                accent = cs.primary,
-                                isDark = isDark,
-                                hindSiliguri = hindSiliguri,
-                                onClick = { openPhoneDialer(teacher.phone) },
-                            )
-                        }
-                        if (contactEmail.isNotBlank()) {
-                            KlassTonalButton(
-                                text = "Email".localized(),
-                                icon = EnvelopeSolidIcon,
-                                accent = teachersAccent.primary,
-                                isDark = isDark,
-                                hindSiliguri = hindSiliguri,
-                                onClick = { uriHandler.openUri("mailto:$contactEmail") },
-                            )
-                        }
-                        KlassTonalButton(
-                            text = "Subjects".localized(),
-                            icon = BookIcon,
-                            accent = cs.primary,
-                            isDark = isDark,
-                            hindSiliguri = hindSiliguri,
-                            onClick = { showSubjectsSheet = true },
-                        )
-                    }
-                }
-
-                SocialSectionDividerBand(isDark = isDark)
-
-                ProSectionLabel(
-                    title = "Contact & Academic Info".localized(),
-                    hindSiliguri = hindSiliguri,
-                    accent = deptAcc.primary,
-                )
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    fields.forEach { field ->
-                        VisualFieldTile(
-                            icon = field.icon,
-                            label = field.label,
-                            value = field.value,
-                            accent = field.accent,
-                            isDark = isDark,
-                            hindSiliguri = hindSiliguri,
-                            modifier = Modifier.fillMaxWidth(),
-                            onClick = if (field.value != emptyText) {
-                                {
-                                    copyTextToClipboard(field.value, field.label)
-                                    showToast("Copied ${field.label}")
-                                }
-                            } else null,
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(18.dp))
-            }
-        }
-
-        // Level 2: Teacher Assigned Subjects & Preferences Sub-Sub-Screen
-        KlassSubScreenHost(
-            visible = showSubjectsSheet,
-            zIndex = 90f,
-        ) {
-            MinimalFullScreenSheet(
-                title = "Assigned Subjects".localized(),
-                subtitle = teacher.name.ifBlank { teacher.email.substringBefore("@") },
-                levelLabel = "Teachers Directory • Subjects",
-                icon = BookIcon,
-                accent = cs.primary,
-                isDark = isDark,
-                hindSiliguri = hindSiliguri,
-                onDismiss = { showSubjectsSheet = false },
-            ) {
-                when {
-                    isLoadingPref -> {
-                        KlassSubjectsDetailSkeleton(isDark = isDark)
-                    }
-                    teacherPref == null || teacherPref?.semesterSubjects.orEmpty().isEmpty() -> {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(24.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            KlassEmptyState(
-                                icon = BookIcon,
-                                title = "No Subjects Configured".localized(),
-                                subtitle = "This teacher has not saved preferred semester subjects yet.".localized(),
-                                accent = cs.primary,
-                                isDark = isDark,
-                                hindSiliguri = hindSiliguri,
-                            )
-                        }
-                    }
-                    else -> {
-                        val pref = teacherPref!!
-                        val semEntries = pref.semesterSubjects.entries.toList()
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .verticalScroll(rememberScrollState())
-                                .padding(vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            ProSectionLabel(
-                                title = "${pref.department.ifBlank { deptShort }} • ${pref.shift} • ${pref.timePreference.label}",
-                                accent = cs.primary,
-                                hindSiliguri = hindSiliguri,
-                            )
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                semEntries.forEach { (semKey, codes) ->
-                                Column(
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    ) {
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = cs.primary.copy(alpha = if (isDark) 0.20f else 0.12f),
-                                            modifier = Modifier.size(40.dp),
-                                        ) {
-                                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                                Icon(
-                                                    imageVector = BookIcon,
-                                                    contentDescription = null,
-                                                    tint = cs.primary,
-                                                    modifier = Modifier.size(20.dp),
-                                                )
-                                            }
-                                        }
-                                        Text(
-                                            text = RoutineRules.semesterDisplayLabel(semKey),
-                                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold, fontFamily = hindSiliguri),
-                                            color = cs.onSurface,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        Text(
-                                            text = "${codes.size} subjects",
-                                            style = MaterialTheme.typography.bodyMedium.copy(fontFamily = hindSiliguri),
-                                            color = cs.onSurfaceVariant,
-                                        )
+            confirmButton = {
+                TextButton(
+                    enabled = !isDeleting,
+                    onClick = {
+                        scope.launch {
+                            isDeleting = true
+                            try {
+                                val result = RoleConfig.deleteTeacherFromDatabase(target.email)
+                                if (result.isSuccess) {
+                                    teachers = teachers.filterNot {
+                                        it.email.equals(target.email, ignoreCase = true)
                                     }
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    LazyRow(
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    ) {
-                                        items(codes.sorted()) { code ->
-                                            VisualIconChip(
-                                                icon = BookIcon,
-                                                label = code,
-                                                accent = cs.primary,
-                                                isDark = isDark,
-                                                hindSiliguri = hindSiliguri,
-                                            )
-                                        }
-                                    }
-                                    Spacer(modifier = Modifier.height(12.dp))
-                                    ProHairlineDivider()
+                                    teacherToDelete = null
+                                    showToast("Teacher removed")
+                                } else {
+                                    showToast("Could not remove teacher")
                                 }
-                                }
+                            } finally {
+                                isDeleting = false
                             }
                         }
-                    }
+                    },
+                ) {
+                    Text("Remove", fontFamily = hindSiliguri)
                 }
-            }
-        }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { teacherToDelete = null },
+                    enabled = !isDeleting,
+                ) {
+                    Text("Cancel", fontFamily = hindSiliguri)
+                }
+            },
+        )
     }
 }
 
-private fun formatTeacherRelativeTime(timestampMs: Long): String {
-    if (timestampMs <= 0L) return ""
-    val diffMs = (getCurrentTimeMillis() - timestampMs).coerceAtLeast(0L)
-    val mins = diffMs / 60_000L
-    val hours = mins / 60L
-    val days = hours / 24L
-    return when {
-        mins < 2L -> "Now"
-        mins < 60L -> "${mins}m"
-        hours < 24L -> "${hours}h"
-        days < 30L -> "${days}d"
-        else -> "${(days / 30L).coerceAtLeast(1L)}mo"
-    }
-}

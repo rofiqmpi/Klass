@@ -74,7 +74,6 @@ import com.mpi.klass.theme.CloseIcon
 import com.mpi.klass.theme.DarkModeIcon
 import com.mpi.klass.theme.DayNightScene
 import com.mpi.klass.theme.DoorOpenIcon
-import com.mpi.klass.theme.DownloadIcon
 import com.mpi.klass.theme.FeatureAccent
 import com.mpi.klass.theme.GraduationCapIcon
 import com.mpi.klass.theme.InfoCircleIcon
@@ -97,13 +96,15 @@ import kotlinx.coroutines.launch
 private data class MenuTileSpec(
     val id: String,
     val title: String,
-    val subtitle: String,
     val icon: ImageVector,
     val accent: FeatureAccent,
-    val badgeText: String? = null,
     val onClick: () -> Unit,
 )
 
+/**
+ * Menu — few plain rows, no subtitle text. Guest (role = null) sees only
+ * Subjects, Rooms, Notice and Appearance.
+ */
 @Composable
 fun MenuScreen(
     isDark: Boolean,
@@ -114,64 +115,57 @@ fun MenuScreen(
     onProfileClick: () -> Unit = {},
     onStudentClassClick: () -> Unit = {},
     onNoticeClick: () -> Unit = {},
-    onClassroomClick: () -> Unit = {},
-    onBooksClick: () -> Unit = {},
+    onRoomsClick: () -> Unit = {},
+    onSubjectsClick: () -> Unit = {},
     onTeachersClick: () -> Unit = {},
     onRoutineManagerClick: () -> Unit = {},
     onTeacherPreferencesClick: () -> Unit = {},
     onAppearanceClick: () -> Unit = {},
-    onSignInControlClick: () -> Unit = {},
-    onAdminApprovalsClick: () -> Unit = {},
+    onAdminSettingsClick: () -> Unit = {},
     onSignOutClick: () -> Unit = {},
     onDeleteAccountClick: () -> Unit = {},
     onSignInClick: () -> Unit = {},
     topContentPadding: Dp = 0.dp,
 ) {
-    val currentLang = LocalAppLanguage.current
-    val academicTiles = remember(role, isDark, currentLang) {
+    val tiles = remember(role, isDark) {
         buildList {
             if (role == UserRole.ADMIN) {
                 add(
                     MenuTileSpec(
                         id = "routine_manager",
-                        title = "Zed engine".localized(currentLang),
-                        subtitle = "Generate, edit & publish schedules".localized(currentLang),
+                        title = "Routine Generator",
                         icon = CalendarDaysIcon,
                         accent = KlassFeaturePalette.routine(isDark),
-                        badgeText = "Engine",
                         onClick = onRoutineManagerClick,
                     )
                 )
-            } else if (role == UserRole.TEACHER) {
+            }
+            if (role == UserRole.TEACHER) {
                 add(
                     MenuTileSpec(
                         id = "teacher_prefs",
-                        title = "Teaching Subjects".localized(currentLang),
-                        subtitle = "Department, shift & subject choices".localized(currentLang),
+                        title = "My Preferences",
                         icon = GraduationCapIcon,
                         accent = KlassFeaturePalette.routine(isDark),
-                        badgeText = "Setup",
                         onClick = onTeacherPreferencesClick,
                     )
                 )
             }
             add(
                 MenuTileSpec(
-                    id = "books",
-                    title = "Books library".localized(currentLang),
-                    subtitle = "Subject syllabus, codes & credits".localized(currentLang),
+                    id = "subjects",
+                    title = "Subjects",
                     icon = BookIcon,
                     accent = KlassFeaturePalette.routine(isDark),
-                    onClick = onBooksClick,
+                    onClick = onSubjectsClick,
                 )
             )
             if (role != null) {
                 add(
                     MenuTileSpec(
                         id = "teachers",
-                        title = "Teachers".localized(currentLang),
-                        subtitle = "Faculty members & teaching subjects".localized(currentLang),
-                        icon = GraduationCapIcon,
+                        title = "Teachers",
+                        icon = UsersGroupIcon,
                         accent = KlassFeaturePalette.routine(isDark),
                         onClick = onTeachersClick,
                     )
@@ -179,70 +173,54 @@ fun MenuScreen(
             }
             add(
                 MenuTileSpec(
-                    id = "classrooms",
-                    title = "Classrooms".localized(currentLang),
-                    subtitle = "Room schedule & live availability".localized(currentLang),
+                    id = "rooms",
+                    title = "Rooms",
                     icon = DoorOpenIcon,
                     accent = KlassFeaturePalette.routine(isDark),
-                    onClick = onClassroomClick,
+                    onClick = onRoomsClick,
                 )
             )
-        }
-    }
-
-    val campusServicesTiles = remember(isDark, role, currentLang) {
-        buildList {
             add(
                 MenuTileSpec(
-                    id = "notices",
-                    title = "Notifications".localized(currentLang),
-                    subtitle = "Class reminders & campus updates".localized(currentLang),
+                    id = "notice",
+                    title = "Notice",
                     icon = NotificationIcon,
                     accent = KlassFeaturePalette.routine(isDark),
                     onClick = onNoticeClick,
                 )
             )
             if (role == UserRole.STUDENT) {
-                // Students have no profile: they change their class instead.
                 add(
                     MenuTileSpec(
                         id = "student_class",
-                        title = "My class".localized(currentLang),
-                        subtitle = "Department, semester, shift & group".localized(currentLang),
+                        title = "My Class",
                         icon = GraduationCapIcon,
                         accent = KlassFeaturePalette.routine(isDark),
                         onClick = onStudentClassClick,
                     )
                 )
-            } else {
+            } else if (role != null) {
                 add(
                     MenuTileSpec(
                         id = "profile",
-                        title = "Profile".localized(currentLang),
-                        subtitle = "Academic info & profile overview".localized(currentLang),
+                        title = "Profile",
                         icon = PersonIcon,
                         accent = KlassFeaturePalette.routine(isDark),
                         onClick = onProfileClick,
                     )
                 )
             }
-        }
-    }
-
-    val adminTiles = remember(role, isDark, currentLang) {
-        if (role != UserRole.ADMIN) {
-            emptyList()
-        } else {
-            listOf(
-                MenuTileSpec(
-                    id = "admin_signin_control",
-                    title = "Sign-in Controls".localized(currentLang),
-                    subtitle = "Teacher sign-in & sign-up permission".localized(currentLang),
-                    icon = ShieldIcon,
-                    accent = KlassFeaturePalette.routine(isDark),
-                    onClick = onSignInControlClick,
-                ),
-            )
+            if (role == UserRole.ADMIN) {
+                add(
+                    MenuTileSpec(
+                        id = "admin_settings",
+                        title = "Settings",
+                        icon = ShieldIcon,
+                        accent = KlassFeaturePalette.routine(isDark),
+                        onClick = onAdminSettingsClick,
+                    )
+                )
+            }
         }
     }
 
@@ -270,19 +248,12 @@ fun MenuScreen(
                     Spacer(modifier = Modifier.height(topContentPadding))
                 }
 
-                ProSectionLabel(
-                    title = "Academic & Schedule".localized(),
-                    accent = KlassFeaturePalette.routine(isDark).primary,
-                    hindSiliguri = hindSiliguri,
-                )
                 MinimalMenuList(
-                    items = academicTiles.map { tile ->
+                    items = tiles.map { tile ->
                         MinimalMenuItemSpec(
                             icon = tile.icon,
                             label = tile.title,
-                            subtitle = tile.subtitle,
                             accent = tile.accent.primary,
-                            badgeText = tile.badgeText,
                             testTag = "menu_tile_${tile.id}",
                             onClick = tile.onClick,
                         )
@@ -292,57 +263,6 @@ fun MenuScreen(
                 )
 
                 SocialSectionDividerBand(isDark = isDark, height = 6.dp)
-                ProSectionLabel(
-                    title = "Campus & Tools".localized(),
-                    accent = KlassFeaturePalette.routine(isDark).primary,
-                    hindSiliguri = hindSiliguri,
-                )
-                MinimalMenuList(
-                    items = campusServicesTiles.map { tile ->
-                        MinimalMenuItemSpec(
-                            icon = tile.icon,
-                            label = tile.title,
-                            subtitle = tile.subtitle,
-                            accent = tile.accent.primary,
-                            badgeText = tile.badgeText,
-                            testTag = "menu_tile_${tile.id}",
-                            onClick = tile.onClick,
-                        )
-                    },
-                    isDark = isDark,
-                    hindSiliguri = hindSiliguri,
-                )
-
-                if (adminTiles.isNotEmpty()) {
-                    SocialSectionDividerBand(isDark = isDark, height = 6.dp)
-                    ProSectionLabel(
-                        title = "Administration".localized(),
-                        accent = KlassFeaturePalette.routine(isDark).primary,
-                        hindSiliguri = hindSiliguri,
-                    )
-                    MinimalMenuList(
-                        items = adminTiles.map { tile ->
-                            MinimalMenuItemSpec(
-                                icon = tile.icon,
-                                label = tile.title,
-                            subtitle = tile.subtitle,
-                                accent = tile.accent.primary,
-                                badgeText = tile.badgeText,
-                                testTag = "menu_tile_${tile.id}",
-                                onClick = tile.onClick,
-                            )
-                        },
-                        isDark = isDark,
-                        hindSiliguri = hindSiliguri,
-                    )
-                }
-
-                SocialSectionDividerBand(isDark = isDark, height = 6.dp)
-                ProSectionLabel(
-                    title = "Preferences".localized(),
-                    accent = KlassFeaturePalette.routine(isDark).primary,
-                    hindSiliguri = hindSiliguri,
-                )
                 MinimalMenuList(
                     items = listOf(
                         MinimalMenuItemSpec(
@@ -359,15 +279,6 @@ fun MenuScreen(
                 )
 
                 SocialSectionDividerBand(isDark = isDark, height = 6.dp)
-                ProSectionLabel(
-                    title = "Account",
-                    accent = if (role != null) {
-                        KlassFeaturePalette.routine(isDark).primary
-                    } else {
-                        KlassFeaturePalette.routine(isDark).primary
-                    },
-                    hindSiliguri = hindSiliguri,
-                )
                 MinimalMenuList(
                     items = when (role) {
                         UserRole.STUDENT -> listOf(
@@ -670,32 +581,41 @@ fun AppearanceSubScreen(
     }
 }
 
+/**
+ * Admin Settings — registration on/off only.
+ *
+ * Two switches: teacher registration and admin registration. Login for
+ * existing accounts always stays open. Rules enforcement is Batch 4; this
+ * screen reads and writes the config now.
+ */
 @Composable
-fun SignInControlSubScreen(
+fun AdminSettingsScreen(
     isDark: Boolean,
     hindSiliguri: FontFamily,
     onBack: () -> Unit,
 ) {
-    val adminAccent = KlassFeaturePalette.routine(isDark)
-    val coroutineScope = rememberCoroutineScope()
-    var signInControl by remember { mutableStateOf(SignInControlConfig()) }
+    val scope = rememberCoroutineScope()
+    var config by remember { mutableStateOf(RegistrationControlConfig()) }
     var isLoading by remember { mutableStateOf(true) }
     var isUpdating by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         try {
-            signInControl = RoleConfig.fetchSignInControl()
+            config = RoleConfig.fetchRegistrationControl()
         } finally {
             isLoading = false
         }
     }
 
-    fun updateControl(updated: SignInControlConfig) {
-        signInControl = updated
+    fun update(updated: RegistrationControlConfig) {
+        config = updated
         isUpdating = true
-        coroutineScope.launch {
+        scope.launch {
             try {
-                RoleConfig.saveSignInControl(updated)
+                val result = RoleConfig.saveRegistrationControl(updated)
+                if (result.isFailure) {
+                    showToast("Could not save settings")
+                }
             } finally {
                 isUpdating = false
             }
@@ -703,334 +623,85 @@ fun SignInControlSubScreen(
     }
 
     MinimalFullScreenSheet(
-        title = "Sign-in Controls".localized(),
-        subtitle = "Teacher access switch".localized(),
-        levelLabel = "Menu › Admin",
+        title = "Settings",
+        subtitle = "Registration",
+        levelLabel = "Menu",
         icon = ShieldIcon,
-        accent = adminAccent.primary,
+        accent = KlassFeaturePalette.routine(isDark).primary,
         isDark = isDark,
         hindSiliguri = hindSiliguri,
         onDismiss = onBack,
-        closeTestTag = "signin_control_back_button",
+        closeTestTag = "admin_settings_back_button",
     ) {
         if (isLoading) {
-            KlassHeroAndToggleListSkeleton(
-                isDark = isDark,
-                rowCount = 1,
-                showSwitchPills = true,
-            )
+            MinimalLoading()
         } else {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState()),
             ) {
-                Spacer(modifier = Modifier.height(10.dp))
-                ProSectionLabel(
-                    title = "Teacher Access".localized(),
-                    accent = adminAccent.primary,
+                RegistrationToggleRow(
+                    title = "Teacher registration",
+                    checked = config.teacherRegistrationEnabled,
+                    enabled = !isUpdating,
                     hindSiliguri = hindSiliguri,
+                    testTag = "teacher_registration_toggle",
+                    onToggle = { update(config.copy(teacherRegistrationEnabled = it)) },
                 )
-                SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
-                    SignInToggleRow(
-                        title = "Teacher Sign-In & Sign-Up".localized(),
-                        subtitle = "Allow new teachers to sign up; existing teachers can always sign in.".localized(),
-                        icon = GraduationCapIcon,
-                        accent = KlassFeaturePalette.routine(isDark).primary,
-                        isDark = isDark,
-                        checked = signInControl.teacherSignInEnabled,
-                        enabled = !isUpdating,
-                        hindSiliguri = hindSiliguri,
-                        onToggle = { updateControl(signInControl.copy(teacherSignInEnabled = it)) },
-                    )
-                }
-                Spacer(modifier = Modifier.height(24.dp))
+                RegistrationToggleRow(
+                    title = "Admin registration",
+                    checked = config.adminRegistrationEnabled,
+                    enabled = !isUpdating,
+                    hindSiliguri = hindSiliguri,
+                    testTag = "admin_registration_toggle",
+                    onToggle = { update(config.copy(adminRegistrationEnabled = it)) },
+                )
+                Text(
+                    text = "Login always stays open for existing accounts.",
+                    fontFamily = hindSiliguri,
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                )
             }
         }
     }
 }
 
 @Composable
-private fun SignInToggleRow(
+private fun RegistrationToggleRow(
     title: String,
-    subtitle: String,
-    icon: ImageVector,
-    accent: Color,
-    isDark: Boolean,
     checked: Boolean,
     enabled: Boolean,
     hindSiliguri: FontFamily,
+    testTag: String,
     onToggle: (Boolean) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     Row(
+        verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Surface(
-            shape = CircleShape,
-            color = accent.copy(alpha = if (isDark) 0.22f else 0.12f),
-            modifier = Modifier.size(40.dp),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                TelegramAnimatedIcon(
-                    icon = icon,
-                    contentDescription = null,
-                    tint = accent,
-                    size = 19.dp,
-                    triggerKey = if (checked) 1 else 0,
-                )
-            }
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                fontSize = 16.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                fontFamily = hindSiliguri,
-                color = cs.onSurface,
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = hindSiliguri),
-                color = cs.onSurfaceVariant,
-            )
-        }
+        Text(
+            text = title,
+            fontFamily = hindSiliguri,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
         Switch(
             checked = checked,
             enabled = enabled,
             onCheckedChange = onToggle,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
-                checkedTrackColor = accent,
-            ),
+            modifier = Modifier.testTag(testTag),
         )
     }
-}
-
-@Composable
-fun AppUpdateManagerSubScreen(
-    isDark: Boolean,
-    hindSiliguri: FontFamily,
-    onBack: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val currentLang = LocalAppLanguage.current
-    val updateAccent = KlassFeaturePalette.routine(isDark)
-    val coroutineScope = rememberCoroutineScope()
-
-    var isLoading by remember { mutableStateOf(true) }
-    var isSaving by remember { mutableStateOf(false) }
-    var enabled by remember { mutableStateOf(true) }
-    var latestVersion by remember { mutableStateOf("") }
-    var apkUrl by remember { mutableStateOf("") }
-    var notes by remember { mutableStateOf("") }
-
-    LaunchedEffect(Unit) {
-        try {
-            val loaded = RoleConfig.fetchAppUpdateConfig()
-            enabled = loaded.enabled
-            latestVersion = loaded.latestVersion
-            apkUrl = loaded.apkUrl
-            notes = loaded.notes
-        } finally {
-            isLoading = false
-        }
-    }
-
-    fun saveConfig() {
-        val cleanVersion = latestVersion.trim().removePrefix("v").removePrefix("V").trim()
-        val normalizedUrl = KlassUpdateUtils.normalizeApkDownloadUrl(apkUrl)
-        if (enabled && (cleanVersion.isBlank() || normalizedUrl.isBlank())) {
-            showToast("Please enter both a version and an APK download link.")
-            return
-        }
-        if (normalizedUrl.isNotBlank() && !normalizedUrl.startsWith("https://", ignoreCase = true)) {
-            showToast("Please enter a valid https:// APK download link.")
-            return
-        }
-        isSaving = true
-        coroutineScope.launch {
-            try {
-                val res = RoleConfig.saveAppUpdateConfig(
-                    AppUpdateConfig(
-                        enabled = enabled,
-                        latestVersion = cleanVersion,
-                        apkUrl = normalizedUrl,
-                        notes = notes.trim(),
-                        force = true,
-                    ),
-                )
-                if (res.isSuccess) {
-                    apkUrl = normalizedUrl
-                    latestVersion = cleanVersion
-                    showToast("App update configuration saved successfully!")
-                } else {
-                    showToast(
-                        res.exceptionOrNull()?.message
-                            ?: "Could not save to Firestore.",
-                    )
-                }
-            } finally {
-                isSaving = false
-            }
-        }
-    }
-
-    MinimalFullScreenSheet(
-        title = "App Updates".localized(),
-        subtitle = KlassRuntimeConfig.installedVersionName.ifBlank { null }?.let { "Installed: v$it" }
-            ?: "Firebase remote update feed",
-        levelLabel = "Menu › Admin",
-        icon = DownloadIcon,
-        accent = updateAccent.primary,
-        isDark = isDark,
-        hindSiliguri = hindSiliguri,
-        onDismiss = onBack,
-        closeTestTag = "app_update_manager_back_button",
-        headerActions = {
-            HeaderSavePillButton(
-                text = "Publish".localized(),
-                accent = updateAccent.primary,
-                isDark = isDark,
-                hindSiliguri = hindSiliguri,
-                isLoading = isSaving,
-                enabled = !isLoading && !isSaving,
-                onClick = { saveConfig() },
-            )
-        },
-    ) {
-        if (isLoading) {
-            KlassHeroAndToggleListSkeleton(
-                isDark = isDark,
-                rowCount = 3,
-                showSwitchPills = true,
-            )
-        } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(bottom = 28.dp),
-            ) {
-                Spacer(modifier = Modifier.height(10.dp))
-                ProSectionLabel(
-                    title = "Private Repo Safe Update Channel".localized(),
-                    accent = updateAccent.primary,
-                    hindSiliguri = hindSiliguri,
-                )
-                SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
-                    SignInToggleRow(
-                        title = "Enable In-App Update".localized(),
-                        subtitle = "Prompt users automatically when a newer version is set".localized(),
-                        icon = DownloadIcon,
-                        accent = updateAccent.primary,
-                        isDark = isDark,
-                        checked = enabled,
-                        enabled = !isSaving,
-                        hindSiliguri = hindSiliguri,
-                        onToggle = { enabled = it },
-                    )
-                    SocialInsetDivider(startIndent = 72.dp)
-                    SignInToggleRow(
-                        title = "Mandatory update",
-                        subtitle = "Users must install the update to continue using the app.",
-                        icon = ShieldIcon,
-                        accent = KlassFeaturePalette.routine(isDark).primary,
-                        isDark = isDark,
-                        checked = true,
-                        enabled = false,
-                        hindSiliguri = hindSiliguri,
-                        onToggle = {},
-                    )
-                }
-
-                SocialSectionDividerBand(isDark = isDark, height = 6.dp)
-                ProSectionLabel(
-                    title = "Release Details (Firestore)".localized(),
-                    accent = updateAccent.primary,
-                    hindSiliguri = hindSiliguri,
-                )
-                SocialSurfaceBlock(isDark = isDark, showTopHairline = true, showBottomHairline = true) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        OutlinedTextField(
-                            value = latestVersion,
-                            onValueChange = { latestVersion = it },
-                            label = { Text("Latest Version (e.g. 1.0.12)".localized(), fontFamily = hindSiliguri) },
-                            singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = updateAccent.primary,
-                                focusedLabelColor = updateAccent.primary,
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("admin_update_version_input"),
-                        )
-
-                        OutlinedTextField(
-                            value = apkUrl,
-                            onValueChange = { apkUrl = it },
-                            label = { Text("Public APK URL (Public Releases Repo / Drive)".localized(), fontFamily = hindSiliguri) },
-                            placeholder = { Text("https://github.com/user/Klass-Releases/releases/download/v1.0.12/Klass-release.apk".localized(), fontSize = 12.sp) },
-                            maxLines = 3,
-                            shape = RoundedCornerShape(14.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = updateAccent.primary,
-                                focusedLabelColor = updateAccent.primary,
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("admin_update_url_input"),
-                        )
-
-                        Text(
-                            text = "নোট: প্রাইভেট GitHub রিপোর লিংক ইউজারদের ফোনে কাজ করে না। কোড প্রাইভেট রেখেই একটি পাবলিক শুধু-রিলিজ রিপো (যেমন Klass-Releases) অথবা Google Drive ('Anyone with link')-এ APK দিয়ে লিংকটি এখানে দিন।".localized(),
-                            fontSize = 12.sp,
-                            lineHeight = 17.sp,
-                            fontFamily = hindSiliguri,
-                            color = cs.onSurfaceVariant,
-                        )
-
-                        OutlinedTextField(
-                            value = notes,
-                            onValueChange = { notes = it },
-                            label = { Text("What's New (Optional)".localized(), fontFamily = hindSiliguri) },
-                            maxLines = 4,
-                            shape = RoundedCornerShape(14.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = updateAccent.primary,
-                                focusedLabelColor = updateAccent.primary,
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("admin_update_notes_input"),
-                        )
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            KlassTonalButton(
-                                text = "Test Update Check".localized(),
-                                accent = KlassFeaturePalette.routine(isDark).primary,
-                                isDark = isDark,
-                                hindSiliguri = hindSiliguri,
-                                modifier = Modifier.weight(1f),
-                                onClick = { KlassRuntimeConfig.onManualCheckForUpdate?.invoke() },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
+    HorizontalDivider(
+        thickness = 0.5.dp,
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+        modifier = Modifier.padding(start = 16.dp),
+    )
 }

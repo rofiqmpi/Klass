@@ -12,11 +12,7 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
-import org.json.JSONArray
-import org.json.JSONObject
 
 private const val TAG = "AdminAuth"
 
@@ -67,103 +63,39 @@ actual fun fetchLocalProfile(email: String): UserProfile? {
     )
 }
 
-actual fun fetchLocalStudentProfile(email: String): StudentProfile? {
+
+actual fun fetchLocalAccountProfile(email: String): AccountProfile? {
     if (email.isBlank()) return null
     val prefs = getAppContext()?.getSharedPreferences("klass_local_db", Context.MODE_PRIVATE) ?: return null
     val cleanEmail = email.trim().lowercase()
-    val localName = prefs.getString("${cleanEmail}_student_name", "")?.ifBlank { prefs.getString("${cleanEmail}_name", "") } ?: ""
-    val localBio = prefs.getString("${cleanEmail}_student_bio", "") ?: ""
-    val localPhoto = prefs.getString("${cleanEmail}_student_photo", "")?.ifBlank { prefs.getString("${cleanEmail}_photo", "")?.ifBlank { null } }
-    val localCoverPhoto = prefs.getString("${cleanEmail}_student_cover_photo", "")?.ifBlank { null }
-    val localComplete = prefs.getBoolean("${cleanEmail}_student_complete", false)
-    val semester = prefs.getString("${cleanEmail}_student_semester", "") ?: ""
+    // Reuse the legacy local keys for the few fields teachers/admins still
+    // keep, so existing installs do not lose their name/photo/department.
+    val name = prefs.getString("${cleanEmail}_student_name", "")?.ifBlank {
+        prefs.getString("${cleanEmail}_name", "")
+    } ?: ""
+    val photo = prefs.getString("${cleanEmail}_student_photo", "")?.ifBlank {
+        prefs.getString("${cleanEmail}_photo", "")?.ifBlank { null }
+    }
+    val department = prefs.getString("${cleanEmail}_student_department", "") ?: ""
     val shift = prefs.getString("${cleanEmail}_student_shift", "") ?: ""
-    val dept = prefs.getString("${cleanEmail}_student_department", "") ?: ""
-    val section = prefs.getString("${cleanEmail}_student_section", "") ?: ""
     val phone = prefs.getString("${cleanEmail}_student_phone", "") ?: ""
-    val blood = prefs.getString("${cleanEmail}_student_blood", "") ?: ""
-    val address = prefs.getString("${cleanEmail}_student_address", "") ?: ""
-    val roll = prefs.getString("${cleanEmail}_student_roll", "") ?: ""
-    val father = prefs.getString("${cleanEmail}_student_father", "") ?: ""
-    val mother = prefs.getString("${cleanEmail}_student_mother", "") ?: ""
-    val dob = prefs.getString("${cleanEmail}_student_dob", "") ?: ""
-    val religion = prefs.getString("${cleanEmail}_student_religion", "") ?: ""
-    val gender = prefs.getString("${cleanEmail}_student_gender", "") ?: ""
-    val marital = prefs.getString("${cleanEmail}_student_marital", "") ?: ""
     val contactEmail = prefs.getString("${cleanEmail}_student_contact_email", "") ?: ""
-    val permAddr = prefs.getString("${cleanEmail}_student_permanent_address", "") ?: ""
-    val reg = prefs.getString("${cleanEmail}_student_registration", "") ?: ""
-    val privacyMap = decodeFieldPrivacyJson(prefs.getString("${cleanEmail}_student_field_privacy", null))
-
-    if (!localComplete && localName.isBlank() && localBio.isBlank() && localPhoto.isNullOrBlank() && localCoverPhoto.isNullOrBlank() && phone.isBlank() && dept.isBlank() && roll.isBlank()) {
+    val complete = prefs.getBoolean("${cleanEmail}_student_complete", false)
+    val updatedAt = prefs.getLong("${cleanEmail}_student_time", 0L)
+    if (!complete && name.isBlank() && photo.isNullOrBlank() && phone.isBlank() && department.isBlank()) {
         return null
     }
-    return StudentProfile(
+    return AccountProfile(
         email = cleanEmail,
-        name = localName,
-        bio = localBio,
-        photoUrl = localPhoto,
-        coverPhotoUrl = localCoverPhoto,
-        semester = semester,
+        name = name,
+        photoUrl = photo,
+        department = department,
         shift = shift,
-        department = dept,
-        section = section,
         phone = phone,
-        bloodGroup = blood,
-        address = address,
-        rollNumber = roll,
-        fatherName = father,
-        motherName = mother,
-        dob = dob,
-        religion = religion,
-        gender = gender,
-        maritalStatus = marital,
         contactEmail = contactEmail,
-        permanentAddress = permAddr,
-        registrationNumber = reg,
-        profileSetupComplete = localComplete,
-        fieldPrivacy = privacyMap,
+        profileSetupComplete = complete,
+        updatedAt = updatedAt,
     )
-}
-
-internal fun encodeFieldPrivacyJson(map: Map<String, ProfilePrivacy>): String {
-    if (map.isEmpty()) return ""
-    val obj = JSONObject()
-    map.forEach { (k, v) ->
-        if (k.isNotBlank()) obj.put(k.trim(), v.key)
-    }
-    return obj.toString()
-}
-
-internal fun decodeFieldPrivacyJson(raw: String?): Map<String, ProfilePrivacy> {
-    if (raw.isNullOrBlank()) return emptyMap()
-    return try {
-        val obj = JSONObject(raw)
-        val out = linkedMapOf<String, ProfilePrivacy>()
-        val keys = obj.keys()
-        while (keys.hasNext()) {
-            val k = keys.next().trim()
-            if (k.isNotBlank()) {
-                out[k] = ProfilePrivacy.fromKey(obj.optString(k))
-            }
-        }
-        out
-    } catch (_: Exception) {
-        emptyMap()
-    }
-}
-
-internal fun decodeFieldPrivacyMap(raw: Any?): Map<String, ProfilePrivacy> {
-    val map = raw as? Map<*, *> ?: return emptyMap()
-    val out = linkedMapOf<String, ProfilePrivacy>()
-    map.forEach { (k, v) ->
-        val key = (k as? String)?.trim()
-        val valStr = v as? String
-        if (!key.isNullOrBlank() && valStr != null) {
-            out[key] = ProfilePrivacy.fromKey(valStr)
-        }
-    }
-    return out
 }
 
 actual fun deleteLocalProfile(email: String) {
@@ -428,8 +360,8 @@ actual suspend fun registerTeacherAccount(
         return EmailPasswordLoginResult.Error(ErrorImageType.NO_INTERNET)
     }
 
-    val control = fetchSignInControlFromFirestore()
-    if (!control.teacherSignInEnabled) {
+    val control = fetchRegistrationControlFromFirestore()
+    if (!control.teacherRegistrationEnabled) {
         return EmailPasswordLoginResult.Error(ErrorImageType.SIGN_IN_DISABLED)
     }
 
@@ -594,10 +526,6 @@ actual suspend fun signInWithEmailAndPasswordAccount(email: String, password: St
             ?.putBoolean("${cleanEmail}_has_pw", true)
             ?.apply()
 
-        val control = fetchSignInControlFromFirestore()
-        if (!control.teacherSignInEnabled && !RoleConfig.isUserRegisteredForRole(cleanEmail, UserRole.TEACHER)) {
-            return EmailPasswordLoginResult.Error(ErrorImageType.SIGN_IN_DISABLED)
-        }
     } else {
         val localCat = prefs?.getString("${cleanEmail}_category", "")?.trim()?.uppercase()
         if (localCat == UserRole.ADMIN.name) {
@@ -631,7 +559,7 @@ actual suspend fun signInWithEmailAndPasswordAccount(email: String, password: St
     val localProf = fetchLocalProfile(cleanEmail)
     val remoteProf = if (online) RoleConfig.fetchUserProfile(cleanEmail) else null
     val mergedProf = remoteProf ?: localProf
-    val teacherDetails = RoleConfig.fetchStudentProfile(cleanEmail)
+    val teacherDetails = RoleConfig.fetchAccountProfile(cleanEmail)
 
     val finalName = mergedProf?.name?.ifBlank { null }
         ?: teacherDetails?.name?.ifBlank { null }
@@ -652,40 +580,24 @@ actual suspend fun signInWithEmailAndPasswordAccount(email: String, password: St
     )
 }
 
-    actual suspend fun saveStudentProfileDataInFirestore(profile: StudentProfile): Result<Unit> {
+
+actual suspend fun saveAccountProfileDataInFirestore(profile: AccountProfile): Result<Unit> {
     if (profile.email.isBlank()) return Result.failure(Exception("Invalid email"))
     val cleanEmail = profile.email.trim().lowercase()
     val ctx = getAppContext()
     val prefs = ctx?.getSharedPreferences("klass_local_db", Context.MODE_PRIVATE)
     val now = System.currentTimeMillis()
-    val category = prefs?.getString("${cleanEmail}_category", "STUDENT")?.trim()?.uppercase()?.ifBlank { "STUDENT" } ?: "STUDENT"
+    val category = prefs?.getString("${cleanEmail}_category", "")?.trim()?.uppercase()?.ifBlank { null }
+        ?: resolveRegisteredRoleFromFirestore(cleanEmail)?.name
+        ?: UserRole.TEACHER.name
 
-    // 1. Save locally in SharedPreferences (never wipe existing photo or category with blank)
     val editor = prefs?.edit()
-        ?.putString("${cleanEmail}_student_bio", profile.bio)
-        ?.putString("${cleanEmail}_student_semester", profile.semester)
         ?.putString("${cleanEmail}_student_shift", profile.shift)
         ?.putString("${cleanEmail}_student_department", profile.department)
-        ?.putString("${cleanEmail}_student_section", profile.section)
         ?.putString("${cleanEmail}_student_phone", profile.phone)
-        ?.putString("${cleanEmail}_student_blood", profile.bloodGroup)
-        ?.putString("${cleanEmail}_student_address", profile.address)
-        ?.putString("${cleanEmail}_student_roll", profile.rollNumber)
-        ?.putString("${cleanEmail}_student_father", profile.fatherName)
-        ?.putString("${cleanEmail}_student_mother", profile.motherName)
-        ?.putString("${cleanEmail}_student_dob", profile.dob)
-        ?.putString("${cleanEmail}_student_religion", profile.religion)
-        ?.putString("${cleanEmail}_student_gender", profile.gender)
-        ?.putString("${cleanEmail}_student_marital", profile.maritalStatus)
         ?.putString("${cleanEmail}_student_contact_email", profile.contactEmail)
-        ?.putString("${cleanEmail}_student_permanent_address", profile.permanentAddress)
-        ?.putString("${cleanEmail}_student_registration", profile.registrationNumber)
-        ?.putString("${cleanEmail}_student_field_privacy", encodeFieldPrivacyJson(profile.fieldPrivacy))
         ?.putBoolean("${cleanEmail}_student_complete", profile.profileSetupComplete)
         ?.putLong("${cleanEmail}_student_time", now)
-    if (prefs?.contains("${cleanEmail}_category") != true) {
-        editor?.putString("${cleanEmail}_category", category)
-    }
     if (profile.name.isNotBlank()) {
         editor?.putString("${cleanEmail}_name", profile.name)
         editor?.putString("${cleanEmail}_student_name", profile.name)
@@ -694,312 +606,121 @@ actual suspend fun signInWithEmailAndPasswordAccount(email: String, password: St
         editor?.putString("${cleanEmail}_photo", profile.photoUrl)
         editor?.putString("${cleanEmail}_student_photo", profile.photoUrl)
     }
-    if (!profile.coverPhotoUrl.isNullOrBlank()) {
-        editor?.putString("${cleanEmail}_student_cover_photo", profile.coverPhotoUrl)
-    }
     editor?.apply()
 
-    // 2. Save in Firestore in the single 'users' collection (all profile fields
-    // in one document, distinguished by the category field).
-    val privacyFirestoreMap = profile.fieldPrivacy.entries.associate { it.key to it.value.key }
     val data = mutableMapOf<String, Any>(
         "email" to cleanEmail,
         "name" to profile.name,
-        "bio" to profile.bio,
         "category" to category,
         "role" to category,
-        "semester" to profile.semester,
         "shift" to profile.shift,
         "department" to profile.department,
-        "section" to profile.section,
         "phone" to profile.phone,
-        "blood_group" to profile.bloodGroup,
-        "address" to profile.address,
-        "roll_number" to profile.rollNumber,
-        "father_name" to profile.fatherName,
-        "mother_name" to profile.motherName,
-        "dob" to profile.dob,
-        "religion" to profile.religion,
-        "gender" to profile.gender,
-        "marital_status" to profile.maritalStatus,
         "contact_email" to profile.contactEmail,
-        "permanent_address" to profile.permanentAddress,
-        "registration_number" to profile.registrationNumber,
-        "field_privacy" to privacyFirestoreMap,
         "profile_setup_complete" to profile.profileSetupComplete,
         "updated_at" to now,
     )
-    if (!profile.photoUrl.isNullOrBlank()) {
-        data["photo_url"] = profile.photoUrl
-    }
-    if (!profile.coverPhotoUrl.isNullOrBlank()) {
-        data["cover_photo_url"] = profile.coverPhotoUrl
-    }
-
-    val resolvedCategory = prefs?.getString("${cleanEmail}_category", "")?.trim()?.uppercase()?.ifBlank { null }
-        ?: resolveRegisteredRoleFromFirestore(cleanEmail)?.name
-        ?: category
-    data["category"] = resolvedCategory
-    data["role"] = resolvedCategory
+    if (!profile.photoUrl.isNullOrBlank()) data["photo_url"] = profile.photoUrl
 
     val instances = getFirestoreInstances()
-    if (instances.isEmpty()) {
-        return Result.failure(Exception("Firestore not initialized"))
-    }
-
+    if (instances.isEmpty()) return Result.failure(Exception("Firestore not initialized"))
     val currentUser = runCatching { FirebaseAuth.getInstance().currentUser }.getOrNull()
-    val hasFirebaseApp = ctx != null && runCatching { com.google.firebase.FirebaseApp.getApps(ctx).isNotEmpty() }.getOrDefault(false)
-    if (resolvedCategory == UserRole.ADMIN.name && hasFirebaseApp && currentUser == null && isNetworkAvailable()) {
-        return Result.failure(
-            Exception("সেশন মেয়াদ উত্তীর্ণ হয়েছে। দয়া করে Google Auth দিয়ে পুনরায় সাইন-ইন করুন।"),
-        )
+    val hasFirebaseApp = ctx != null && runCatching {
+        com.google.firebase.FirebaseApp.getApps(ctx).isNotEmpty()
+    }.getOrDefault(false)
+    if (category == UserRole.ADMIN.name && hasFirebaseApp && currentUser == null && isNetworkAvailable()) {
+        return Result.failure(Exception("সেশন মেয়াদ উত্তীর্ণ হয়েছে। দয়া করে Google Auth দিয়ে পুনরায় সাইন-ইন করুন।"))
     }
 
-    var firestoreSaved = false
+    var saved = false
     var lastError: Exception? = null
-
     for ((db, dbLabel) in instances) {
-        val savedOnThisDb = withTimeoutOrNull(7.seconds) {
+        val ok = withTimeoutOrNull(7.seconds) {
             try {
                 db.collection("users").document(cleanEmail).set(data, SetOptions.merge()).awaitTask()
                 true
             } catch (e: Exception) {
                 lastError = e
-                Log.e("StudentProfile", "[$dbLabel] Failed saving profile to firestore: ${e.message}")
+                Log.e(TAG, "[$dbLabel] Failed saving account profile: ${e.message}")
                 false
             }
         }
-        if (savedOnThisDb == true) {
+        if (ok == true) {
             FirestoreResolver.markWorkingDatabase(dbLabel)
-            firestoreSaved = true
+            saved = true
             break
         }
     }
-
-    if (firestoreSaved) {
-        return Result.success(Unit)
-    }
-    lastError?.let { err ->
-        val msg = err.localizedMessage?.takeIf { it.isNotBlank() } ?: "Firestore save failed"
-        if (msg.contains("PERMISSION_DENIED", ignoreCase = true) && resolvedCategory == UserRole.ADMIN.name && currentUser == null) {
-            return Result.failure(
-                Exception("প্রোফাইল সংরক্ষণের অনুমতি পাওয়া যায়নি। Google Auth দিয়ে আবার সাইন-ইন করুন।"),
-            )
-        }
-        return Result.failure(err)
-    }
+    if (saved) return Result.success(Unit)
+    lastError?.let { return Result.failure(it) }
     return if (isNetworkAvailable()) {
-        Result.failure(Exception("সার্ভারের সাথে সংযোগ করতে সময় বেশি লাগছে। ইন্টারনেট যাচাই করে আবার চেষ্টা করুন।"))
+        Result.failure(Exception("সার্ভারের সাথে সংযোগ করতে সময় বেশি লাগছে। ইন্টারনেট যাচাই করে আবার চেষ্টা করুন।"))
     } else {
         Result.success(Unit)
     }
 }
 
-actual suspend fun updateStudentAddressInFirestore(email: String, address: String): Result<Unit> {
-    if (email.isBlank() || address.isBlank()) return Result.failure(Exception("Invalid address"))
-    val cleanEmail = email.trim().lowercase()
-    val cleanAddress = address.trim()
-    val now = System.currentTimeMillis()
-    val prefs = getAppContext()?.getSharedPreferences("klass_local_db", Context.MODE_PRIVATE)
-    prefs?.edit()
-        ?.putString("${cleanEmail}_student_address", cleanAddress)
-        ?.putLong("${cleanEmail}_student_time", now)
-        ?.apply()
-
-    val patch = mapOf<String, Any>(
-        "address" to cleanAddress,
-        "updated_at" to now,
-    )
-    withTimeoutOrNull(6.seconds) {
-        for ((db, dbLabel) in getFirestoreInstances()) {
-            try {
-                db.collection("users").document(cleanEmail).set(patch, SetOptions.merge()).awaitTask()
-            } catch (e: Exception) {
-                Log.w("StudentProfile", "[$dbLabel] Address sync failed: ${e.message}")
-            }
-        }
-    }
-    return Result.success(Unit)
-}
-
-actual suspend fun fetchStudentProfileDataFromFirestore(email: String): StudentProfile? {
+actual suspend fun fetchAccountProfileDataFromFirestore(email: String): AccountProfile? {
     if (email.isBlank()) return null
     val cleanEmail = email.trim().lowercase()
-    val ctx = getAppContext()
-    val prefs = ctx?.getSharedPreferences("klass_local_db", Context.MODE_PRIVATE)
-
-    // 1. Read local cache (never return early before checking Firestore, or returning users miss cloud sync)
-    val localTime = prefs?.getLong("${cleanEmail}_student_time", 0L) ?: 0L
-    val localComplete = prefs?.getBoolean("${cleanEmail}_student_complete", false) ?: false
-    val localName = prefs?.getString("${cleanEmail}_student_name", "")?.ifBlank { prefs.getString("${cleanEmail}_name", "") } ?: ""
-    val localBio = prefs?.getString("${cleanEmail}_student_bio", "") ?: ""
-    val localPhoto = prefs?.getString("${cleanEmail}_student_photo", "")?.ifBlank { prefs.getString("${cleanEmail}_photo", "")?.ifBlank { null } }
-    val localCoverPhoto = prefs?.getString("${cleanEmail}_student_cover_photo", "")?.ifBlank { null }
-    val localProfile = StudentProfile(
-        email = cleanEmail,
-        name = localName,
-        bio = localBio,
-        photoUrl = localPhoto,
-        coverPhotoUrl = localCoverPhoto,
-        semester = prefs?.getString("${cleanEmail}_student_semester", "") ?: "",
-        shift = prefs?.getString("${cleanEmail}_student_shift", "") ?: "",
-        department = prefs?.getString("${cleanEmail}_student_department", "") ?: "",
-        section = prefs?.getString("${cleanEmail}_student_section", "") ?: "",
-        phone = prefs?.getString("${cleanEmail}_student_phone", "") ?: "",
-        bloodGroup = prefs?.getString("${cleanEmail}_student_blood", "") ?: "",
-        address = prefs?.getString("${cleanEmail}_student_address", "") ?: "",
-        rollNumber = prefs?.getString("${cleanEmail}_student_roll", "") ?: "",
-        fatherName = prefs?.getString("${cleanEmail}_student_father", "") ?: "",
-        motherName = prefs?.getString("${cleanEmail}_student_mother", "") ?: "",
-        dob = prefs?.getString("${cleanEmail}_student_dob", "") ?: "",
-        religion = prefs?.getString("${cleanEmail}_student_religion", "") ?: "",
-        gender = prefs?.getString("${cleanEmail}_student_gender", "") ?: "",
-        maritalStatus = prefs?.getString("${cleanEmail}_student_marital", "") ?: "",
-        contactEmail = prefs?.getString("${cleanEmail}_student_contact_email", "") ?: "",
-        permanentAddress = prefs?.getString("${cleanEmail}_student_permanent_address", "") ?: "",
-        registrationNumber = prefs?.getString("${cleanEmail}_student_registration", "") ?: "",
-        profileSetupComplete = localComplete,
-        fieldPrivacy = decodeFieldPrivacyJson(prefs?.getString("${cleanEmail}_student_field_privacy", null)),
-    )
-
-    // 2. Always attempt to fetch the latest document from the single 'users'
-    // collection (the full profile lives there now).
-    val remoteProfile = withTimeoutOrNull(6.seconds) {
-        val instances = getFirestoreInstances()
-        for ((db, _) in instances) {
+    val local = fetchLocalAccountProfile(cleanEmail)
+    val remote = withTimeoutOrNull(6.seconds) {
+        for ((db, _) in getFirestoreInstances()) {
             try {
                 val doc = db.collection("users").document(cleanEmail).get().awaitTask()
                 if (doc.exists()) {
                     val d = doc.data ?: continue
-                    val remoteUpdatedAt = (d["updated_at"] as? Number)?.toLong() ?: 0L
-                    val remoteName = (d["name"] as? String) ?: ""
-                    val remoteBio = (d["bio"] as? String) ?: ""
-                    val remotePhoto = (d["photo_url"] as? String)?.ifBlank { null }
-                    val remoteCoverPhoto = (d["cover_photo_url"] as? String)?.ifBlank { null }
-                    val remoteSemester = (d["semester"] as? String) ?: ""
-                    val remoteShift = (d["shift"] as? String) ?: ""
-                    val remoteDepartment = (d["department"] as? String) ?: ""
-                    val remoteSection = (d["section"] as? String) ?: ""
-                    val remotePhone = (d["phone"] as? String) ?: ""
-                    val remoteBlood = (d["blood_group"] as? String) ?: ""
-                    val remoteAddress = (d["address"] as? String) ?: ""
-                    val remoteRoll = (d["roll_number"] as? String) ?: ""
-                    val remoteFather = (d["father_name"] as? String) ?: ""
-                    val remoteMother = (d["mother_name"] as? String) ?: ""
-                    val remoteDob = (d["dob"] as? String) ?: ""
-                    val remoteReligion = (d["religion"] as? String) ?: ""
-                    val remoteGender = (d["gender"] as? String) ?: ""
-                    val remoteMarital = (d["marital_status"] as? String) ?: ""
-                    val remoteContactEmail = (d["contact_email"] as? String) ?: ""
-                    val remotePermAddress = (d["permanent_address"] as? String) ?: ""
-                    val remoteReg = (d["registration_number"] as? String) ?: ""
-                    val remoteComplete = (d["profile_setup_complete"] as? Boolean) ?: false
-                    val remotePrivacy = decodeFieldPrivacyMap(d["field_privacy"])
-
-                    val preferLocal = localTime > remoteUpdatedAt && localComplete
-                    fun pick(remoteVal: String, localVal: String): String =
-                        if (preferLocal) localVal.ifBlank { remoteVal } else remoteVal.ifBlank { localVal }
-
-                    val mergedPrivacy = if (preferLocal) {
-                        remotePrivacy + localProfile.fieldPrivacy
-                    } else {
-                        localProfile.fieldPrivacy + remotePrivacy
-                    }
-
-                    val mergedPhoto = when {
-                        preferLocal && !localPhoto.isNullOrBlank() -> localPhoto
-                        remotePhoto != null && remotePhoto.startsWith("data:image", ignoreCase = true) -> remotePhoto
-                        localPhoto != null && localPhoto.startsWith("data:image", ignoreCase = true) -> localPhoto
-                        else -> remotePhoto ?: localPhoto
-                    }
-                    val mergedCoverPhoto = when {
-                        preferLocal && !localCoverPhoto.isNullOrBlank() -> localCoverPhoto
-                        remoteCoverPhoto != null && remoteCoverPhoto.startsWith("data:image", ignoreCase = true) -> remoteCoverPhoto
-                        localCoverPhoto != null && localCoverPhoto.startsWith("data:image", ignoreCase = true) -> localCoverPhoto
-                        else -> remoteCoverPhoto ?: localCoverPhoto
-                    }
-
-                    val merged = StudentProfile(
+                    return@withTimeoutOrNull AccountProfile(
                         email = (d["email"] as? String)?.ifBlank { cleanEmail } ?: cleanEmail,
-                        name = pick(remoteName, localProfile.name),
-                        bio = pick(remoteBio, localProfile.bio),
-                        photoUrl = mergedPhoto,
-                        coverPhotoUrl = mergedCoverPhoto,
-                        semester = pick(remoteSemester, localProfile.semester),
-                        shift = pick(remoteShift, localProfile.shift),
-                        department = pick(remoteDepartment, localProfile.department),
-                        section = pick(remoteSection, localProfile.section),
-                        phone = pick(remotePhone, localProfile.phone),
-                        bloodGroup = pick(remoteBlood, localProfile.bloodGroup),
-                        address = pick(remoteAddress, localProfile.address),
-                        rollNumber = pick(remoteRoll, localProfile.rollNumber),
-                        fatherName = pick(remoteFather, localProfile.fatherName),
-                        motherName = pick(remoteMother, localProfile.motherName),
-                        dob = pick(remoteDob, localProfile.dob),
-                        religion = pick(remoteReligion, localProfile.religion),
-                        gender = pick(remoteGender, localProfile.gender),
-                        maritalStatus = pick(remoteMarital, localProfile.maritalStatus),
-                        contactEmail = pick(remoteContactEmail, localProfile.contactEmail),
-                        permanentAddress = pick(remotePermAddress, localProfile.permanentAddress),
-                        registrationNumber = pick(remoteReg, localProfile.registrationNumber),
-                        profileSetupComplete = remoteComplete || localComplete,
-                        fieldPrivacy = mergedPrivacy,
+                        name = (d["name"] as? String) ?: "",
+                        photoUrl = (d["photo_url"] as? String)?.ifBlank { null },
+                        department = (d["department"] as? String) ?: "",
+                        shift = (d["shift"] as? String) ?: "",
+                        phone = (d["phone"] as? String) ?: "",
+                        contactEmail = (d["contact_email"] as? String) ?: "",
+                        profileSetupComplete = (d["profile_setup_complete"] as? Boolean) ?: false,
+                        registeredAt = (d["registered_at"] as? Number)?.toLong() ?: 0L,
+                        updatedAt = (d["updated_at"] as? Number)?.toLong() ?: 0L,
                     )
-
-                    // Update local cache with merged authoritative data
-                    val cacheEditor = prefs?.edit()
-                        ?.putString("${cleanEmail}_student_bio", merged.bio)
-                        ?.putString("${cleanEmail}_student_semester", merged.semester)
-                        ?.putString("${cleanEmail}_student_shift", merged.shift)
-                        ?.putString("${cleanEmail}_student_department", merged.department)
-                        ?.putString("${cleanEmail}_student_section", merged.section)
-                        ?.putString("${cleanEmail}_student_phone", merged.phone)
-                        ?.putString("${cleanEmail}_student_blood", merged.bloodGroup)
-                        ?.putString("${cleanEmail}_student_address", merged.address)
-                        ?.putString("${cleanEmail}_student_roll", merged.rollNumber)
-                        ?.putString("${cleanEmail}_student_father", merged.fatherName)
-                        ?.putString("${cleanEmail}_student_mother", merged.motherName)
-                        ?.putString("${cleanEmail}_student_dob", merged.dob)
-                        ?.putString("${cleanEmail}_student_religion", merged.religion)
-                        ?.putString("${cleanEmail}_student_gender", merged.gender)
-                        ?.putString("${cleanEmail}_student_marital", merged.maritalStatus)
-                        ?.putString("${cleanEmail}_student_contact_email", merged.contactEmail)
-                        ?.putString("${cleanEmail}_student_permanent_address", merged.permanentAddress)
-                        ?.putString("${cleanEmail}_student_registration", merged.registrationNumber)
-                        ?.putString("${cleanEmail}_student_field_privacy", encodeFieldPrivacyJson(merged.fieldPrivacy))
-                        ?.putBoolean("${cleanEmail}_student_complete", merged.profileSetupComplete)
-                        ?.putLong("${cleanEmail}_student_time", maxOf(localTime, remoteUpdatedAt))
-                    if (merged.name.isNotBlank()) {
-                        cacheEditor?.putString("${cleanEmail}_name", merged.name)
-                        cacheEditor?.putString("${cleanEmail}_student_name", merged.name)
-                    }
-                    if (!merged.photoUrl.isNullOrBlank()) {
-                        cacheEditor?.putString("${cleanEmail}_photo", merged.photoUrl)
-                        cacheEditor?.putString("${cleanEmail}_student_photo", merged.photoUrl)
-                    }
-                    if (!merged.coverPhotoUrl.isNullOrBlank()) {
-                        cacheEditor?.putString("${cleanEmail}_student_cover_photo", merged.coverPhotoUrl)
-                    }
-                    cacheEditor?.apply()
-                    return@withTimeoutOrNull merged
                 }
             } catch (e: Exception) {
-                Log.w("StudentProfile", "Firestore profile fetch exception: ${e.message}")
+                Log.w(TAG, "Firestore account profile fetch exception: ${e.message}")
             }
         }
         null
     }
-
-    if (remoteProfile != null) return remoteProfile
-
-    val hasAnyLocal = localComplete || localProfile.semester.isNotBlank() || localProfile.department.isNotBlank() ||
-        localProfile.rollNumber.isNotBlank() || localProfile.fatherName.isNotBlank() ||
-        localProfile.registrationNumber.isNotBlank() || localProfile.phone.isNotBlank() ||
-        localProfile.address.isNotBlank() || !localPhoto.isNullOrBlank() || !localCoverPhoto.isNullOrBlank() || localName.isNotBlank()
-    if (hasAnyLocal) return localProfile
-
-    val basicUser = fetchLocalProfile(cleanEmail)
-    return StudentProfile(email = cleanEmail, name = basicUser?.name ?: "", photoUrl = basicUser?.photoUrl)
+    if (remote == null) {
+        return local ?: fetchLocalProfile(cleanEmail)?.let {
+            AccountProfile(email = cleanEmail, name = it.name, photoUrl = it.photoUrl)
+        }
+    }
+    val merged = remote.copy(
+        name = remote.name.ifBlank { local?.name ?: "" },
+        photoUrl = remote.photoUrl ?: local?.photoUrl,
+        department = remote.department.ifBlank { local?.department ?: "" },
+        shift = remote.shift.ifBlank { local?.shift ?: "" },
+        phone = remote.phone.ifBlank { local?.phone ?: "" },
+        contactEmail = remote.contactEmail.ifBlank { local?.contactEmail ?: "" },
+        profileSetupComplete = remote.profileSetupComplete || (local?.profileSetupComplete == true),
+    )
+    val prefs = getAppContext()?.getSharedPreferences("klass_local_db", Context.MODE_PRIVATE)
+    val editor = prefs?.edit()
+        ?.putString("${cleanEmail}_student_department", merged.department)
+        ?.putString("${cleanEmail}_student_shift", merged.shift)
+        ?.putString("${cleanEmail}_student_phone", merged.phone)
+        ?.putString("${cleanEmail}_student_contact_email", merged.contactEmail)
+        ?.putBoolean("${cleanEmail}_student_complete", merged.profileSetupComplete)
+        ?.putLong("${cleanEmail}_student_time", maxOf(local?.updatedAt ?: 0L, merged.updatedAt))
+    if (merged.name.isNotBlank()) {
+        editor?.putString("${cleanEmail}_name", merged.name)
+        editor?.putString("${cleanEmail}_student_name", merged.name)
+    }
+    if (!merged.photoUrl.isNullOrBlank()) {
+        editor?.putString("${cleanEmail}_photo", merged.photoUrl)
+        editor?.putString("${cleanEmail}_student_photo", merged.photoUrl)
+    }
+    editor?.apply()
+    return merged
 }
 
 actual suspend fun saveUserInFirestore(
@@ -1111,110 +832,49 @@ actual suspend fun deleteUserFromFirestore(email: String, role: String): Result<
     return Result.success(Unit)
 }
 
-actual suspend fun fetchSignInControlFromFirestore(): SignInControlConfig {
+
+actual suspend fun fetchRegistrationControlFromFirestore(): RegistrationControlConfig {
     return withTimeoutOrNull(4.seconds) {
-        val instances = getFirestoreInstances()
-        for ((db, _) in instances) {
+        for ((db, _) in getFirestoreInstances()) {
             try {
                 val doc = db.collection("config").document("signin_control").get().awaitTask()
                 if (doc.exists()) {
                     val data = doc.data
                     if (data != null) {
-                        return@withTimeoutOrNull SignInControlConfig(
-                            adminSignInEnabled = data["adminSignInEnabled"] as? Boolean ?: true,
-                            teacherSignInEnabled = data["teacherSignInEnabled"] as? Boolean ?: true,
-                            studentSignInEnabled = data["studentSignInEnabled"] as? Boolean ?: true,
+                        return@withTimeoutOrNull RegistrationControlConfig(
+                            teacherRegistrationEnabled = data["teacherRegistrationEnabled"] as? Boolean
+                                ?: data["teacherSignInEnabled"] as? Boolean ?: true,
+                            adminRegistrationEnabled = data["adminRegistrationEnabled"] as? Boolean ?: false,
                         )
                     }
                 }
             } catch (_: Exception) {}
         }
-        SignInControlConfig()
-    } ?: SignInControlConfig()
+        RegistrationControlConfig()
+    } ?: RegistrationControlConfig()
 }
 
-actual suspend fun saveSignInControlInFirestore(config: SignInControlConfig): Result<Unit> {
-    val instances = getFirestoreInstances()
+actual suspend fun saveRegistrationControlInFirestore(config: RegistrationControlConfig): Result<Unit> {
     val data = mapOf(
-        "adminSignInEnabled" to config.adminSignInEnabled,
-        "teacherSignInEnabled" to config.teacherSignInEnabled,
-        "studentSignInEnabled" to config.studentSignInEnabled,
-        "updatedAt" to System.currentTimeMillis()
+        "teacherRegistrationEnabled" to config.teacherRegistrationEnabled,
+        "adminRegistrationEnabled" to config.adminRegistrationEnabled,
+        "updatedAt" to System.currentTimeMillis(),
     )
+    var saved = false
+    var lastError: Exception? = null
     withTimeoutOrNull(4.seconds) {
-        for ((db, _) in instances) {
+        for ((db, label) in getFirestoreInstances()) {
             try {
                 db.collection("config").document("signin_control").set(data, SetOptions.merge()).awaitTask()
-            } catch (_: Exception) {}
-        }
-    }
-    return Result.success(Unit)
-}
-
-actual suspend fun fetchAppUpdateConfigFromFirestore(): AppUpdateConfig {
-    return withTimeoutOrNull(5.seconds) {
-        val instances = getFirestoreInstances()
-        for ((db, _) in instances) {
-            try {
-                val doc = db.collection("config").document("app_update").get().awaitTask()
-                if (doc.exists()) {
-                    val data = doc.data ?: continue
-                    val version = (data["latest_version"] as? String
-                        ?: data["version"] as? String
-                        ?: data["versionName"] as? String
-                        ?: data["tag"] as? String
-                        ?: data["tag_name"] as? String).orEmpty().trim()
-                    val apkUrl = (data["apk_url"] as? String
-                        ?: data["download_url"] as? String
-                        ?: data["apkUrl"] as? String
-                        ?: data["downloadUrl"] as? String).orEmpty().trim()
-                    return@withTimeoutOrNull AppUpdateConfig(
-                        enabled = data["enabled"] as? Boolean ?: true,
-                        latestVersion = version,
-                        apkUrl = apkUrl,
-                        notes = (data["notes"] as? String).orEmpty().trim(),
-                        force = data["force"] as? Boolean ?: false,
-                        updatedAt = (data["updated_at"] as? Number)?.toLong() ?: 0L,
-                    )
-                }
-            } catch (_: Exception) {}
-        }
-        AppUpdateConfig()
-    } ?: AppUpdateConfig()
-}
-
-actual suspend fun saveAppUpdateConfigInFirestore(config: AppUpdateConfig): Result<Unit> {
-    val instances = getFirestoreInstances()
-    val normalizedVersion = config.latestVersion.trim().removePrefix("v").removePrefix("V").trim()
-    val normalizedApkUrl = KlassUpdateUtils.normalizeApkDownloadUrl(config.apkUrl)
-    val now = System.currentTimeMillis()
-    val data = mapOf(
-        "enabled" to config.enabled,
-        "latest_version" to normalizedVersion,
-        "version" to normalizedVersion,
-        "apk_url" to normalizedApkUrl,
-        "notes" to config.notes.trim(),
-        "force" to config.force,
-        "updated_at" to now,
-    )
-    var savedAny = false
-    var lastError: Throwable? = null
-    withTimeoutOrNull(8.seconds) {
-        for ((db, label) in instances) {
-            try {
-                db.collection("config").document("app_update").set(data, SetOptions.merge()).awaitTask()
                 FirestoreResolver.markWorkingDatabase(label)
-                savedAny = true
+                saved = true
             } catch (e: Exception) {
                 lastError = e
             }
         }
     }
-    return if (savedAny) {
-        Result.success(Unit)
-    } else {
-        Result.failure(lastError ?: Exception("Could not save app_update config to Firestore"))
-    }
+    return if (saved) Result.success(Unit)
+    else Result.failure(lastError ?: Exception("Could not save registration settings"))
 }
 
 actual suspend fun getAdminStatusFromFirestore(email: String): AdminStatus {
@@ -1257,70 +917,7 @@ actual suspend fun getAdminStatusFromFirestore(email: String): AdminStatus {
     return statusResult ?: AdminStatus.NOT_REQUESTED
 }
 
-actual suspend fun fetchPendingAdminRequestsFromFirestore(): List<AdminRequestItem> {
-    val list = mutableListOf<AdminRequestItem>()
-    val currentAuthEmail = try {
-        com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.email?.trim()?.lowercase()
-    } catch (_: Exception) { null }
 
-    withTimeoutOrNull(5.seconds) {
-        val instances = getFirestoreInstances()
-        for ((db, _) in instances) {
-            try {
-                // Pending admin requests are 'users' docs with status PENDING.
-                val snap = db.collection("users").whereEqualTo("status", "PENDING").get().awaitTask()
-                for (doc in snap.documents) {
-                    val em = (doc.getString("email") ?: doc.id).trim().lowercase()
-                    val st = doc.getString("status")?.uppercase()
-
-                    // Skip current admin user and primary admin and non-pending accounts
-                    if (em.isBlank() || em == currentAuthEmail || em == PRIMARY_ADMIN_EMAIL || st != "PENDING") {
-                        continue
-                    }
-
-                    if (list.none { it.email == em }) {
-                        list.add(
-                            AdminRequestItem(
-                                email = em,
-                                name = doc.getString("name") ?: em.substringBefore("@"),
-                                photoUrl = doc.getString("photo_url")?.ifBlank { null },
-                                status = "PENDING",
-                                requestedAt = doc.getLong("requested_at") ?: System.currentTimeMillis(),
-                            )
-                        )
-                    }
-                }
-            } catch (_: Exception) {}
-        }
-    }
-    return list
-}
-
-actual suspend fun updateAdminRequestStatusInFirestore(email: String, newStatus: String): Result<Unit> {
-    if (email.isBlank()) return Result.failure(Exception("Invalid email"))
-    val cleanEmail = email.trim().lowercase()
-    val now = System.currentTimeMillis()
-    val status = newStatus.uppercase()
-    val data = mutableMapOf<String, Any>(
-        "status" to status,
-        "updated_at" to now,
-    )
-    // Approving a request makes the user an admin in the single collection.
-    if (status == "APPROVED") {
-        data["category"] = "ADMIN"
-        data["role"] = "ADMIN"
-    }
-
-    withTimeoutOrNull(4.seconds) {
-        val instances = getFirestoreInstances()
-        for ((db, _) in instances) {
-            try {
-                db.collection("users").document(cleanEmail).set(data, SetOptions.merge()).awaitTask()
-            } catch (_: Exception) {}
-        }
-    }
-    return Result.success(Unit)
-}
 
 actual suspend fun fetchLoggedInTeachersFromFirestore(): List<TeacherDirectoryItem> {
     val teacherMap = linkedMapOf<String, TeacherDirectoryItem>()
@@ -1344,10 +941,6 @@ actual suspend fun fetchLoggedInTeachersFromFirestore(): List<TeacherDirectoryIt
                 contactEmail = incoming.contactEmail.ifBlank { existing.contactEmail },
                 department = incoming.department.ifBlank { existing.department },
                 shift = incoming.shift.ifBlank { existing.shift },
-                bloodGroup = incoming.bloodGroup.ifBlank { existing.bloodGroup },
-                gender = incoming.gender.ifBlank { existing.gender },
-                address = incoming.address.ifBlank { existing.address },
-                permanentAddress = incoming.permanentAddress.ifBlank { existing.permanentAddress },
                 registeredAt = maxOf(existing.registeredAt, incoming.registeredAt),
                 updatedAt = maxOf(existing.updatedAt, incoming.updatedAt),
             )
@@ -1366,10 +959,6 @@ actual suspend fun fetchLoggedInTeachersFromFirestore(): List<TeacherDirectoryIt
             contactEmail = (data["contact_email"] as? String)?.trim() ?: "",
             department = (data["department"] as? String)?.trim() ?: "",
             shift = (data["shift"] as? String)?.trim() ?: "",
-            bloodGroup = (data["blood_group"] as? String)?.trim() ?: "",
-            gender = (data["gender"] as? String)?.trim() ?: "",
-            address = (data["address"] as? String)?.trim() ?: "",
-            permanentAddress = (data["permanent_address"] as? String)?.trim() ?: "",
             registeredAt = (data["registered_at"] as? Number)?.toLong() ?: 0L,
             updatedAt = (data["updated_at"] as? Number)?.toLong() ?: 0L,
         )
@@ -1453,423 +1042,7 @@ actual suspend fun deleteTeacherFromDatabaseInFirestore(email: String): Result<U
     }
 }
 
-private const val BOOKS_CACHE_PREFS = "klass_books_cache"
-private const val BOOKS_CACHE_KEY = "books_json"
-private const val BTEB_SEED_FLAG_KEY = "bteb_2022_v1_seeded"
-private val booksSeedMutex = Mutex()
-private var booksSeedVerifiedThisSession = false
 
-private val booksSortComparator = compareByDescending<LibraryBook> {
-    maxOf(it.updatedAt, it.createdAt)
-}.thenBy {
-    it.subjectCode.trim()
-}.thenBy {
-    it.title.lowercase()
-}
-
-private fun bookToFirestoreMap(book: LibraryBook): Map<String, Any> = mapOf(
-    "id" to book.id,
-    "title" to book.title,
-    "subject_code" to book.subjectCode,
-    "department_semesters" to book.departmentSemesters,
-    "theory_classes_per_week" to book.theoryClassesPerWeek,
-    "practical_classes_per_week" to book.practicalClassesPerWeek,
-    "practical_block_periods" to book.practicalBlockPeriods,
-    "lab_specialty" to book.labSpecialty,
-    "credit" to book.credit,
-    "department_credits" to book.departmentCredits,
-    "created_at" to book.createdAt,
-    "updated_at" to book.updatedAt,
-)
-
-private fun readLocalBooksCache(): List<LibraryBook> {
-    val prefs = getAppContext()?.getSharedPreferences(BOOKS_CACHE_PREFS, Context.MODE_PRIVATE) ?: return emptyList()
-    val raw = prefs.getString(BOOKS_CACHE_KEY, null) ?: return emptyList()
-    return try {
-        val arr = JSONArray(raw)
-        val result = mutableListOf<LibraryBook>()
-        for (i in 0 until arr.length()) {
-            val obj = arr.optJSONObject(i) ?: continue
-            val id = obj.optString("id").trim()
-            if (id.isBlank()) continue
-            val deptSemMap = linkedMapOf<String, List<String>>()
-            val deptObj = obj.optJSONObject("department_semesters")
-            if (deptObj != null) {
-                val keys = deptObj.keys()
-                while (keys.hasNext()) {
-                    val deptKey = keys.next()
-                    val semArr = deptObj.optJSONArray(deptKey) ?: continue
-                    val sems = mutableListOf<String>()
-                    for (j in 0 until semArr.length()) {
-                        val s = semArr.optString(j).trim()
-                        if (s.isNotBlank()) sems.add(s)
-                    }
-                    if (sems.isNotEmpty()) {
-                        deptSemMap[deptKey] = sems
-                    }
-                }
-            }
-            result.add(
-                LibraryBook(
-                    id = id,
-                    title = obj.optString("title"),
-                    subjectCode = obj.optString("subject_code"),
-                    departmentSemesters = deptSemMap,
-                    theoryClassesPerWeek = obj.optInt("theory_classes_per_week", 0),
-                    practicalClassesPerWeek = obj.optInt("practical_classes_per_week", 0),
-                    practicalBlockPeriods = obj.optInt("practical_block_periods", 0),
-                    labSpecialty = obj.optString("lab_specialty"),
-                    credit = obj.optString("credit"),
-                    departmentCredits = obj.optJSONObject("department_credits")?.let { dc ->
-                        dc.keys().asSequence().associateWith { dc.optString(it) }
-                    } ?: emptyMap(),
-                    createdAt = obj.optLong("created_at", 0L),
-                    updatedAt = obj.optLong("updated_at", 0L),
-                )
-            )
-        }
-        result.sortedWith(booksSortComparator)
-    } catch (_: Exception) {
-        emptyList()
-    }
-}
-
-private fun writeLocalBooksCache(books: List<LibraryBook>) {
-    val prefs = getAppContext()?.getSharedPreferences(BOOKS_CACHE_PREFS, Context.MODE_PRIVATE) ?: return
-    try {
-        val arr = JSONArray()
-        for (book in books) {
-            val obj = JSONObject()
-            obj.put("id", book.id)
-            obj.put("title", book.title)
-            obj.put("subject_code", book.subjectCode)
-            val deptObj = JSONObject()
-            for ((dept, sems) in book.departmentSemesters) {
-                val semArr = JSONArray()
-                for (sem in sems) {
-                    semArr.put(sem)
-                }
-                deptObj.put(dept, semArr)
-            }
-            obj.put("department_semesters", deptObj)
-            obj.put("theory_classes_per_week", book.theoryClassesPerWeek)
-            obj.put("practical_classes_per_week", book.practicalClassesPerWeek)
-            obj.put("practical_block_periods", book.practicalBlockPeriods)
-            obj.put("lab_specialty", book.labSpecialty)
-            obj.put("credit", book.credit)
-            obj.put("department_credits", JSONObject(book.departmentCredits))
-            obj.put("created_at", book.createdAt)
-            obj.put("updated_at", book.updatedAt)
-            arr.put(obj)
-        }
-        prefs.edit().putString(BOOKS_CACHE_KEY, arr.toString()).apply()
-    } catch (_: Exception) {}
-}
-
-private fun mergeBtebCatalogIntoLocalCache() {
-    val existing = readLocalBooksCache().associateBy { it.id }.toMutableMap()
-    var changed = false
-    for (catalogBook in BtebBooksCatalog.books) {
-        if (!existing.containsKey(catalogBook.id)) {
-            existing[catalogBook.id] = catalogBook
-            changed = true
-        }
-    }
-    if (changed || existing.isEmpty()) {
-        val merged = existing.values.sortedWith(booksSortComparator)
-        writeLocalBooksCache(merged)
-    }
-}
-
-actual suspend fun seedBtebLibraryBooksInFirestore(forceReseed: Boolean): Result<Int> {
-    return booksSeedMutex.withLock {
-        val prefs = getAppContext()?.getSharedPreferences(BOOKS_CACHE_PREFS, Context.MODE_PRIVATE)
-        val isAuthenticated = try {
-            FirebaseAuth.getInstance().currentUser != null
-        } catch (_: Exception) {
-            false
-        }
-
-        if (!isAuthenticated) {
-            mergeBtebCatalogIntoLocalCache()
-            return@withLock Result.failure(Exception("Firebase user not signed in"))
-        }
-
-        val catalogBooks = BtebBooksCatalog.books
-        val instances = getFirestoreInstances()
-        if (instances.isEmpty()) {
-            mergeBtebCatalogIntoLocalCache()
-            return@withLock Result.failure(Exception("No Firestore instances available"))
-        }
-
-        var seededOrVerifiedDbs = 0
-        var lastError: Exception? = null
-
-        for ((db, dbLabel) in instances) {
-            try {
-                val markerRef = db.collection("config").document(BtebBooksCatalog.SEED_VERSION_DOC)
-                val markerDoc = withTimeoutOrNull(6.seconds) { markerRef.get().awaitTask() }
-                val markerExists = markerDoc != null && markerDoc.exists()
-                val markerCount = markerDoc?.getLong("count") ?: 0L
-                val alreadySeeded = markerExists &&
-                    markerDoc.getBoolean("seeded") == true &&
-                    markerCount >= catalogBooks.size
-                if (!forceReseed && alreadySeeded) {
-                    seededOrVerifiedDbs++
-                    continue
-                }
-
-                // When not force-reseeding, inspect existing doc IDs so non-admin users only create
-                // missing bteb_* documents (Firestore rules allow create for bteb_*, update is admin-only).
-                val booksToWrite = if (forceReseed) {
-                    catalogBooks
-                } else {
-                    val existingIds = withTimeoutOrNull(8.seconds) {
-                        db.collection("books").get().awaitTask().documents.map { it.id }.toSet()
-                    } ?: emptySet()
-                    catalogBooks.filter { it.id !in existingIds }
-                }
-
-                var batchWriteOk = true
-                if (booksToWrite.isNotEmpty()) {
-                    val chunks = booksToWrite.chunked(450)
-                    for (chunk in chunks) {
-                        val batch = db.batch()
-                        for (book in chunk) {
-                            val docRef = db.collection("books").document(book.id)
-                            if (forceReseed) {
-                                batch.set(docRef, bookToFirestoreMap(book), SetOptions.merge())
-                            } else {
-                                batch.set(docRef, bookToFirestoreMap(book))
-                            }
-                        }
-                        val committed = withTimeoutOrNull(14.seconds) {
-                            batch.commit().awaitTask()
-                            true
-                        } ?: false
-                        if (!committed) {
-                            batchWriteOk = false
-                            break
-                        }
-                    }
-                }
-
-                if (batchWriteOk) {
-                    val markerData = mapOf(
-                        "seeded" to true,
-                        "count" to catalogBooks.size,
-                        "source" to "bteb.gov.bd",
-                        "probidhan" to "2022",
-                        "seeded_at" to System.currentTimeMillis(),
-                    )
-                    if (!markerExists) {
-                        withTimeoutOrNull(6.seconds) {
-                            runCatching { markerRef.set(markerData).awaitTask() }
-                        }
-                    } else if (forceReseed || markerCount < catalogBooks.size) {
-                        withTimeoutOrNull(6.seconds) {
-                            runCatching { markerRef.set(markerData, SetOptions.merge()).awaitTask() }
-                        }
-                    }
-                    seededOrVerifiedDbs++
-                }
-            } catch (e: Exception) {
-                lastError = e
-                Log.w(TAG, "[$dbLabel] BTEB books seeding failed: ${e.message}")
-            }
-        }
-
-        if (seededOrVerifiedDbs > 0) {
-            mergeBtebCatalogIntoLocalCache()
-            prefs?.edit()?.putBoolean(BTEB_SEED_FLAG_KEY, true)?.apply()
-            booksSeedVerifiedThisSession = true
-            Result.success(catalogBooks.size)
-        } else {
-            mergeBtebCatalogIntoLocalCache()
-            Result.failure(lastError ?: Exception("Failed to seed BTEB books in Firestore"))
-        }
-    }
-}
-
-actual suspend fun fetchLibraryBooksFromFirestore(): List<LibraryBook> {
-    val prefs = getAppContext()?.getSharedPreferences(BOOKS_CACHE_PREFS, Context.MODE_PRIVATE)
-    val localSeedFlag = prefs?.getBoolean(BTEB_SEED_FLAG_KEY, false) ?: false
-    val isAuthenticated = try {
-        FirebaseAuth.getInstance().currentUser != null
-    } catch (_: Exception) {
-        false
-    }
-
-    if (isAuthenticated && (!localSeedFlag || !booksSeedVerifiedThisSession)) {
-        seedBtebLibraryBooksInFirestore(forceReseed = false)
-    }
-
-    val bookMap = linkedMapOf<String, LibraryBook>()
-    var fetchedAnyDbSuccessfully = false
-    var serverSeedComplete = false
-
-    withTimeoutOrNull(12.seconds) {
-        val instances = getFirestoreInstances()
-        for ((db, dbLabel) in instances) {
-            try {
-                val markerDoc = runCatching {
-                    db.collection("config").document(BtebBooksCatalog.SEED_VERSION_DOC).get().awaitTask()
-                }.getOrNull()
-                if (markerDoc != null &&
-                    markerDoc.exists() &&
-                    markerDoc.getBoolean("seeded") == true &&
-                    (markerDoc.getLong("count") ?: 0L) >= BtebBooksCatalog.books.size
-                ) {
-                    serverSeedComplete = true
-                }
-
-                val snap = db.collection("books").get().awaitTask()
-                fetchedAnyDbSuccessfully = true
-                for (doc in snap.documents) {
-                    val data = doc.data ?: continue
-                    val id = ((data["id"] as? String)?.takeIf { it.isNotBlank() } ?: doc.id).trim()
-                    if (id.isBlank()) continue
-
-                    val deptSemMap = linkedMapOf<String, List<String>>()
-                    val rawMap = data["department_semesters"] as? Map<*, *>
-                    if (rawMap != null) {
-                        for ((k, v) in rawMap) {
-                            val deptKey = (k as? String)?.trim() ?: continue
-                            val rawList = v as? List<*> ?: continue
-                            val sems = rawList.mapNotNull { (it as? String)?.trim()?.takeIf { s -> s.isNotBlank() } }
-                            if (sems.isNotEmpty()) {
-                                deptSemMap[deptKey] = sems
-                            }
-                        }
-                    }
-
-                    val incoming = LibraryBook(
-                        id = id,
-                        title = (data["title"] as? String)?.trim() ?: "",
-                        subjectCode = (data["subject_code"] as? String)?.trim() ?: "",
-                        departmentSemesters = deptSemMap,
-                        theoryClassesPerWeek = (data["theory_classes_per_week"] as? Number)?.toInt() ?: 0,
-                        practicalClassesPerWeek = (data["practical_classes_per_week"] as? Number)?.toInt() ?: 0,
-                        practicalBlockPeriods = (data["practical_block_periods"] as? Number)?.toInt() ?: 0,
-                        labSpecialty = (data["lab_specialty"] as? String)?.trim() ?: "",
-                        departmentCredits = (data["department_credits"] as? Map<*, *>)?.entries
-                            ?.mapNotNull { (k, v) ->
-                                val dept = (k as? String)?.trim().orEmpty()
-                                val cr = (v as? String)?.trim().orEmpty()
-                                if (dept.isNotBlank() && cr.isNotBlank()) dept to cr else null
-                            }?.toMap() ?: emptyMap(),
-                        credit = (data["credit"] as? String)?.trim() ?: ((data["credit"] as? Number)?.toString() ?: ""),
-                        createdAt = (data["created_at"] as? Number)?.toLong() ?: 0L,
-                        updatedAt = (data["updated_at"] as? Number)?.toLong() ?: 0L,
-                    )
-
-                    val existing = bookMap[id]
-                    if (existing == null || incoming.updatedAt >= existing.updatedAt) {
-                        bookMap[id] = incoming
-                    }
-                }
-            } catch (e: Exception) {
-                Log.w(TAG, "[$dbLabel] Failed fetching books library: ${e.message}")
-            }
-        }
-    }
-
-    if (fetchedAnyDbSuccessfully) {
-        if (!serverSeedComplete || bookMap.isEmpty()) {
-            for (catalogBook in BtebBooksCatalog.books) {
-                if (!bookMap.containsKey(catalogBook.id)) {
-                    bookMap[catalogBook.id] = catalogBook
-                }
-            }
-        }
-        val sorted = bookMap.values.sortedWith(booksSortComparator)
-        writeLocalBooksCache(sorted)
-        return sorted
-    }
-
-    val cached = readLocalBooksCache()
-    if (cached.size >= BtebBooksCatalog.books.size) return cached
-    mergeBtebCatalogIntoLocalCache()
-    return readLocalBooksCache()
-}
-
-actual suspend fun saveLibraryBookInFirestore(book: LibraryBook): Result<Unit> {
-    val now = System.currentTimeMillis()
-    val safeCode = book.subjectCode.trim().replace(Regex("[^A-Za-z0-9_-]"), "")
-    val bookId = book.id.trim().ifBlank {
-        "book_${now}_${safeCode.ifBlank { (1000..9999).random().toString() }}"
-    }
-    val createdAt = if (book.createdAt > 0L) book.createdAt else now
-    val cleanBook = book.copy(
-        id = bookId,
-        title = book.title.trim(),
-        subjectCode = book.subjectCode.trim(),
-        credit = book.credit.trim(),
-        createdAt = createdAt,
-        updatedAt = now,
-    )
-
-    val currentCache = readLocalBooksCache().toMutableList()
-    val existingIdx = currentCache.indexOfFirst { it.id == bookId }
-    if (existingIdx >= 0) {
-        currentCache[existingIdx] = cleanBook
-    } else {
-        currentCache.add(0, cleanBook)
-    }
-    writeLocalBooksCache(currentCache.sortedWith(booksSortComparator))
-
-    val data = bookToFirestoreMap(cleanBook)
-
-    var anySucceeded = false
-    var lastError: Exception? = null
-    withTimeoutOrNull(6.seconds) {
-        val instances = getFirestoreInstances()
-        for ((db, dbLabel) in instances) {
-            try {
-                db.collection("books").document(bookId).set(data, SetOptions.merge()).awaitTask()
-                anySucceeded = true
-            } catch (e: Exception) {
-                lastError = e
-                Log.w(TAG, "[$dbLabel] Failed saving book $bookId: ${e.message}")
-            }
-        }
-    }
-
-    return if (anySucceeded) {
-        Result.success(Unit)
-    } else {
-        Result.failure(lastError ?: Exception("Failed to save book to Firestore"))
-    }
-}
-
-actual suspend fun deleteLibraryBookFromFirestore(bookId: String): Result<Unit> {
-    val cleanId = bookId.trim()
-    if (cleanId.isBlank()) return Result.failure(Exception("Invalid book ID"))
-
-    val updatedCache = readLocalBooksCache().filterNot { it.id == cleanId }
-    writeLocalBooksCache(updatedCache)
-
-    var anySucceeded = false
-    var lastError: Exception? = null
-    withTimeoutOrNull(6.seconds) {
-        val instances = getFirestoreInstances()
-        for ((db, dbLabel) in instances) {
-            try {
-                db.collection("books").document(cleanId).delete().awaitTask()
-                anySucceeded = true
-            } catch (e: Exception) {
-                lastError = e
-                Log.w(TAG, "[$dbLabel] Failed deleting book $cleanId: ${e.message}")
-            }
-        }
-    }
-
-    return if (anySucceeded) {
-        Result.success(Unit)
-    } else {
-        Result.failure(lastError ?: Exception("Failed to delete book from Firestore"))
-    }
-}
 
 actual suspend fun resolveRegisteredRoleFromFirestore(email: String): UserRole? {
     val cleanEmail = email.trim().lowercase()

@@ -176,8 +176,10 @@ class SharedLogicAndroidHostTest {
     }
 
     @Test
-    fun legacyConnectionsPrivacyMapsToPrivate() {
-        assertEquals(ProfilePrivacy.PRIVATE, ProfilePrivacy.fromKey("CONNECTIONS"))
+    fun registrationControlDefaultsKeepLoginOpen() {
+        val config = RegistrationControlConfig()
+        assertTrue(config.teacherRegistrationEnabled)
+        assertTrue(!config.adminRegistrationEnabled)
     }
 
     @Test
@@ -465,27 +467,17 @@ class SharedLogicAndroidHostTest {
     }
 
     @Test
-    fun localStudentSetupAsksOnlyFourSelections() {
-        val steps = profileSetupSteps(UserRole.STUDENT, localOnly = true)
-        assertEquals(
-            listOf(
-                ProfileField.DEPARTMENT,
-                ProfileField.SEMESTER,
-                ProfileField.SHIFT,
-                ProfileField.SECTION,
-            ),
-            steps.map { it.field },
+    fun accountProfileKeepsOnlyTeacherAdminFields() {
+        val profile = AccountProfile(
+            email = "teacher@mpi.edu.bd",
+            name = "Teacher",
+            department = "CST",
+            shift = RoutineRules.SHIFT_1,
+            phone = "01712345678",
+            profileSetupComplete = true,
         )
-        assertTrue(steps.all { it.required }, "Every local student step must be mandatory")
-    }
-
-    @Test
-    fun adminSetupAsksOnlyNameAndPhone() {
-        val steps = profileSetupSteps(UserRole.ADMIN)
-        assertEquals(
-            listOf(ProfileField.NAME, ProfileField.PHONE),
-            steps.map { it.field },
-        )
+        assertEquals("CST", profile.department)
+        assertTrue(profile.profileSetupComplete)
     }
 
     @Test
@@ -503,56 +495,15 @@ class SharedLogicAndroidHostTest {
             ).isComplete,
             "All four selections must count as complete",
         )
-        val asProfile = StudentLocalSetup(
+        val setup = StudentLocalSetup(
             department = "CST",
             semester = "1st Semester",
             shift = RoutineRules.SHIFT_1,
             section = "Group A",
-        ).toStudentProfile()
-        assertEquals("CST", asProfile.department)
-        assertEquals("Group A", asProfile.section)
-        assertTrue(asProfile.profileSetupComplete)
-    }
-
-    @Test
-    fun profileSetupStepsAreAllMandatoryWithoutParentFields() {
-        val studentSteps = profileSetupSteps(UserRole.STUDENT)
-        val teacherSteps = profileSetupSteps(UserRole.TEACHER)
-        assertTrue(studentSteps.isNotEmpty(), "Expected student onboarding steps")
-        assertTrue(teacherSteps.isNotEmpty(), "Expected teacher onboarding steps")
-        assertTrue(studentSteps.all { it.required }, "Every student setup step must be mandatory")
-        assertTrue(teacherSteps.all { it.required }, "Every teacher setup step must be mandatory")
-        assertTrue(
-            ProfileField.entries.none { it.name.contains("FATHER") || it.name.contains("MOTHER") },
-            "Parent fields must not exist in ProfileField",
         )
-        assertTrue(
-            studentSteps.none { it.title.contains("পিতা") || it.title.contains("মাতা") },
-            "Parent steps must be omitted from profile setup",
-        )
-    }
-
-    @Test
-    fun facebookDobWheelUtilitiesAndValidationWorkCleanly() {
-        assertTrue(isLeapYear(2000))
-        assertTrue(isLeapYear(2024))
-        assertTrue(!isLeapYear(1900))
-        assertEquals(29, daysInMonth(2024, 2))
-        assertEquals(28, daysInMonth(2023, 2))
-        assertEquals(30, daysInMonth(2025, 4))
-        assertEquals(31, daysInMonth(2025, 1))
-
-        assertEquals(Triple(2004, 2, 29), parseIsoDob("2004-02-31"))
-        assertEquals("2004-02-29", formatIsoDob(2004, 2, 31))
-        assertEquals("2005-08-05", formatIsoDob(2005, 8, 5))
-
-        assertTrue(validateProfileField(ProfileField.NAME, "   ", isBengali = true) != null)
-        assertEquals(null, validateProfileField(ProfileField.PHONE, "01712345678", isBengali = false))
-        assertTrue(validateProfileField(ProfileField.PHONE, "1234", isBengali = false) != null)
-        assertEquals(null, validateProfileField(ProfileField.CONTACT_EMAIL, "student@mpi.edu", isBengali = false))
-        assertTrue(validateProfileField(ProfileField.CONTACT_EMAIL, "invalid-email", isBengali = false) != null)
-        assertEquals(null, validateProfileField(ProfileField.DOB, "2005-08-15", isBengali = false))
-        assertTrue(validateProfileField(ProfileField.DOB, "", isBengali = true) != null)
+        assertEquals("CST", setup.department)
+        assertEquals("Group A", setup.section)
+        assertTrue(setup.isComplete)
     }
 
     @Test

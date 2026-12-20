@@ -94,7 +94,7 @@ object MinimalTokens {
 private val minimalTabOrder = listOf(
     "home", "menu", "profile", "notification", "books", "teachers",
     "classrooms", "routine_manager", "teacher_prefs", "appearance",
-    "admin_signin_control", "admin_approvals",
+    "admin_settings",
 )
 
 /** True when moving from [initialTab] to [targetTab] is a forward (drill-in) navigation. */
@@ -110,7 +110,7 @@ fun minimalIsForwardNav(initialTab: String?, targetTab: String?): Boolean {
 
 /**
  * The ONE shared screen transition, used by every AnimatedContent that swaps
- * screens (RoleHome, GuestHome, App) and by sub-screen hosts.
+ * screens (RoleHome, App) and by sub-screen hosts.
  * Forward: new screen slides in from the right (+~24dp) and fades in, old
  * slides out to the left and fades out. Back: mirrored.
  * 280ms, tween with FastOutSlowInEasing.

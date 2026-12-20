@@ -22,6 +22,9 @@ private fun teacherPrefToJObj(pref: TeacherSchedulingPref): JValue.JObj = jObj {
     put("time_preference", pref.timePreference.key)
     put("scheduling_setup_complete", pref.schedulingSetupComplete)
     put("updated_at", pref.updatedAt)
+    put("preferred_subject_codes", jStrArr(pref.preferredSubjectCodes))
+    put("max_classes_per_week", pref.maxClassesPerWeek)
+    put("unavailable_times", jStrArr(pref.unavailableTimes))
     put(
         "semester_subjects",
         jObj {
@@ -54,6 +57,13 @@ private fun teacherPrefFromJObj(idFallback: String, obj: JValue.JObj): TeacherSc
         department = obj.optStr("department").trim(),
         shift = obj.optStr("shift").trim(),
         timePreference = TeacherTimePreference.fromRaw(obj.optStr("time_preference")),
+        preferredSubjectCodes = obj.optArr("preferred_subject_codes")?.items
+            ?.mapNotNull { it.asStr().trim().takeIf { value -> value.isNotBlank() } }
+            ?.distinct() ?: emptyList(),
+        maxClassesPerWeek = obj.optLong("max_classes_per_week", 0L).toInt().coerceAtLeast(0),
+        unavailableTimes = obj.optArr("unavailable_times")?.items
+            ?.mapNotNull { it.asStr().trim().takeIf { value -> value.isNotBlank() } }
+            ?.distinct() ?: emptyList(),
         semesterSubjects = semMap,
         schedulingSetupComplete = setupDone,
         updatedAt = obj.optLong("updated_at", 0L),

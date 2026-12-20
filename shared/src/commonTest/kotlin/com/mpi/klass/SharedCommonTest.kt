@@ -25,7 +25,7 @@ class SharedCommonTest {
     fun activeActionNotificationsMatchRoleAndPermissionState() {
         val studentActions = PushScheduleMath.activeActionNotificationIds(
             role = UserRole.STUDENT,
-            studentProfile = null,
+            studentSetup = null,
             teacherPref = null,
             publishedPlan = null,
             permissionGranted = false,
@@ -35,7 +35,7 @@ class SharedCommonTest {
 
         val guestActions = PushScheduleMath.activeActionNotificationIds(
             role = null,
-            studentProfile = null,
+            studentSetup = null,
             teacherPref = null,
             publishedPlan = null,
             permissionGranted = true,

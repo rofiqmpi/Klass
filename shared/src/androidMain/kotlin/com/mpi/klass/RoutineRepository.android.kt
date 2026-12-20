@@ -48,7 +48,22 @@ private fun teacherPrefToJson(pref: TeacherSchedulingPref): JSONObject = JSONObj
         semObj.put(sem, arr)
     }
     put("semester_subjects", semObj)
+    put("preferred_subject_codes", JSONArray(pref.preferredSubjectCodes))
+    put("max_classes_per_week", pref.maxClassesPerWeek)
+    put("unavailable_times", JSONArray(pref.unavailableTimes))
 }
+
+private fun jsonStringList(obj: JSONObject, key: String): List<String> {
+    val arr = obj.optJSONArray(key) ?: return emptyList()
+    return (0 until arr.length()).mapNotNull {
+        arr.optString(it).trim().takeIf { value -> value.isNotBlank() }
+    }.distinct()
+}
+
+private fun firestoreStringList(raw: Any?): List<String> =
+    (raw as? List<*>)?.mapNotNull {
+        (it as? String)?.trim()?.takeIf { value -> value.isNotBlank() }
+    }?.distinct() ?: emptyList()
 
 private fun teacherPrefFromJson(obj: JSONObject): TeacherSchedulingPref {
     val semMap = linkedMapOf<String, List<String>>()
@@ -72,6 +87,9 @@ private fun teacherPrefFromJson(obj: JSONObject): TeacherSchedulingPref {
         department = obj.optString("department"),
         shift = obj.optString("shift"),
         timePreference = TeacherTimePreference.fromRaw(obj.optString("time_preference")),
+        preferredSubjectCodes = jsonStringList(obj, "preferred_subject_codes"),
+        maxClassesPerWeek = obj.optInt("max_classes_per_week", 0).coerceAtLeast(0),
+        unavailableTimes = jsonStringList(obj, "unavailable_times"),
         semesterSubjects = semMap,
         schedulingSetupComplete = obj.optBoolean("scheduling_setup_complete", false),
         updatedAt = obj.optLong("updated_at", 0L),
@@ -295,6 +313,9 @@ actual suspend fun saveTeacherSchedulingPrefInFirestore(pref: TeacherSchedulingP
         "shift" to updated.shift,
         "time_preference" to updated.timePreference.key,
         "semester_subjects" to updated.semesterSubjects,
+        "preferred_subject_codes" to updated.preferredSubjectCodes,
+        "max_classes_per_week" to updated.maxClassesPerWeek,
+        "unavailable_times" to updated.unavailableTimes,
         "scheduling_setup_complete" to true,
         "updated_at" to now,
     )
@@ -337,6 +358,9 @@ actual suspend fun fetchTeacherSchedulingPrefFromFirestore(email: String): Teach
                         department = (data["department"] as? String)?.trim() ?: "",
                         shift = (data["shift"] as? String)?.trim() ?: "",
                         timePreference = TeacherTimePreference.fromRaw(data["time_preference"] as? String),
+                        preferredSubjectCodes = firestoreStringList(data["preferred_subject_codes"]),
+                        maxClassesPerWeek = ((data["max_classes_per_week"] as? Number)?.toInt() ?: 0).coerceAtLeast(0),
+                        unavailableTimes = firestoreStringList(data["unavailable_times"]),
                         semesterSubjects = semMap,
                         schedulingSetupComplete = setupDone,
                         updatedAt = (data["updated_at"] as? Number)?.toLong() ?: 0L,
@@ -374,6 +398,9 @@ actual suspend fun fetchAllTeacherSchedulingPrefsFromFirestore(): List<TeacherSc
                         department = (data["department"] as? String)?.trim() ?: "",
                         shift = (data["shift"] as? String)?.trim() ?: "",
                         timePreference = TeacherTimePreference.fromRaw(data["time_preference"] as? String),
+                        preferredSubjectCodes = firestoreStringList(data["preferred_subject_codes"]),
+                        maxClassesPerWeek = ((data["max_classes_per_week"] as? Number)?.toInt() ?: 0).coerceAtLeast(0),
+                        unavailableTimes = firestoreStringList(data["unavailable_times"]),
                         semesterSubjects = semMap,
                         schedulingSetupComplete = setupDone,
                         updatedAt = (data["updated_at"] as? Number)?.toLong() ?: 0L,
