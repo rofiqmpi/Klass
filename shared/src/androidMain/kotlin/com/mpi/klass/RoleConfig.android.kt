@@ -3,10 +3,9 @@ package com.mpi.klass
 import android.content.Context
 import android.util.Log
 import com.google.android.gms.tasks.Task
-import com.google.firebase.auth.EmailAuthProvider
+import com.google.firebase.auth.ActionCodeSettings
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthException
-import com.google.firebase.auth.UserProfileChangeRequest
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
@@ -151,19 +150,87 @@ actual fun updateLocalCategory(email: String, category: String) {
         .apply()
 }
 
-// ─── Firebase Auth (teacher email/password) ────────────────────────────────
-// Teachers authenticate with Firebase Auth only. There is no client-side
-// password hash and no /teacher_credentials access any more: Firestore
-// rules deny that legacy collection to every client, and any documents
-// left in it must be deleted from the Firebase console.
+// ─── Firebase Auth (passwordless email link) ─────────────────────────────
+// Unified sign-in for every role: the user enters an email, Firebase
+// mails a one-time sign-in link, and opening it on this device completes
+// sign-in. There are no passwords anywhere (no createUser /
+// signInWithEmailAndPassword / reauthenticate-with-password), and no
+// client-side password hash: Firestore rules deny the legacy
+// /teacher_credentials collection to every client.
 //
-// Sign-up creates the Firebase Auth account and sends a verification
-// email. The /users/{email} teacher document is created on the first
-// verified sign-in (rules require a verified owner + registration
-// toggle on), so an unverified sign-up cannot squat a teacher record
-// for an email the person does not own. Existing legacy teachers (a
-// TEACHER document but no Auth account) migrate by signing up with the
-// same email, verifying it, then signing in.
+// The link's continue URL is the web app; the Android app claims that
+// URL with an intent filter (see AndroidManifest) so tapping the link
+// on a phone with the app installed opens MainActivity, which captures
+// the full link into EmailLinkDeepLinkStore. completeEmailLinkSignInIfPresent
+// (called by common on startup) then finishes sign-in with the pending
+// email stored when the link was requested — Firebase requires the
+// email again, so the link only completes on a device that requested
+// it (or has the pending email stored).
+//
+// Console prerequisites: Authentication > Sign-in method > Email/Password
+// provider enabled WITH "Email link (passwordless sign-in)" turned on,
+// and rofiqmpi.github.io in Authentication > Settings > Authorized
+// domains. The action/continue URL below must stay on an authorized
+// domain or Firebase rejects sending the link.
+
+private const val EMAIL_LINK_CONTINUE_URL = "https://rofiqmpi.github.io/Klass/"
+private const val EMAIL_LINK_ANDROID_PACKAGE_FALLBACK = "com.klass.mpi"
+private const val PENDING_EMAIL_LINK_EMAIL_KEY = "pending_email_link_email"
+private const val PENDING_EMAIL_LINK_URL_KEY = "pending_email_link_url"
+
+/**
+ * Holds an email sign-in link delivered to MainActivity via deep link
+ * until common calls [completeEmailLinkSignInIfPresent]. Persisted in
+ * SharedPreferences so it survives process death between the tap and
+ * the app finishing startup.
+ */
+object EmailLinkDeepLinkStore {
+    fun capture(context: Context, link: String?) {
+        val clean = link?.trim().orEmpty()
+        if (clean.isBlank()) return
+        // Web sign-in return (klass-admin://auth?status=..&email=..):
+        // no tokens arrive here; remember the verified-on-web email so
+        // the app can finish passwordless sign-in natively, and keep
+        // cancel/failure visible instead of silently dropping it.
+        if (clean.startsWith("klass-")) {
+            val uri = runCatching { android.net.Uri.parse(clean) }.getOrNull()
+            val status = uri?.getQueryParameter("status").orEmpty()
+            val email = uri?.getQueryParameter("email")?.trim()?.lowercase().orEmpty()
+            val prefs = context.getSharedPreferences("klass_local_db", Context.MODE_PRIVATE)
+            when (status) {
+                "success" -> if (email.isNotBlank()) {
+                    prefs.edit()
+                        .putString(PENDING_EMAIL_LINK_EMAIL_KEY, email)
+                        .putString("web_signin_return_status", "success")
+                        .apply()
+                }
+                "cancel", "failure" -> prefs.edit()
+                    .putString("web_signin_return_status", status)
+                    .apply()
+            }
+            return
+        }
+        val isSignInLink = runCatching {
+            FirebaseAuth.getInstance().isSignInWithEmailLink(clean)
+        }.getOrDefault(clean.contains("oobCode") && clean.contains("mode=signIn"))
+        if (!isSignInLink) return
+        context.getSharedPreferences("klass_local_db", Context.MODE_PRIVATE)
+            .edit()
+            .putString(PENDING_EMAIL_LINK_URL_KEY, clean)
+            .apply()
+    }
+
+    internal fun peek(context: Context): String? =
+        context.getSharedPreferences("klass_local_db", Context.MODE_PRIVATE)
+            .getString(PENDING_EMAIL_LINK_URL_KEY, null)?.ifBlank { null }
+
+    internal fun clear(context: Context) {
+        context.getSharedPreferences("klass_local_db", Context.MODE_PRIVATE)
+            .edit()
+            .remove(PENDING_EMAIL_LINK_URL_KEY)
+            .apply()
+    }
+}
 
 private fun clearLegacyPasswordPrefs(cleanEmail: String) {
     // One-time cleanup of the removed local password-hash keys.
@@ -181,23 +248,22 @@ private fun clearLegacyPasswordPrefs(cleanEmail: String) {
 private fun firebaseAuthErrorMessage(e: Exception): String {
     val code = (e as? FirebaseAuthException)?.errorCode.orEmpty()
     return when (code) {
-        "ERROR_EMAIL_ALREADY_IN_USE" ->
-            "এই ইমেইল দিয়ে ইতোমধ্যেই অ্যাকাউন্ট রয়েছে। দয়া করে সাইন ইন করুন; ইমেইল যাচাই না হয়ে থাকলে ইনবক্সের যাচাই লিংকে ক্লিক করুন।"
-        "ERROR_INVALID_CREDENTIAL", "ERROR_WRONG_PASSWORD", "ERROR_USER_NOT_FOUND", "ERROR_INVALID_EMAIL" ->
-            "ইমেইল অথবা পাসওয়ার্ড সঠিক নয়। পুরনো শিক্ষক অ্যাকাউন্ট হলে একই ইমেইলে সাইন আপ করে ইমেইল যাচাই করে তারপর সাইন ইন করুন।"
+        "ERROR_INVALID_ACTION_CODE", "ERROR_EXPIRED_ACTION_CODE",
+        "ERROR_INVALID_CREDENTIAL", "ERROR_USER_NOT_FOUND" ->
+            "সাইন-ইন লিংকটির মেয়াদ শেষ হয়ে গেছে অথবা লিংকটি অবৈধ। নতুন লিংক পাঠিয়ে আবার চেষ্টা করুন।"
+        "ERROR_INVALID_EMAIL" ->
+            "সঠিক ইমেইল ঠিকানা লিখুন"
         "ERROR_OPERATION_NOT_ALLOWED" ->
-            "ইমেইল/পাসওয়ার্ড সাইন-ইন এখনো চালু করা হয়নি। এডমিনকে Firebase Console-এ Email/Password provider চালু করতে বলুন।"
+            "ইমেইল লিংক সাইন-ইন এখনো চালু করা হয়নি। এডমিনকে Firebase Console-এ Email/Password provider-এর Email link (passwordless sign-in) চালু করতে বলুন।"
+        "ERROR_UNAUTHORIZED_DOMAIN", "ERROR_INVALID_CONTINUE_URI", "ERROR_MISSING_CONTINUE_URI" ->
+            "সাইন-ইন লিংকের ডোমেইন অনুমোদিত নয়। এডমিনকে Firebase Console-এর Authorized domains-এ rofiqmpi.github.io যুক্ত করতে বলুন।"
         "ERROR_TOO_MANY_REQUESTS" ->
-            "অনেকবার চেষ্টা করা হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।"
+            "অনেকবার চেষ্টা করা হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।"
         "ERROR_NETWORK_REQUEST_FAILED" ->
             "ইন্টারনেট সংযোগ নেই। অনলাইনে এসে আবার চেষ্টা করুন।"
-        "ERROR_WEAK_PASSWORD" ->
-            "পাসওয়ার্ডটি যথেষ্ট শক্তিশালী নয়। শক্তিশালী পাসওয়ার্ড দিন।"
-        "ERROR_REQUIRES_RECENT_LOGIN" ->
-            "নিরাপত্তার জন্য আবার সাইন ইন করে চেষ্টা করুন।"
         "ERROR_USER_DISABLED" ->
-            "এই অ্যাকাউন্টটি বন্ধ করা হয়েছে। এডমিনের সাথে যোগাযোগ করুন।"
-        else -> e.localizedMessage ?: "সাইন-ইন করা যায়নি। আবার চেষ্টা করুন।"
+            "এই অ্যাকাউন্টটি বন্ধ করা হয়েছে। এডমিনের সাথে যোগাযোগ করুন।"
+        else -> e.localizedMessage ?: "সাইন-ইন করা যায়নি। আবার চেষ্টা করুন।"
     }
 }
 
@@ -205,261 +271,165 @@ private fun currentAuthUserFor(cleanEmail: String) =
     runCatching { FirebaseAuth.getInstance().currentUser }.getOrNull()
         ?.takeIf { it.email?.trim()?.lowercase() == cleanEmail }
 
-actual suspend fun setOrUpdateLoginPassword(
-    email: String,
-    newPassword: String,
-    currentPassword: String?,
-): Result<Unit> {
+actual suspend fun sendEmailSignInLink(email: String): EmailLinkResult {
     val cleanEmail = email.trim().lowercase()
-    if (cleanEmail.isBlank()) return Result.failure(Exception("সঠিক ইমেইল পাওয়া যায়নি"))
-
-    val validationErr = validateLoginPassword(newPassword, email = cleanEmail)
-    if (validationErr != null) return Result.failure(Exception(validationErr))
-
-    val user = currentAuthUserFor(cleanEmail)
-        ?: return Result.failure(Exception("সেশন মেয়াদ উত্তীর্ণ হয়েছে। দয়া করে আবার সাইন-ইন করুন।"))
-    if (!user.isEmailVerified) {
-        return Result.failure(Exception("আগে ইমেইল যাচাই সম্পন্ন করুন।"))
-    }
-    val hasPasswordProvider = user.providerData.any { it.providerId == "password" }
-    if (!hasPasswordProvider) {
-        return Result.failure(
-            Exception("এই অ্যাকাউন্টে পাসওয়ার্ড সেট করা যাবে না। ইমেইল/পাসওয়ার্ড দিয়ে সাইন ইন করা শিক্ষক অ্যাকাউন্ট ব্যবহার করুন।")
-        )
-    }
-    if (currentPassword.isNullOrBlank()) {
-        return Result.failure(Exception("বর্তমান পাসওয়ার্ডটি লিখুন"))
-    }
-    if (currentPassword == newPassword) {
-        return Result.failure(Exception("নতুন পাসওয়ার্ডটি বর্তমান পাসওয়ার্ড থেকে ভিন্ন হতে হবে"))
-    }
-    return try {
-        val credential = EmailAuthProvider.getCredential(cleanEmail, currentPassword)
-        user.reauthenticate(credential).awaitTask()
-        user.updatePassword(newPassword).awaitTask()
-        clearLegacyPasswordPrefs(cleanEmail)
-        Result.success(Unit)
-    } catch (e: Exception) {
-        Result.failure(Exception(firebaseAuthErrorMessage(e)))
-    }
-}
-
-actual suspend fun checkHasLoginPassword(email: String): Boolean {
-    val cleanEmail = email.trim().lowercase()
-    if (cleanEmail.isBlank()) return false
-    val user = currentAuthUserFor(cleanEmail) ?: return false
-    return user.providerData.any { it.providerId == "password" }
-}
-
-actual suspend fun registerTeacherAccount(
-    name: String,
-    email: String,
-    password: String,
-    confirmPassword: String,
-): EmailPasswordLoginResult {
-    val cleanName = name.trim()
-    val cleanEmail = email.trim().lowercase()
-    if (cleanName.isBlank()) {
-        return EmailPasswordLoginResult.Error(ErrorImageType.GENERAL_ERROR, "অনুগ্রহ করে আপনার নাম লিখুন")
-    }
-    if (cleanEmail.isBlank() || !cleanEmail.contains("@") || !cleanEmail.contains(".")) {
-        return EmailPasswordLoginResult.Error(ErrorImageType.GENERAL_ERROR, "সঠিক ইমেইল ঠিকানা লিখুন")
-    }
-    val validationErr = validateLoginPassword(password, confirmPassword, cleanEmail)
-    if (validationErr != null) {
-        return EmailPasswordLoginResult.Error(ErrorImageType.GENERAL_ERROR, validationErr)
+    if (cleanEmail.isBlank() || !cleanEmail.contains("@") ||
+        !cleanEmail.substringAfter("@").contains(".")
+    ) {
+        return EmailLinkResult(success = false, message = "সঠিক ইমেইল ঠিকানা লিখুন")
     }
     if (!isNetworkAvailable()) {
-        return EmailPasswordLoginResult.Error(ErrorImageType.NO_INTERNET)
+        return EmailLinkResult(success = false, message = "ইন্টারনেট সংযোগ নেই। অনলাইনে এসে আবার চেষ্টা করুন।")
     }
-
-    // Registration gate (sign-up only; login is always open). Firestore
-    // rules enforce the same toggle when the teacher document is
-    // created on first verified sign-in.
-    val control = fetchRegistrationControlFromFirestore()
-    if (!control.teacherRegistrationEnabled) {
-        return EmailPasswordLoginResult.Error(ErrorImageType.SIGN_IN_DISABLED)
-    }
-
-    val auth = FirebaseAuth.getInstance()
+    val settings = ActionCodeSettings.newBuilder()
+        .setUrl(EMAIL_LINK_CONTINUE_URL)
+        .setHandleCodeInApp(true)
+        .setAndroidPackageName(
+            getAppContext()?.packageName ?: EMAIL_LINK_ANDROID_PACKAGE_FALLBACK,
+            true,
+            null,
+        )
+        .build()
     return try {
-        val result = auth.createUserWithEmailAndPassword(cleanEmail, password).awaitTask()
-        val user = result.user
-        if (user == null) {
-            return EmailPasswordLoginResult.Error(
-                ErrorImageType.GENERAL_ERROR,
-                "অ্যাকাউন্ট তৈরি করা যায়নি। আবার চেষ্টা করুন।",
-            )
-        }
-        runCatching {
-            user.updateProfile(
-                UserProfileChangeRequest.Builder().setDisplayName(cleanName).build()
-            ).awaitTask()
-        }
-        user.sendEmailVerification().awaitTask()
-        clearLegacyPasswordPrefs(cleanEmail)
-        auth.signOut()
-        EmailPasswordLoginResult.Error(
-            ErrorImageType.GENERAL_ERROR,
-            "অ্যাকাউন্ট তৈরি হয়েছে। $cleanEmail ঠিকানায় যাচাই (verification) ইমেইল পাঠানো হয়েছে। " +
-                "ইনবক্স থেকে লিংকে ক্লিক করে ইমেইল যাচাই করুন, তারপর সাইন ইন করুন।",
+        FirebaseAuth.getInstance().sendSignInLinkToEmail(cleanEmail, settings).awaitTask()
+        // Firebase asks for the email again when the link is opened;
+        // remember it on this device so completion needs no re-typing.
+        getAppContext()?.getSharedPreferences("klass_local_db", Context.MODE_PRIVATE)
+            ?.edit()
+            ?.putString(PENDING_EMAIL_LINK_EMAIL_KEY, cleanEmail)
+            ?.apply()
+        EmailLinkResult(
+            success = true,
+            message = "$cleanEmail ঠিকানায় সাইন-ইন লিংক পাঠানো হয়েছে। ইনবক্স থেকে লিংকে ক্লিক করুন।",
         )
     } catch (e: Exception) {
-        runCatching { auth.signOut() }
-        EmailPasswordLoginResult.Error(ErrorImageType.GENERAL_ERROR, firebaseAuthErrorMessage(e))
+        EmailLinkResult(success = false, message = firebaseAuthErrorMessage(e))
     }
 }
 
-actual suspend fun signInWithEmailAndPasswordAccount(email: String, password: String): EmailPasswordLoginResult {
-    val cleanEmail = email.trim().lowercase()
-    if (cleanEmail.isBlank() || !cleanEmail.contains("@") || !cleanEmail.contains(".")) {
-        return EmailPasswordLoginResult.Error(
-            ErrorImageType.GENERAL_ERROR,
-            "সঠিক ইমেইল ঠিকানা লিখুন",
-        )
-    }
-    if (password.isBlank()) {
-        return EmailPasswordLoginResult.Error(
-            ErrorImageType.GENERAL_ERROR,
-            "অনুগ্রহ করে আপনার পাসওয়ার্ড লিখুন",
-        )
+/**
+ * Completes sign-in when the app was opened from an email sign-in
+ * link. Returns null when no link is present (normal startup). The
+ * returned role is best-effort from an existing /users document
+ * (STUDENT placeholder for a brand-new email); NO document is created
+ * here — common's resolveUnifiedSignIn owns category, registration
+ * gating and mismatch handling.
+ */
+actual suspend fun completeEmailLinkSignInIfPresent(): AuthLoginResult? {
+    val ctx = getAppContext() ?: return null
+    val link = EmailLinkDeepLinkStore.peek(ctx) ?: return null
+    val auth = FirebaseAuth.getInstance()
+    if (!runCatching { auth.isSignInWithEmailLink(link) }.getOrDefault(false)) {
+        EmailLinkDeepLinkStore.clear(ctx)
+        return null
     }
     if (!isNetworkAvailable()) {
-        return EmailPasswordLoginResult.Error(ErrorImageType.NO_INTERNET)
+        // Keep the link stored so a later startup can retry.
+        return AuthLoginResult.Error(ErrorImageType.NO_INTERNET)
+    }
+    val prefs = ctx.getSharedPreferences("klass_local_db", Context.MODE_PRIVATE)
+    val pendingEmail = prefs.getString(PENDING_EMAIL_LINK_EMAIL_KEY, null)
+        ?.trim()?.lowercase()?.ifBlank { null }
+    if (pendingEmail == null) {
+        // Link opened on a device that never requested it: Firebase
+        // needs the email to complete, and this contract carries no
+        // email input, so ask for a fresh link on this device.
+        EmailLinkDeepLinkStore.clear(ctx)
+        return AuthLoginResult.Error(
+            ErrorImageType.GENERAL_ERROR,
+            "এই ডিভাইস থেকে লিংকটি পাঠানো হয়নি। এই ডিভাইসেই আবার ইমেইল দিয়ে নতুন সাইন-ইন লিংক পাঠান, তারপর সেই লিংকে ক্লিক করুন।",
+        )
     }
 
-    val auth = FirebaseAuth.getInstance()
     val user = try {
-        auth.signInWithEmailAndPassword(cleanEmail, password).awaitTask().user
+        auth.signInWithEmailLink(pendingEmail, link).awaitTask().user
     } catch (e: Exception) {
-        return EmailPasswordLoginResult.Error(ErrorImageType.GENERAL_ERROR, firebaseAuthErrorMessage(e))
-    } ?: return EmailPasswordLoginResult.Error(
-        ErrorImageType.GENERAL_ERROR,
-        "সাইন-ইন করা যায়নি। আবার চেষ্টা করুন।",
-    )
-
-    runCatching { user.reload().awaitTask() }
-    if (!user.isEmailVerified) {
-        runCatching { user.sendEmailVerification().awaitTask() }
-        auth.signOut()
-        return EmailPasswordLoginResult.Error(
+        EmailLinkDeepLinkStore.clear(ctx)
+        return AuthLoginResult.Error(ErrorImageType.GENERAL_ERROR, firebaseAuthErrorMessage(e))
+    } ?: run {
+        EmailLinkDeepLinkStore.clear(ctx)
+        return AuthLoginResult.Error(
             ErrorImageType.GENERAL_ERROR,
-            "ইমেইল যাচাই সম্পন্ন হয়নি। $cleanEmail ঠিকানায় যাচাই লিংক আবার পাঠানো হয়েছে; " +
-                "লিংকে ক্লিক করে তারপর সাইন ইন করুন।",
+            "সাইন-ইন করা যায়নি। আবার চেষ্টা করুন।",
         )
     }
+    EmailLinkDeepLinkStore.clear(ctx)
+    prefs.edit().remove(PENDING_EMAIL_LINK_EMAIL_KEY).apply()
+    clearLegacyPasswordPrefs(pendingEmail)
 
-    // Verified owner: read own /users document (rules allow owner get).
-    var existing = fetchUserFromFirestore(cleanEmail)
-    if (existing == null) {
-        // First verified sign-in after sign-up: create the teacher
-        // document. Rules re-check the registration toggle, so a
-        // sign-up finished after registration closed cannot create it.
-        val control = fetchRegistrationControlFromFirestore()
-        if (!control.teacherRegistrationEnabled) {
-            auth.signOut()
-            return EmailPasswordLoginResult.Error(ErrorImageType.SIGN_IN_DISABLED)
-        }
-        val now = System.currentTimeMillis()
-        val payload = mapOf<String, Any>(
-            "email" to cleanEmail,
-            "name" to (user.displayName?.trim()?.ifBlank { null } ?: cleanEmail.substringBefore("@")),
-            "provider" to "teacher_account",
-            "category" to UserRole.TEACHER.name,
-            "role" to UserRole.TEACHER.name,
-            "uid" to user.uid,
-            "registered_at" to now,
-            "updated_at" to now,
-        )
-        var created = false
-        var createErr: Exception? = null
-        for ((db, dbLabel) in getFirestoreInstances()) {
-            val ok = withTimeoutOrNull(7.seconds) {
-                try {
-                    db.collection("users").document(cleanEmail).set(payload).awaitTask()
-                    true
-                } catch (e: Exception) {
-                    createErr = e
-                    Log.w(TAG, "[$dbLabel] Teacher document create failed: ${e.message}")
-                    false
-                }
-            }
-            if (ok == true) {
-                FirestoreResolver.markWorkingDatabase(dbLabel)
-                created = true
+    val cleanEmail = user.email?.trim()?.lowercase()?.ifBlank { null } ?: pendingEmail
+    val existing = fetchUserFromFirestore(cleanEmail)
+    val role = UserRole.fromRaw(existing?.category) ?: UserRole.STUDENT
+
+    // Bind an existing document to this Auth uid (legacy documents have
+    // none). Best-effort only: category/mismatch decisions belong to
+    // common's resolveUnifiedSignIn, so a denied bind does not fail
+    // sign-in here.
+    if (existing != null) {
+        for ((db, _) in getFirestoreInstances()) {
+            try {
+                db.collection("users").document(cleanEmail)
+                    .set(mapOf("uid" to user.uid, "updated_at" to System.currentTimeMillis()), SetOptions.merge())
+                    .awaitTask()
                 break
+            } catch (_: Exception) {
             }
         }
-        if (!created) {
-            auth.signOut()
-            return EmailPasswordLoginResult.Error(
-                ErrorImageType.GENERAL_ERROR,
-                createErr?.localizedMessage ?: "শিক্ষক অ্যাকাউন্ট তৈরি করা যায়নি। আবার চেষ্টা করুন।",
-            )
-        }
-        existing = fetchUserFromFirestore(cleanEmail)
     }
 
-    val category = existing?.category?.trim()?.uppercase().orEmpty()
-    if (category == UserRole.ADMIN.name) {
-        auth.signOut()
-        return EmailPasswordLoginResult.Error(
-            ErrorImageType.ROLE_MISMATCH,
-            "এডমিন অ্যাকাউন্টে ইমেইল/পাসওয়ার্ড দিয়ে সাইন-ইন করা যায় না। এডমিন বাটন থেকে Google Auth দিয়ে প্রবেশ করুন।",
-        )
-    }
-    if (category != UserRole.TEACHER.name) {
-        auth.signOut()
-        return EmailPasswordLoginResult.Error(
-            ErrorImageType.ROLE_MISMATCH,
-            "এই ইমেইলটি শুধুমাত্র শিক্ষক সাইন-ইনের জন্য প্রযোজ্য।",
-        )
-    }
-
-    // Bind the document to this Auth uid (legacy documents have none).
-    // Rules reject the update when a different uid is already recorded,
-    // which means this Auth account is not the document's owner.
-    var uidBound = false
-    var uidBindDenied = false
-    for ((db, _) in getFirestoreInstances()) {
-        try {
-            db.collection("users").document(cleanEmail)
-                .set(mapOf("uid" to user.uid, "updated_at" to System.currentTimeMillis()), SetOptions.merge())
-                .awaitTask()
-            uidBound = true
-            break
-        } catch (e: Exception) {
-            if (e.message?.let { it.contains("PERMISSION_DENIED") || it.contains("insufficient permissions", ignoreCase = true) } == true) uidBindDenied = true
-        }
-    }
-    if (!uidBound && uidBindDenied) {
-        auth.signOut()
-        return EmailPasswordLoginResult.Error(
-            ErrorImageType.ROLE_MISMATCH,
-            "এই শিক্ষক অ্যাকাউন্টটি অন্য একটি লগইনের সাথে যুক্ত। এডমিনের সাথে যোগাযোগ করুন।",
-        )
-    }
-
-    clearLegacyPasswordPrefs(cleanEmail)
-    val teacherDetails = RoleConfig.fetchAccountProfile(cleanEmail)
+    val accountDetails = if (existing != null) RoleConfig.fetchAccountProfile(cleanEmail) else null
     val finalName = existing?.name?.ifBlank { null }
-        ?: teacherDetails?.name?.ifBlank { null }
+        ?: accountDetails?.name?.ifBlank { null }
         ?: user.displayName?.trim()?.ifBlank { null }
         ?: cleanEmail.substringBefore("@")
     val finalPhoto = listOfNotNull(
         existing?.photoUrl?.ifBlank { null },
-        teacherDetails?.photoUrl?.ifBlank { null },
+        accountDetails?.photoUrl?.ifBlank { null },
     ).firstOrNull { it.startsWith("data:image") }
         ?: existing?.photoUrl?.ifBlank { null }
-        ?: teacherDetails?.photoUrl?.ifBlank { null }
+        ?: accountDetails?.photoUrl?.ifBlank { null }
+        ?: user.photoUrl?.toString()?.ifBlank { null }
 
-    saveLocalProfile(cleanEmail, finalName, finalPhoto, existing?.provider ?: "teacher_account", UserRole.TEACHER.name)
-    return EmailPasswordLoginResult.Success(
-        role = UserRole.TEACHER,
+    if (existing != null) {
+        saveLocalProfile(
+            cleanEmail,
+            finalName,
+            finalPhoto,
+            existing.provider.ifBlank { "email_link" },
+            role.name,
+        )
+    }
+    return AuthLoginResult.Success(
+        role = role,
         email = cleanEmail,
         name = finalName,
         photoUrl = finalPhoto,
+        provider = "email_link",
     )
+}
+
+// ─── Pending auth category (chosen before the email link was sent) ───────
+// Platform storage only; survives the trip to the inbox and back so
+// common can resolve the category after the link completes sign-in.
+
+private const val PENDING_AUTH_CATEGORY_KEY = "pending_auth_category"
+
+actual fun savePendingAuthCategory(category: String) {
+    getAppContext()?.getSharedPreferences("klass_local_db", Context.MODE_PRIVATE)
+        ?.edit()
+        ?.putString(PENDING_AUTH_CATEGORY_KEY, category.trim().uppercase())
+        ?.apply()
+}
+
+actual fun loadPendingAuthCategory(): String? =
+    getAppContext()?.getSharedPreferences("klass_local_db", Context.MODE_PRIVATE)
+        ?.getString(PENDING_AUTH_CATEGORY_KEY, null)?.ifBlank { null }
+
+actual fun clearPendingAuthCategory() {
+    getAppContext()?.getSharedPreferences("klass_local_db", Context.MODE_PRIVATE)
+        ?.edit()
+        ?.remove(PENDING_AUTH_CATEGORY_KEY)
+        ?.apply()
 }
 
 
@@ -608,6 +578,34 @@ actual suspend fun fetchAccountProfileDataFromFirestore(email: String): AccountP
     return merged
 }
 
+actual suspend fun saveStudentClassSelectionsInFirestore(
+    email: String,
+    setup: StudentLocalSetup,
+): Result<Unit> {
+    if (email.isBlank()) return Result.failure(Exception("Invalid email"))
+    val cleanEmail = email.trim().lowercase()
+    val data = mapOf<String, Any>(
+        "department" to setup.department,
+        "semester" to setup.semester,
+        "shift" to setup.shift,
+        "section" to setup.section,
+        "updated_at" to System.currentTimeMillis(),
+    )
+    var saved = false
+    var lastErr: Exception? = null
+    for ((db, dbLabel) in getFirestoreInstances()) {
+        val ok = withTimeoutOrNull(5.seconds) {
+            try {
+                db.collection("users").document(cleanEmail).set(data, SetOptions.merge()).awaitTask()
+                true
+            } catch (e: Exception) { lastErr = e; false }
+        }
+        if (ok == true) { FirestoreResolver.markWorkingDatabase(dbLabel); saved = true; break }
+    }
+    return if (saved || !isNetworkAvailable()) Result.success(Unit)
+        else Result.failure(lastErr ?: Exception("Failed to save class selections"))
+}
+
 actual suspend fun saveUserInFirestore(
     email: String,
     name: String,
@@ -626,7 +624,7 @@ actual suspend fun saveUserInFirestore(
         "role" to category,
         "updated_at" to now,
     )
-    if (!photoUrl.isNullOrBlank()) {
+    if (!photoUrl.isNullOrBlank() && category.uppercase() != "STUDENT") {
         data["photo_url"] = photoUrl
     }
     currentAuthUserFor(cleanEmail)?.let { data["uid"] = it.uid }

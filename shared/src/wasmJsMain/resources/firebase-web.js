@@ -7,13 +7,9 @@ import {
   signInWithPopup,
   signOut,
   deleteUser,
-  createUserWithEmailAndPassword,
-  signInWithEmailAndPassword,
-  sendEmailVerification,
-  updateProfile,
-  EmailAuthProvider,
-  reauthenticateWithCredential,
-  updatePassword
+  sendSignInLinkToEmail,
+  isSignInWithEmailLink,
+  signInWithEmailLink
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
 import {
   getFirestore,
@@ -144,20 +140,19 @@ function mapAuthError(err) {
   if (code === "auth/operation-not-allowed") {
     return "ERROR_OPERATION_NOT_ALLOWED";
   }
-  if (code === "auth/email-already-in-use") {
-    return "ERROR_EMAIL_ALREADY_IN_USE";
+  if (code === "auth/invalid-action-code" || code === "auth/expired-action-code" ||
+      code === "auth/invalid-credential" || code === "auth/user-not-found") {
+    return "ERROR_INVALID_ACTION_CODE";
   }
-  if (code === "auth/invalid-credential" || code === "auth/wrong-password" || code === "auth/user-not-found" || code === "auth/invalid-email") {
-    return "ERROR_INVALID_CREDENTIAL";
+  if (code === "auth/invalid-email" || code === "auth/missing-email") {
+    return "ERROR_INVALID_EMAIL";
   }
-  if (code === "auth/weak-password") {
-    return "ERROR_WEAK_PASSWORD";
+  if (code === "auth/unauthorized-continue-uri" || code === "auth/invalid-continue-uri" ||
+      code === "auth/missing-continue-uri" || code === "auth/unauthorized-domain") {
+    return "ERROR_UNAUTHORIZED_DOMAIN";
   }
   if (code === "auth/too-many-requests") {
     return "ERROR_TOO_MANY_REQUESTS";
-  }
-  if (code === "auth/requires-recent-login") {
-    return "ERROR_REQUIRES_RECENT_LOGIN";
   }
   if (code === "auth/user-disabled") {
     return "ERROR_USER_DISABLED";
@@ -204,6 +199,27 @@ function showWebToast(message) {
   } catch (e) {
     console.log(message);
   }
+}
+
+
+// Web sign-in return: when the hosted page was opened from an app
+// (?signin=1&role=TEACHER), after passwordless sign-in redirect back
+// to that app's scheme. No tokens in the URL — only status/email/role;
+// the app completes/confirms sign-in natively.
+function klassReturnToApp(status, email) {
+  try {
+    const q = new URLSearchParams(window.location.search);
+    if (q.get("signin") !== "1") return;
+    const role = (q.get("role") || "").trim().toUpperCase();
+    const scheme = role === "ADMIN" ? "klass-admin"
+      : role === "TEACHER" ? "klass-teacher"
+      : role === "STUDENT" ? "klass-student" : null;
+    if (!scheme) return;
+    const url = scheme + "://auth?status=" + encodeURIComponent(status)
+      + "&role=" + encodeURIComponent(role)
+      + "&email=" + encodeURIComponent(email || "");
+    setTimeout(() => { window.location.href = url; }, 600);
+  } catch (_) {}
 }
 
 window.__klassFirebase = {
@@ -258,8 +274,10 @@ window.__klassFirebase = {
         name: user.displayName || user.email.split("@")[0],
         photoUrl: user.photoURL || ""
       }));
+      klassReturnToApp("success", user.email.trim().toLowerCase());
     } catch (e) {
       onDone(JSON.stringify({ ok: false, error: mapAuthError(e) }));
+      klassReturnToApp("failure", "");
     }
   },
 
@@ -282,75 +300,105 @@ window.__klassFirebase = {
     }
   },
 
-  // Teacher email/password auth (Firebase Auth only; no client-side
-  // password hash store). Sign-up sends a verification email and signs
-  // back out; the /users teacher document is created by the app on the
-  // first verified sign-in, gated by the registration toggle in rules.
-  async createTeacherAccount(email, password, name, onDone) {
+  // Passwordless email-link auth (Firebase Auth only; no passwords,
+  // no client-side password hash store). Unified for every role: the
+  // app mails a one-time sign-in link and opening it completes
+  // sign-in. The pending email is kept in localStorage because
+  // Firebase requires the email again at completion, so the link
+  // completes on the device/browser that requested it.
+  //
+  // Console prerequisites: Authentication > Sign-in method >
+  // Email/Password provider enabled WITH "Email link (passwordless
+  // sign-in)" turned on, and rofiqmpi.github.io in Authentication >
+  // Settings > Authorized domains (the continue URL below must be on
+  // an authorized domain or Firebase rejects sending the link).
+  async sendEmailSignInLink(email, onDone) {
     if (!hasConfig || !auth) {
       onDone(JSON.stringify({ ok: false, error: "WEB_FIREBASE_CONFIG_MISSING" }));
       return;
     }
+    const cleanEmail = String(email || "").trim().toLowerCase();
+    // Three flavor apps (com.klass.mpi.admin/.teacher/.student): aim
+    // the link at the app matching the category chosen before sending
+    // (stored by the Kotlin actuals); fall back to the base package.
+    let androidPackage = "com.klass.mpi";
     try {
-      const res = await createUserWithEmailAndPassword(auth, email, password);
-      const user = res.user;
-      if (name) {
-        try { await updateProfile(user, { displayName: name }); } catch (_) {}
+      const pendingCategory = (window.localStorage.getItem("klass_pending_auth_category") || "")
+        .trim().toUpperCase();
+      if (pendingCategory === "ADMIN") androidPackage = "com.klass.mpi.admin";
+      else if (pendingCategory === "TEACHER") androidPackage = "com.klass.mpi.teacher";
+      else if (pendingCategory === "STUDENT") androidPackage = "com.klass.mpi.student";
+    } catch (_) {}
+    const actionCodeSettings = {
+      url: "https://rofiqmpi.github.io/Klass/",
+      handleCodeInApp: true,
+      android: {
+        packageName: androidPackage,
+        installApp: true
       }
-      await sendEmailVerification(user);
-      await signOut(auth);
-      onDone(JSON.stringify({ ok: true, uid: user.uid || "", email: (user.email || email).trim().toLowerCase() }));
+    };
+    try {
+      await sendSignInLinkToEmail(auth, cleanEmail, actionCodeSettings);
+      try {
+        window.localStorage.setItem("klass_pending_email_link_email", cleanEmail);
+      } catch (_) {}
+      onDone(JSON.stringify({ ok: true, email: cleanEmail }));
     } catch (e) {
-      try { await signOut(auth); } catch (_) {}
       onDone(JSON.stringify({ ok: false, error: mapAuthError(e) }));
     }
   },
 
-  async signInTeacherAccount(email, password, onDone) {
+  // Completes sign-in when this page was opened from an emailed
+  // sign-in link. present=false means normal page load (no link).
+  async completeEmailLinkSignIn(onDone) {
     if (!hasConfig || !auth) {
-      onDone(JSON.stringify({ ok: false, error: "WEB_FIREBASE_CONFIG_MISSING" }));
+      onDone(JSON.stringify({ ok: false, present: false, error: "WEB_FIREBASE_CONFIG_MISSING" }));
+      return;
+    }
+    const href = window.location.href;
+    if (!isSignInWithEmailLink(auth, href)) {
+      onDone(JSON.stringify({ ok: false, present: false }));
+      return;
+    }
+    let pendingEmail = "";
+    try {
+      pendingEmail = (window.localStorage.getItem("klass_pending_email_link_email") || "")
+        .trim().toLowerCase();
+    } catch (_) {}
+    const stripLinkFromUrl = () => {
+      // Remove oobCode etc. so a reload does not retry a spent link.
+      try {
+        window.history.replaceState(null, "", window.location.pathname);
+      } catch (_) {}
+    };
+    if (!pendingEmail) {
+      stripLinkFromUrl();
+      onDone(JSON.stringify({ ok: false, present: true, error: "ERROR_PENDING_EMAIL_MISSING" }));
       return;
     }
     try {
-      const res = await signInWithEmailAndPassword(auth, email, password);
+      const res = await signInWithEmailLink(auth, pendingEmail, href);
       const user = res.user;
-      try { await user.reload(); } catch (_) {}
-      if (!user.emailVerified) {
-        try { await sendEmailVerification(user); } catch (_) {}
-        await signOut(auth);
-        onDone(JSON.stringify({ ok: false, error: "ERROR_EMAIL_NOT_VERIFIED" }));
-        return;
-      }
+      try {
+        window.localStorage.removeItem("klass_pending_email_link_email");
+      } catch (_) {}
+      stripLinkFromUrl();
       onDone(JSON.stringify({
         ok: true,
+        present: true,
         uid: user.uid || "",
-        email: (user.email || "").trim().toLowerCase(),
+        email: (user.email || pendingEmail).trim().toLowerCase(),
         name: user.displayName || "",
-        photoUrl: user.photoURL || "",
-        emailVerified: true
+        photoUrl: user.photoURL || ""
       }));
+      klassReturnToApp("success", (user.email || pendingEmail).trim().toLowerCase());
     } catch (e) {
-      onDone(JSON.stringify({ ok: false, error: mapAuthError(e) }));
-    }
-  },
-
-  async updateTeacherPassword(email, currentPassword, newPassword, onDone) {
-    if (!hasConfig || !auth) {
-      onDone(JSON.stringify({ ok: false, error: "WEB_FIREBASE_CONFIG_MISSING" }));
-      return;
-    }
-    try {
-      const user = await ensureAuthReady();
-      if (!user || (user.email || "").trim().toLowerCase() !== String(email || "").trim().toLowerCase()) {
-        onDone(JSON.stringify({ ok: false, error: "ERROR_REQUIRES_RECENT_LOGIN" }));
-        return;
+      // Keep the link in the URL on network failure so a reload once
+      // back online can retry; strip it for terminal errors.
+      if (!e || e.code !== "auth/network-request-failed") {
+        stripLinkFromUrl();
       }
-      const credential = EmailAuthProvider.credential(user.email, currentPassword);
-      await reauthenticateWithCredential(user, credential);
-      await updatePassword(user, newPassword);
-      onDone(JSON.stringify({ ok: true }));
-    } catch (e) {
-      onDone(JSON.stringify({ ok: false, error: mapAuthError(e) }));
+      onDone(JSON.stringify({ ok: false, present: true, error: mapAuthError(e) }));
     }
   },
 

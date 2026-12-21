@@ -873,18 +873,6 @@ when (tab) {
                 )
             }
 
-            // Password setup dialog for Teachers only (Admin uses Google Auth only; Students have no auth)
-            if (showNewSignInPasswordDialog && currentRole == UserRole.TEACHER && email.isNotBlank() && selectedTab != "teacher_prefs") {
-                LoginPasswordSetupDialog(
-                    email = email.trim().lowercase(),
-                    hasExistingPassword = false,
-                    isOnboardingPrompt = true,
-                    isDark = isDark,
-                    hindSiliguri = hindSiliguri,
-                    onSuccess = { showNewSignInPasswordDialog = false },
-                    onDismiss = { showNewSignInPasswordDialog = false },
-                )
-            }
 
             if (showDeleteAccountDialog) {
                 KlassConfirmDialog(

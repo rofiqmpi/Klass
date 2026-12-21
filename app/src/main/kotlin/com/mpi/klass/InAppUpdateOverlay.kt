@@ -68,6 +68,11 @@ internal data class RemoteReleaseInfo(
     // present it must match exactly before install; the signing
     // certificate + package + version check in MainActivity always runs.
     val apkSha256: String = "",
+    val versionCode: Long = 0L,
+    val mandatory: Boolean = false,
+    // True when apkUrl is this flavor's own APK (safe in-app install);
+    // false = open release page instead of downloading a wrong-package APK.
+    val directInstall: Boolean = true,
 )
 
 internal sealed interface InAppUpdateUiState {
@@ -107,6 +112,7 @@ internal fun InAppUpdateOverlay(
     onStartDownload: (RemoteReleaseInfo) -> Unit,
     onOpenInstallSettings: () -> Unit,
     onInstallNow: (RemoteReleaseInfo) -> Unit,
+    onLater: (RemoteReleaseInfo) -> Unit = {},
 ) {
     val visible = state !is InAppUpdateUiState.Hidden
     val themeMode = remember(visible) { loadThemeMode() }
@@ -269,6 +275,21 @@ internal fun InAppUpdateOverlay(
                                         .testTag("in_app_update_confirm_button"),
                                     onClick = { onStartDownload(state.release) },
                                 )
+                                if (!state.release.mandatory) {
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(
+                                        text = "Later",
+                                        color = cs.onSurfaceVariant,
+                                        fontFamily = font,
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .clickable { onLater(state.release) }
+                                            .padding(horizontal = 18.dp, vertical = 8.dp)
+                                            .testTag("in_app_update_later_button"),
+                                    )
+                                }
                             }
 
                             is InAppUpdateUiState.PermissionRequired -> {
@@ -435,6 +456,20 @@ internal fun InAppUpdateOverlay(
                                         .testTag("in_app_update_retry_button"),
                                     onClick = { onStartDownload(state.release) },
                                 )
+                                if (!state.release.mandatory) {
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(
+                                        text = "Later",
+                                        color = cs.onSurfaceVariant,
+                                        fontFamily = font,
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .clickable { onLater(state.release) }
+                                            .padding(horizontal = 18.dp, vertical = 8.dp),
+                                    )
+                                }
                             }
 
                             InAppUpdateUiState.Hidden -> Unit

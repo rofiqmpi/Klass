@@ -1,5 +1,6 @@
 package com.mpi.klass
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInfo
@@ -11,6 +12,8 @@ import android.provider.Settings
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -66,6 +69,9 @@ class MainActivity : ComponentActivity() {
     private var updateDownloadJob: Job? = null
     private var lastAutoUpdateCheckAtMillis: Long = 0L
     private var isCheckingUpdate: Boolean = false
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { /* popup still shows if denied; notification simply won't post */ }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         KlassRuntimeConfig.recaptchaSiteKey = BuildConfig.RECAPTCHA_SITE_KEY.trim().trim('"').trim()
@@ -73,6 +79,9 @@ class MainActivity : ComponentActivity() {
         KlassRuntimeConfig.appUpdateUrl = BuildConfig.APP_UPDATE_URL.trim().trim('"').trim()
         KlassRuntimeConfig.installedVersionName = currentInstalledVersionName()
         KlassRuntimeConfig.onManualCheckForUpdate = { checkForReleaseUpdate(manual = true) }
+        // Three flavor apps (admin/teacher/student): this install's role
+        // is fixed by the flavor, before any UI runs.
+        KlassAppRole.fixedRole = UserRole.fromRaw(BuildConfig.APP_ROLE)
 
         initThemeContext(this)
         AppStrings.preloadCacheSync()
@@ -81,6 +90,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         super.onCreate(savedInstanceState)
+        // Passwordless email-link sign-in: if this launch came from the
+        // emailed link (deep link to the continue URL), capture it so
+        // common can complete sign-in via completeEmailLinkSignInIfPresent().
+        EmailLinkDeepLinkStore.capture(this, intent?.dataString)
         configureAppCheck(this, intent)
         ensurePushNotificationChannels(this)
 
@@ -115,8 +128,17 @@ class MainActivity : ComponentActivity() {
                 onInstallNow = { release ->
                     launchCachedApkInstaller(release)
                 },
+                onLater = { release ->
+                    // Snooze this version's popup for 24h (manual check ignores it).
+                    getSharedPreferences("klass_update", Context.MODE_PRIVATE).edit()
+                        .putString("dismissed_tag", release.version)
+                        .putLong("dismissed_at", System.currentTimeMillis())
+                        .apply()
+                    updateUiState = InAppUpdateUiState.Hidden
+                },
             )
         }
+        requestNotificationPermissionIfNeeded()
         if (!BuildConfig.DEBUG) {
             checkForReleaseUpdate(manual = false)
         }
@@ -148,14 +170,52 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        // Same capture as onCreate: tapping the sign-in link while the
+        // app is already running delivers the link here (singleTop).
+        EmailLinkDeepLinkStore.capture(this, intent.dataString)
         configureAppCheck(this, intent)
     }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val granted = ContextCompat.checkSelfPermission(
+            this, Manifest.permission.POST_NOTIFICATIONS,
+        ) == PackageManager.PERMISSION_GRANTED
+        val prefs = getSharedPreferences("klass_update", Context.MODE_PRIVATE)
+        if (!granted && !prefs.getBoolean("notif_permission_asked", false)) {
+            prefs.edit().putBoolean("notif_permission_asked", true).apply()
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    private fun currentInstalledVersionCode(): Long {
+        val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            packageManager.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
+        } else {
+            @Suppress("DEPRECATION") packageManager.getPackageInfo(packageName, 0)
+        }
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            info.longVersionCode
+        } else {
+            @Suppress("DEPRECATION") info.versionCode.toLong()
+        }
+    }
+
+    /** Flavor key for per-app APK URLs in version.json: admin/teacher/student. */
+    private fun flavorKey(): String =
+        packageName.substringAfterLast('.', "").lowercase().ifBlank { "admin" }
 
     private fun launchGoogleSignIn(
         callback: (email: String?, name: String?, photoUrl: String?, errorMsg: String?) -> Unit,
     ) {
         val clientId = try {
-            getString(R.string.default_web_client_id).trim()
+            // Generated by google-services plugin when the real
+            // google-services.json (with web OAuth client) is present;
+            // looked up by name so local builds without it still compile.
+            val resId = resources.getIdentifier(
+                "default_web_client_id", "string", packageName,
+            )
+            if (resId != 0) getString(resId).trim() else ""
         } catch (e: Exception) {
             Log.e(AUTH_TAG, "Missing R.string.default_web_client_id", e)
             ""
@@ -295,7 +355,19 @@ class MainActivity : ComponentActivity() {
         val notes = json.optString("notes")
             .ifBlank { json.optString("body") }
             .trim()
-        val force = json.optBoolean("force", false)
+        val force = json.optBoolean("force", false) || json.optBoolean("mandatory", false)
+        val remoteVersionCode = json.optLong("versionCode", json.optLong("version_code", 0L))
+        val minSupported = json.optLong(
+            "minSupportedVersionCode", json.optLong("min_supported_version_code", 0L),
+        )
+        val flavor = flavorKey()
+        val flavorObj = json.optJSONObject("apps")?.optJSONObject(flavor)
+        val flavorApkUrl = flavorObj?.optString("apkUrl").orEmpty()
+            .ifBlank { flavorObj?.optString("apk_url").orEmpty() }
+            .ifBlank { json.optString("apkUrl_${flavor}") }
+            .ifBlank { json.optString("apk_url_${flavor}") }
+            .trim()
+        val flavorSha = flavorObj?.optString("sha256").orEmpty().trim().lowercase()
         val directApkUrl = json.optString("apk_url")
             .ifBlank { json.optString("download_url") }
             .ifBlank { json.optString("apkUrl") }
@@ -311,7 +383,11 @@ class MainActivity : ComponentActivity() {
                 ?.optString("browser_download_url")
                 ?.trim()
         }.orEmpty()
-        val finalUrl = KlassUpdateUtils.normalizeApkDownloadUrl(directApkUrl.ifBlank { assetApkUrl })
+        val genericUrl = KlassUpdateUtils.normalizeApkDownloadUrl(directApkUrl.ifBlank { assetApkUrl })
+        // Generic feed APK is the old single app (com.klass.mpi); flavor apps
+        // must not download it. Only a per-flavor URL is direct-installable.
+        val finalUrl = KlassUpdateUtils.normalizeApkDownloadUrl(flavorApkUrl)
+            .ifBlank { genericUrl }
         val apkSha256 = json.optString("sha256")
             .ifBlank { json.optString("apk_sha256") }
             .ifBlank { json.optString("apkSha256") }
@@ -319,7 +395,18 @@ class MainActivity : ComponentActivity() {
         return if (tag.isBlank() || finalUrl.isBlank()) {
             null
         } else {
-            RemoteReleaseInfo(tag, finalUrl, notes, force, apkSha256)
+            RemoteReleaseInfo(
+                version = tag,
+                apkUrl = finalUrl,
+                notes = notes,
+                force = force,
+                apkSha256 = flavorSha.ifBlank { if (flavorApkUrl.isNotBlank()) apkSha256 else "" },
+                versionCode = remoteVersionCode,
+                mandatory = KlassUpdateUtils.isMandatoryUpdate(
+                    currentInstalledVersionCode(), minSupported, force,
+                ),
+                directInstall = flavorApkUrl.isNotBlank(),
+            )
         }
     }
 
@@ -369,6 +456,7 @@ class MainActivity : ComponentActivity() {
                         FirestoreResolver.markWorkingDatabase(label)
                         return@withTimeoutOrNull FirestoreReleaseFetchResult(null, explicitlyDisabled = true)
                     }
+                    val flavorApk = doc.getString("apk_url_${flavorKey()}").orEmpty().trim()
                     val version = (doc.getString("latest_version")
                         ?: doc.getString("version")
                         ?: doc.getString("versionName")
@@ -378,7 +466,9 @@ class MainActivity : ComponentActivity() {
                         ?: doc.getString("download_url")
                         ?: doc.getString("apkUrl")
                         ?: doc.getString("downloadUrl")).orEmpty().trim()
-                    val apkUrl = KlassUpdateUtils.normalizeApkDownloadUrl(rawApkUrl)
+                    val apkUrl = KlassUpdateUtils.normalizeApkDownloadUrl(
+                        flavorApk.ifBlank { rawApkUrl },
+                    )
                     val notes = doc.getString("notes").orEmpty().trim()
                     val force = doc.getBoolean("force") ?: false
                     val apkSha256 = (doc.getString("sha256")
@@ -387,7 +477,22 @@ class MainActivity : ComponentActivity() {
                     if (version.isNotBlank() && apkUrl.isNotBlank()) {
                         FirestoreResolver.markWorkingDatabase(label)
                         FirestoreReleaseFetchResult(
-                            RemoteReleaseInfo(version, apkUrl, notes, force, apkSha256),
+                            RemoteReleaseInfo(
+                                version = version,
+                                apkUrl = apkUrl,
+                                notes = notes,
+                                force = force,
+                                apkSha256 = if (flavorApk.isNotBlank()) apkSha256 else "",
+                                versionCode = doc.getLong("version_code")
+                                    ?: doc.getLong("versionCode") ?: 0L,
+                                mandatory = KlassUpdateUtils.isMandatoryUpdate(
+                                    currentInstalledVersionCode(),
+                                    doc.getLong("min_supported_version_code")
+                                        ?: doc.getLong("minSupportedVersionCode") ?: 0L,
+                                    force,
+                                ),
+                                directInstall = flavorApk.isNotBlank(),
+                            ),
                             false,
                         )
                     } else {
@@ -464,14 +569,46 @@ class MainActivity : ComponentActivity() {
                     return@launch
                 }
 
-                if (KlassUpdateUtils.compareSemanticVersions(release.version, installedVersion) <= 0) {
+                if (!KlassUpdateUtils.isUpdateAvailable(
+                        currentInstalledVersionCode(), installedVersion,
+                        release.versionCode, release.version,
+                    )
+                ) {
                     if (manual) {
                         showToast("You are already on the latest version (v$installedVersion).")
                     }
                     return@launch
                 }
 
-                clearReleasePromptCooldown()
+                // Android notification (once per version per day), tap opens app.
+                val prefs = getSharedPreferences("klass_update", Context.MODE_PRIVATE)
+                val notifiedTag = prefs.getString("notified_tag", "")
+                val notifiedAt = prefs.getLong("notified_at", 0L)
+                if (notifiedTag != release.version ||
+                    System.currentTimeMillis() - notifiedAt > 24L * 60L * 60L * 1000L
+                ) {
+                    postSystemNotification(
+                        context = this@MainActivity,
+                        notificationId = 6301,
+                        channelId = CHANNEL_ANNOUNCEMENTS,
+                        title = "Klass update available",
+                        body = "Version ${release.version} is ready. Open the app to update.",
+                    )
+                    prefs.edit()
+                        .putString("notified_tag", release.version)
+                        .putLong("notified_at", System.currentTimeMillis())
+                        .apply()
+                }
+
+                if (!manual && !release.mandatory) {
+                    val dismissedTag = prefs.getString("dismissed_tag", "")
+                    val dismissedAt = prefs.getLong("dismissed_at", 0L)
+                    if (dismissedTag == release.version &&
+                        System.currentTimeMillis() - dismissedAt < 24L * 60L * 60L * 1000L
+                    ) {
+                        return@launch
+                    }
+                }
 
                 if (manual || updateUiState is InAppUpdateUiState.Hidden) {
                     updateUiState = InAppUpdateUiState.Available(
@@ -486,6 +623,20 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun beginUpdateInstall(release: RemoteReleaseInfo) {
+        if (!release.directInstall) {
+            // No per-flavor APK in feed yet: open release page, never
+            // download the old single-app APK into a flavor app.
+            updateUiState = InAppUpdateUiState.Hidden
+            runCatching {
+                startActivity(
+                    Intent(
+                        Intent.ACTION_VIEW,
+                        Uri.parse("https://github.com/rofiqmpi/Klass/releases/latest"),
+                    ),
+                )
+            }
+            return
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
             pendingUpdateRelease = release
             updateUiState = InAppUpdateUiState.PermissionRequired(release)

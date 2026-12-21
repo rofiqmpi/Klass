@@ -86,14 +86,21 @@ actual fun updateLocalCategory(email: String, category: String) {
     jsStorageSet(localDbKey(cleanEmail, "category"), category)
 }
 
-// ─── Firebase Auth (teacher email/password) ────────────────────────────────
-// Teachers authenticate with Firebase Auth only (see firebase-web.js).
-// There is no client-side password hash and no /teacher_credentials
-// access any more: Firestore rules deny that legacy collection to
-// every client. Sign-up sends a verification email; the /users teacher
-// document is created on the first verified sign-in, gated by the
-// registration toggle in rules. Legacy teachers migrate by signing up
-// with the same email, verifying it, then signing in.
+// ─── Firebase Auth (passwordless email link) ─────────────────────────────
+// Unified sign-in for every role (see firebase-web.js): the user enters
+// an email, Firebase mails a one-time sign-in link, and opening it in
+// this browser completes sign-in. There are no passwords anywhere (no
+// createUser / signInWithEmailAndPassword / reauthenticate-with-password)
+// and no client-side password hash: Firestore rules deny the legacy
+// /teacher_credentials collection to every client. The pending email is
+// kept in localStorage by firebase-web.js because Firebase requires the
+// email again at completion.
+//
+// Console prerequisites: Authentication > Sign-in method > Email/Password
+// provider enabled WITH "Email link (passwordless sign-in)" turned on,
+// and rofiqmpi.github.io in Authentication > Settings > Authorized
+// domains; the continue URL (https://rofiqmpi.github.io/Klass/) must
+// stay on an authorized domain or Firebase rejects sending the link.
 
 private fun clearLegacyPasswordPrefs(cleanEmail: String) {
     listOf("pw_salt", "pw_hash", "pw_algo", "has_pw", "pw_fail_count", "pw_lock_until")
@@ -101,211 +108,138 @@ private fun clearLegacyPasswordPrefs(cleanEmail: String) {
 }
 
 private fun webAuthErrorMessage(code: String): String = when (code) {
-    "ERROR_EMAIL_ALREADY_IN_USE" ->
-        "এই ইমেইল দিয়ে ইতোমধ্যেই অ্যাকাউন্ট রয়েছে। দয়া করে সাইন ইন করুন; ইমেইল যাচাই না হয়ে থাকলে ইনবক্সের যাচাই লিংকে ক্লিক করুন।"
-    "ERROR_INVALID_CREDENTIAL" ->
-        "ইমেইল অথবা পাসওয়ার্ড সঠিক নয়। পুরনো শিক্ষক অ্যাকাউন্ট হলে একই ইমেইলে সাইন আপ করে ইমেইল যাচাই করে তারপর সাইন ইন করুন।"
+    "ERROR_INVALID_ACTION_CODE", "ERROR_INVALID_CREDENTIAL" ->
+        "সাইন-ইন লিংকটির মেয়াদ শেষ হয়ে গেছে অথবা লিংকটি অবৈধ। নতুন লিংক পাঠিয়ে আবার চেষ্টা করুন।"
+    "ERROR_INVALID_EMAIL" ->
+        "সঠিক ইমেইল ঠিকানা লিখুন"
+    "ERROR_PENDING_EMAIL_MISSING" ->
+        "এই ব্রাউজার থেকে লিংকটি পাঠানো হয়নি। এই ব্রাউজারেই আবার ইমেইল দিয়ে নতুন সাইন-ইন লিংক পাঠান, তারপর সেই লিংকে ক্লিক করুন।"
     "ERROR_OPERATION_NOT_ALLOWED" ->
-        "ইমেইল/পাসওয়ার্ড সাইন-ইন এখনো চালু করা হয়নি। এডমিনকে Firebase Console-এ Email/Password provider চালু করতে বলুন।"
-    "ERROR_EMAIL_NOT_VERIFIED" ->
-        "ইমেইল যাচাই সম্পন্ন হয়নি। যাচাই লিংক আবার পাঠানো হয়েছে; লিংকে ক্লিক করে তারপর সাইন ইন করুন।"
-    "ERROR_TOO_MANY_REQUESTS" -> "অনেকবার চেষ্টা করা হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।"
-    "ERROR_WEAK_PASSWORD" -> "পাসওয়ার্ডটি যথেষ্ট শক্তিশালী নয়। শক্তিশালী পাসওয়ার্ড দিন।"
-    "ERROR_REQUIRES_RECENT_LOGIN" -> "নিরাপত্তার জন্য আবার সাইন ইন করে চেষ্টা করুন।"
-    "ERROR_USER_DISABLED" -> "এই অ্যাকাউন্টটি বন্ধ করা হয়েছে। এডমিনের সাথে যোগাযোগ করুন।"
+        "ইমেইল লিংক সাইন-ইন এখনো চালু করা হয়নি। এডমিনকে Firebase Console-এ Email/Password provider-এর Email link (passwordless sign-in) চালু করতে বলুন।"
+    "ERROR_UNAUTHORIZED_DOMAIN" ->
+        "সাইন-ইন লিংকের ডোমেইন অনুমোদিত নয়। এডমিনকে Firebase Console-এর Authorized domains-এ rofiqmpi.github.io যুক্ত করতে বলুন।"
+    "ERROR_TOO_MANY_REQUESTS" -> "অনেকবার চেষ্টা করা হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।"
+    "ERROR_USER_DISABLED" -> "এই অ্যাকাউন্টটি বন্ধ করা হয়েছে। এডমিনের সাথে যোগাযোগ করুন।"
     "NO_INTERNET" -> "ইন্টারনেট সংযোগ নেই। অনলাইনে এসে আবার চেষ্টা করুন।"
     "WEB_FIREBASE_CONFIG_MISSING" -> "Firebase Web backend is not configured."
-    else -> code.ifBlank { "সাইন-ইন করা যায়নি। আবার চেষ্টা করুন।" }
+    else -> code.ifBlank { "সাইন-ইন করা যায়নি। আবার চেষ্টা করুন।" }
 }
 
-actual suspend fun setOrUpdateLoginPassword(
-    email: String,
-    newPassword: String,
-    currentPassword: String?,
-): Result<Unit> {
+actual suspend fun sendEmailSignInLink(email: String): EmailLinkResult {
     val cleanEmail = email.trim().lowercase()
-    if (cleanEmail.isBlank()) return Result.failure(Exception("সঠিক ইমেইল পাওয়া যায়নি"))
-    val validationErr = validateLoginPassword(newPassword, email = cleanEmail)
-    if (validationErr != null) return Result.failure(Exception(validationErr))
-    if (!checkHasLoginPassword(cleanEmail)) {
-        return Result.failure(
-            Exception("এই অ্যাকাউন্টে পাসওয়ার্ড সেট করা যাবে না। ইমেইল/পাসওয়ার্ড দিয়ে সাইন ইন করা শিক্ষক অ্যাকাউন্ট ব্যবহার করুন।")
-        )
+    if (cleanEmail.isBlank() || !cleanEmail.contains("@") ||
+        !cleanEmail.substringAfter("@").contains(".")
+    ) {
+        return EmailLinkResult(success = false, message = "সঠিক ইমেইল ঠিকানা লিখুন")
     }
-    if (currentPassword.isNullOrBlank()) {
-        return Result.failure(Exception("বর্তমান পাসওয়ার্ডটি লিখুন"))
+    if (!jsIsOnline()) {
+        return EmailLinkResult(success = false, message = "ইন্টারনেট সংযোগ নেই। অনলাইনে এসে আবার চেষ্টা করুন।")
     }
-    if (currentPassword == newPassword) {
-        return Result.failure(Exception("নতুন পাসওয়ার্ডটি বর্তমান পাসওয়ার্ড থেকে ভিন্ন হতে হবে"))
-    }
-    val res = WebFirebaseBridge.updateTeacherPassword(cleanEmail, currentPassword, newPassword)
-        ?: return Result.failure(Exception("Firebase request timed out"))
+    val res = WebFirebaseBridge.sendEmailSignInLink(cleanEmail)
+        ?: return EmailLinkResult(success = false, message = "Firebase request timed out")
     return if (res.optBool("ok", false)) {
-        clearLegacyPasswordPrefs(cleanEmail)
-        Result.success(Unit)
+        EmailLinkResult(
+            success = true,
+            message = "$cleanEmail ঠিকানায় সাইন-ইন লিংক পাঠানো হয়েছে। ইনবক্স থেকে লিংকে ক্লিক করুন।",
+        )
     } else {
-        Result.failure(Exception(webAuthErrorMessage(res.optStr("error"))))
+        EmailLinkResult(success = false, message = webAuthErrorMessage(res.optStr("error")))
     }
 }
 
-actual suspend fun checkHasLoginPassword(email: String): Boolean {
-    val cleanEmail = email.trim().lowercase()
-    if (cleanEmail.isBlank()) return false
-    val status = WebFirebaseBridge.getAuthStatus() ?: return false
-    if (!status.optBool("signedIn", false)) return false
-    if (status.optStr("email").trim().lowercase() != cleanEmail) return false
-    val providers = status.optArr("providers")?.items?.map { it.asStr() } ?: emptyList()
-    return "password" in providers
-}
-
-actual suspend fun registerTeacherAccount(
-    name: String,
-    email: String,
-    password: String,
-    confirmPassword: String,
-): EmailPasswordLoginResult {
-    val cleanName = name.trim()
-    val cleanEmail = email.trim().lowercase()
-    if (cleanName.isBlank()) {
-        return EmailPasswordLoginResult.Error(ErrorImageType.GENERAL_ERROR, "অনুগ্রহ করে আপনার নাম লিখুন")
+/**
+ * Completes sign-in when the page was opened from an email sign-in
+ * link. Returns null when no link is present (normal page load). The
+ * returned role is best-effort from an existing /users document
+ * (STUDENT placeholder for a brand-new email); NO document is created
+ * here — common's resolveUnifiedSignIn owns category, registration
+ * gating and mismatch handling.
+ */
+actual suspend fun completeEmailLinkSignInIfPresent(): AuthLoginResult? {
+    // No offline pre-check: link presence is a local check in
+    // firebase-web.js, so a normal offline page load still returns
+    // null; only an actual link attempt fails with NO_INTERNET (and
+    // keeps the oobCode in the URL so a reload once online retries).
+    val res = WebFirebaseBridge.completeEmailLinkSignIn()
+        ?: return AuthLoginResult.Error(ErrorImageType.GENERAL_ERROR, "Firebase request timed out")
+    if (!res.optBool("present", false)) {
+        return null
     }
-    if (cleanEmail.isBlank() || !cleanEmail.contains("@") || !cleanEmail.contains(".")) {
-        return EmailPasswordLoginResult.Error(ErrorImageType.GENERAL_ERROR, "সঠিক ইমেইল ঠিকানা লিখুন")
-    }
-    val validationErr = validateLoginPassword(password, confirmPassword, cleanEmail)
-    if (validationErr != null) {
-        return EmailPasswordLoginResult.Error(ErrorImageType.GENERAL_ERROR, validationErr)
-    }
-    if (!jsIsOnline()) {
-        return EmailPasswordLoginResult.Error(ErrorImageType.NO_INTERNET)
-    }
-    val control = fetchRegistrationControlFromFirestore()
-    if (!control.teacherRegistrationEnabled) {
-        return EmailPasswordLoginResult.Error(ErrorImageType.SIGN_IN_DISABLED)
-    }
-    val res = WebFirebaseBridge.createTeacherAccount(cleanEmail, password, cleanName)
-        ?: return EmailPasswordLoginResult.Error(ErrorImageType.GENERAL_ERROR, "Firebase request timed out")
     if (!res.optBool("ok", false)) {
-        return EmailPasswordLoginResult.Error(
+        return AuthLoginResult.Error(
             ErrorImageType.GENERAL_ERROR,
             webAuthErrorMessage(res.optStr("error")),
         )
     }
-    clearLegacyPasswordPrefs(cleanEmail)
-    return EmailPasswordLoginResult.Error(
-        ErrorImageType.GENERAL_ERROR,
-        "অ্যাকাউন্ট তৈরি হয়েছে। $cleanEmail ঠিকানায় যাচাই (verification) ইমেইল পাঠানো হয়েছে। " +
-            "ইনবক্স থেকে লিংকে ক্লিক করে ইমেইল যাচাই করুন, তারপর সাইন ইন করুন।",
-    )
-}
-
-actual suspend fun signInWithEmailAndPasswordAccount(
-    email: String,
-    password: String,
-): EmailPasswordLoginResult {
-    val cleanEmail = email.trim().lowercase()
-    if (cleanEmail.isBlank() || !cleanEmail.contains("@") || !cleanEmail.contains(".")) {
-        return EmailPasswordLoginResult.Error(ErrorImageType.GENERAL_ERROR, "সঠিক ইমেইল ঠিকানা লিখুন")
-    }
-    if (password.isBlank()) {
-        return EmailPasswordLoginResult.Error(ErrorImageType.GENERAL_ERROR, "অনুগ্রহ করে আপনার পাসওয়ার্ড লিখুন")
-    }
-    if (!jsIsOnline()) {
-        return EmailPasswordLoginResult.Error(ErrorImageType.NO_INTERNET)
-    }
-    val res = WebFirebaseBridge.signInTeacherAccount(cleanEmail, password)
-        ?: return EmailPasswordLoginResult.Error(ErrorImageType.GENERAL_ERROR, "Firebase request timed out")
-    if (!res.optBool("ok", false)) {
-        return EmailPasswordLoginResult.Error(
-            ErrorImageType.GENERAL_ERROR,
-            webAuthErrorMessage(res.optStr("error")),
-        )
-    }
+    val cleanEmail = res.optStr("email").trim().lowercase()
     val uid = res.optStr("uid")
     val displayName = res.optStr("name").trim()
-
-    var existing = fetchUserFromFirestore(cleanEmail)
-    if (existing == null) {
-        val control = fetchRegistrationControlFromFirestore()
-        if (!control.teacherRegistrationEnabled) {
-            WebFirebaseBridge.signOutGoogle()
-            return EmailPasswordLoginResult.Error(ErrorImageType.SIGN_IN_DISABLED)
-        }
-        val now = jsNowMillis().toLong()
-        val payload = jObj {
-            put("email", cleanEmail)
-            put("name", displayName.ifBlank { cleanEmail.substringBefore("@") })
-            put("provider", "teacher_account")
-            put("category", UserRole.TEACHER.name)
-            put("role", UserRole.TEACHER.name)
-            put("uid", uid)
-            put("registered_at", now)
-            put("updated_at", now)
-        }
-        val createRes = WebFirebaseBridge.setDoc("users", cleanEmail, payload, merge = false, writeAllDbs = false)
-        if (createRes.isFailure) {
-            WebFirebaseBridge.signOutGoogle()
-            return EmailPasswordLoginResult.Error(
-                ErrorImageType.GENERAL_ERROR,
-                createRes.exceptionOrNull()?.message ?: "শিক্ষক অ্যাকাউন্ট তৈরি করা যায়নি। আবার চেষ্টা করুন।",
-            )
-        }
-        existing = fetchUserFromFirestore(cleanEmail)
-    }
-
-    val category = existing?.category?.trim()?.uppercase().orEmpty()
-    if (category == UserRole.ADMIN.name) {
-        WebFirebaseBridge.signOutGoogle()
-        return EmailPasswordLoginResult.Error(
-            ErrorImageType.ROLE_MISMATCH,
-            "এডমিন অ্যাকাউন্টে ইমেইল/পাসওয়ার্ড দিয়ে সাইন-ইন করা যায় না। এডমিন বাটন থেকে Google Auth দিয়ে প্রবেশ করুন।",
-        )
-    }
-    if (category != UserRole.TEACHER.name) {
-        WebFirebaseBridge.signOutGoogle()
-        return EmailPasswordLoginResult.Error(
-            ErrorImageType.ROLE_MISMATCH,
-            "এই ইমেইলটি শুধুমাত্র শিক্ষক সাইন-ইনের জন্য প্রযোজ্য।",
-        )
-    }
-
-    // Bind the document to this Auth uid (legacy documents have none);
-    // rules reject it when a different uid is already recorded.
-    val bindPayload = jObj {
-        put("uid", uid)
-        put("updated_at", jsNowMillis().toLong())
-    }
-    val bindRes = WebFirebaseBridge.setDoc("users", cleanEmail, bindPayload, merge = true, writeAllDbs = false)
-    if (bindRes.isFailure &&
-        bindRes.exceptionOrNull()?.message?.let { it.contains("PERMISSION_DENIED") || it.contains("insufficient permissions", ignoreCase = true) } == true
-    ) {
-        WebFirebaseBridge.signOutGoogle()
-        return EmailPasswordLoginResult.Error(
-            ErrorImageType.ROLE_MISMATCH,
-            "এই শিক্ষক অ্যাকাউন্টটি অন্য একটি লগইনের সাথে যুক্ত। এডমিনের সাথে যোগাযোগ করুন।",
-        )
-    }
-
+    val authPhoto = res.optStr("photoUrl").trim().ifBlank { null }
     clearLegacyPasswordPrefs(cleanEmail)
-    val teacherDetails = RoleConfig.fetchAccountProfile(cleanEmail)
+
+    val existing = fetchUserFromFirestore(cleanEmail)
+    val role = UserRole.fromRaw(existing?.category) ?: UserRole.STUDENT
+
+    // Bind an existing document to this Auth uid (legacy documents have
+    // none). Best-effort only: category/mismatch decisions belong to
+    // common's resolveUnifiedSignIn, so a denied bind does not fail
+    // sign-in here.
+    if (existing != null && uid.isNotBlank()) {
+        val bindPayload = jObj {
+            put("uid", uid)
+            put("updated_at", jsNowMillis().toLong())
+        }
+        WebFirebaseBridge.setDoc("users", cleanEmail, bindPayload, merge = true, writeAllDbs = false)
+    }
+
+    val accountDetails = if (existing != null) RoleConfig.fetchAccountProfile(cleanEmail) else null
     val finalName = existing?.name?.ifBlank { null }
-        ?: teacherDetails?.name?.ifBlank { null }
+        ?: accountDetails?.name?.ifBlank { null }
         ?: displayName.ifBlank { null }
         ?: cleanEmail.substringBefore("@")
     val finalPhoto = listOfNotNull(
         existing?.photoUrl?.ifBlank { null },
-        teacherDetails?.photoUrl?.ifBlank { null },
+        accountDetails?.photoUrl?.ifBlank { null },
     ).firstOrNull { it.startsWith("data:image") }
         ?: existing?.photoUrl?.ifBlank { null }
-        ?: teacherDetails?.photoUrl?.ifBlank { null }
+        ?: accountDetails?.photoUrl?.ifBlank { null }
+        ?: authPhoto
 
-    saveLocalProfile(cleanEmail, finalName, finalPhoto, existing?.provider ?: "teacher_account", UserRole.TEACHER.name)
-    return EmailPasswordLoginResult.Success(
-        role = UserRole.TEACHER,
+    if (existing != null) {
+        saveLocalProfile(
+            cleanEmail,
+            finalName,
+            finalPhoto,
+            existing.provider.ifBlank { "email_link" },
+            role.name,
+        )
+    }
+    return AuthLoginResult.Success(
+        role = role,
         email = cleanEmail,
         name = finalName,
         photoUrl = finalPhoto,
+        provider = "email_link",
     )
+}
+
+// ─── Pending auth category (chosen before the email link was sent) ───────
+// Platform storage only (localStorage); survives the trip to the inbox
+// and back so common can resolve the category after sign-in completes.
+// firebase-web.js also reads this key to aim the emailed link at the
+// matching flavor app (com.klass.mpi.admin/.teacher/.student).
+
+private const val PENDING_AUTH_CATEGORY_KEY = "klass_pending_auth_category"
+
+actual fun savePendingAuthCategory(category: String) {
+    jsStorageSet(PENDING_AUTH_CATEGORY_KEY, category.trim().uppercase())
+}
+
+actual fun loadPendingAuthCategory(): String? =
+    jsStorageGet(PENDING_AUTH_CATEGORY_KEY)?.ifBlank { null }
+
+actual fun clearPendingAuthCategory() {
+    jsStorageRemove(PENDING_AUTH_CATEGORY_KEY)
 }
 
 // ─── Admin Authorization & User Collections ──────────────────────────────────
@@ -397,6 +331,23 @@ actual suspend fun fetchAccountProfileDataFromFirestore(email: String): AccountP
     return merged
 }
 
+actual suspend fun saveStudentClassSelectionsInFirestore(
+    email: String,
+    setup: StudentLocalSetup,
+): Result<Unit> {
+    if (email.isBlank()) return Result.failure(Exception("Invalid email"))
+    val cleanEmail = email.trim().lowercase()
+    val data = jObj {
+        put("department", setup.department)
+        put("semester", setup.semester)
+        put("shift", setup.shift)
+        put("section", setup.section)
+        put("updated_at", jsNowMillis().toLong())
+    }
+    val res = WebFirebaseBridge.setDoc("users", cleanEmail, data, merge = true, writeAllDbs = false)
+    return if (res.isSuccess || !jsIsOnline()) Result.success(Unit) else res
+}
+
 actual suspend fun saveUserInFirestore(
     email: String,
     name: String,
@@ -420,7 +371,7 @@ actual suspend fun saveUserInFirestore(
         put("role", category)
         put("updated_at", now)
         if (!ownerUid.isNullOrBlank()) put("uid", ownerUid)
-        if (!photoUrl.isNullOrBlank()) put("photo_url", photoUrl)
+        if (!photoUrl.isNullOrBlank() && category.uppercase() != "STUDENT") put("photo_url", photoUrl)
     }
     val res = WebFirebaseBridge.setDoc("users", cleanEmail, data, merge = true, writeAllDbs = false)
     return if (res.isSuccess || !jsIsOnline()) Result.success(Unit) else res

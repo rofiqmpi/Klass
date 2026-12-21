@@ -35,9 +35,22 @@ data class UserProfile(
 const val PRIMARY_ADMIN_EMAIL = "mdrofiqmpi@gmail.com"
 
 /**
- * A teacher's or admin's own account information — only what the app needs.
- * Students have no account and no profile: their four class selections live
- * on the device only (see StudentLocalSetup) and are never collected here.
+ * Fixed role for the three flavor apps (Admin / Teacher / Student, same
+ * codebase and database). The platform entry point sets [fixedRole] from
+ * `BuildConfig.APP_ROLE` before calling `App()`; null (web) shows all
+ * roles with role selection. When fixed, role selection is skipped and
+ * only that role's sign-in flow/screens are reachable.
+ */
+object KlassAppRole {
+    var fixedRole: UserRole? = null
+}
+
+/**
+ * A signed-in user's own account information — only what the app needs.
+ * Students and teachers sign in the same passwordless way (Google or email
+ * link); a student's profile carries only their four class selections
+ * (department, semester, shift, section — see StudentLocalSetup), a
+ * teacher's/admin's carries name, phone, department and shift.
  */
 data class AccountProfile(
     val email: String = "",
@@ -45,6 +58,10 @@ data class AccountProfile(
     val photoUrl: String? = null,
     val department: String = "",
     val shift: String = "",
+    /** Student only: semester selection, stored on the users document. */
+    val semester: String = "",
+    /** Student only: section/group selection, stored on the users document. */
+    val section: String = "",
     val phone: String = "",
     val contactEmail: String = "",
     val profileSetupComplete: Boolean = false,
@@ -53,18 +70,21 @@ data class AccountProfile(
 )
 
 /**
- * Registration on/off switches, set by admin in Settings.
+ * Registration on/off switches, set by admin in Settings
+ * (Firestore `config/signin_control`).
  *
- * These control sign-up only: teacher registration and admin registration.
- * Login/sign-in for existing accounts is always open and is never switched
- * off. Teacher sign-up is Firebase Auth (email/password + email
- * verification); the teacher document is created on first verified
- * sign-in and Firestore rules enforce this toggle there. Admin accounts
- * are added manually in the database only — no client request can create
- * an admin, whatever the admin toggle says — so it defaults to off.
+ * Students and teachers use the same passwordless sign-in (Google primary,
+ * email sign-in link as the alternative). These switches gate NEW accounts
+ * only: when a signed-in email has no `users` document yet, the document is
+ * created only if registration is enabled for the chosen category.
+ * Sign-in for existing accounts is always open and is never switched off.
+ * Admin accounts are added manually in the database only — no client
+ * request can create an admin, whatever the admin toggle says — so it
+ * defaults to off.
  */
 data class RegistrationControlConfig(
     val teacherRegistrationEnabled: Boolean = true,
+    val studentRegistrationEnabled: Boolean = true,
     val adminRegistrationEnabled: Boolean = false,
 )
 
@@ -118,18 +138,51 @@ data class LibraryBook(
         if (practicalClassesPerWeek > 0) LabSpecialty.fromRaw(labSpecialty) else null
 }
 
-sealed class EmailPasswordLoginResult {
+/**
+ * Result of a completed passwordless authentication (Google or email
+ * sign-in link). [Success.role] is best-effort from an existing `users`
+ * document (STUDENT placeholder for a brand-new email): the common
+ * [RoleConfig.resolveUnifiedSignIn] logic is authoritative for the final
+ * category, registration gating and category-mismatch handling.
+ * [Success.provider] is "google" or "email_link".
+ */
+sealed class AuthLoginResult {
     data class Success(
         val role: UserRole,
         val email: String,
         val name: String,
         val photoUrl: String? = null,
-    ) : EmailPasswordLoginResult()
+        val provider: String = "",
+    ) : AuthLoginResult()
 
     data class Error(
         val errorType: ErrorImageType,
         val detail: String? = null,
-    ) : EmailPasswordLoginResult()
+    ) : AuthLoginResult()
+}
+
+/** Legacy name kept as an alias so older call sites keep compiling. */
+typealias EmailPasswordLoginResult = AuthLoginResult
+
+/** Result of asking Firebase to email a passwordless sign-in link. */
+data class EmailLinkResult(
+    val success: Boolean,
+    val message: String? = null,
+)
+
+/** Outcome of resolving a completed student/teacher sign-in. */
+sealed class UnifiedAuthOutcome {
+    /** Sign-in accepted; [isNewUser] when the users document was just created. */
+    data class Ready(val role: UserRole, val isNewUser: Boolean) : UnifiedAuthOutcome()
+
+    /** The email already belongs to a different category (1 email = 1 category). */
+    data class CategoryMismatch(val existingRole: UserRole) : UnifiedAuthOutcome()
+
+    /** New account, but admin has registration switched off for [role]. */
+    data class RegistrationClosed(val role: UserRole) : UnifiedAuthOutcome()
+
+    /** New account, but no category was chosen (e.g. pending choice was lost). */
+    data object CategoryUnknown : UnifiedAuthOutcome()
 }
 
 enum class PasswordStrengthLevel {
@@ -263,19 +316,43 @@ expect fun fetchLocalProfile(email: String): UserProfile?
 expect fun fetchLocalAccountProfile(email: String): AccountProfile?
 expect fun deleteLocalProfile(email: String)
 expect fun updateLocalCategory(email: String, category: String)
-expect suspend fun setOrUpdateLoginPassword(
+/**
+ * Passwordless email sign-in, step 1: email a sign-in link to [email]
+ * (Firebase `sendSignInLinkToEmail`). The platform must remember [email]
+ * locally so step 2 can complete without asking again. No users document
+ * is created here — that happens in common code after authentication.
+ */
+expect suspend fun sendEmailSignInLink(email: String): EmailLinkResult
+
+/**
+ * Passwordless email sign-in, step 2: if the app was opened from an email
+ * sign-in link (Android deep link / web URL), complete the sign-in and
+ * return the authenticated identity; return null when no link is pending.
+ * A failed completion returns [AuthLoginResult.Error]. No users document
+ * is created here — common code resolves category/registration next.
+ */
+expect suspend fun completeEmailLinkSignInIfPresent(): AuthLoginResult?
+
+/**
+ * Persist the category (TEACHER/STUDENT) chosen before an email link was
+ * sent, so it survives the trip to the inbox and back. Platform storage
+ * only (SharedPreferences / localStorage); never sent to Firestore.
+ */
+expect fun savePendingAuthCategory(category: String)
+expect fun loadPendingAuthCategory(): String?
+expect fun clearPendingAuthCategory()
+
+/**
+ * Persist a student's four class selections on their `users` document.
+ * Student document payload is restricted to: name, email, category, role,
+ * uid, provider, department, semester, shift, section, registered_at,
+ * updated_at — the platform must write only department/semester/shift/
+ * section (+ updated_at) here, never phone/contact/profile flags.
+ */
+expect suspend fun saveStudentClassSelectionsInFirestore(
     email: String,
-    newPassword: String,
-    currentPassword: String? = null,
+    setup: StudentLocalSetup,
 ): Result<Unit>
-expect suspend fun checkHasLoginPassword(email: String): Boolean
-expect suspend fun registerTeacherAccount(
-    name: String,
-    email: String,
-    password: String,
-    confirmPassword: String,
-): EmailPasswordLoginResult
-expect suspend fun signInWithEmailAndPasswordAccount(email: String, password: String): EmailPasswordLoginResult
 expect suspend fun saveAccountProfileDataInFirestore(profile: AccountProfile): Result<Unit>
 expect suspend fun fetchAccountProfileDataFromFirestore(email: String): AccountProfile?
 expect suspend fun saveUserInFirestore(email: String, name: String, photoUrl: String?, provider: String, category: String): Result<Unit>
@@ -309,7 +386,7 @@ object RoleConfig {
         return saveUserInFirestore(cleanEmail, name, photoUrl, provider, UserRole.TEACHER.name)
     }
 
-    suspend fun saveLegacyStudentAccount(
+    suspend fun saveStudentProfile(
         email: String,
         name: String,
         photoUrl: String?,
@@ -322,10 +399,16 @@ object RoleConfig {
         saveLocalProfile(cleanEmail, name, photoUrl, provider, UserRole.STUDENT.name)
 
         // 2. Save to the single Firebase 'users' collection (category STUDENT).
-        // New no-auth students never reach here (no email / no sign-in); this
-        // path only keeps legacy signed-in student accounts in sync.
         return saveUserInFirestore(cleanEmail, name, photoUrl, provider, UserRole.STUDENT.name)
     }
+
+    /** Legacy name for [saveStudentProfile]. */
+    suspend fun saveLegacyStudentAccount(
+        email: String,
+        name: String,
+        photoUrl: String?,
+        provider: String = "google",
+    ): Result<Unit> = saveStudentProfile(email, name, photoUrl, provider)
 
     suspend fun saveUserProfile(
         email: String,
@@ -345,7 +428,7 @@ object RoleConfig {
         // distinguished by the category field — no per-role collections.
         return when (category.uppercase()) {
             UserRole.TEACHER.name -> saveTeacherProfile(cleanEmail, name, photoUrl, provider)
-            UserRole.STUDENT.name -> saveLegacyStudentAccount(cleanEmail, name, photoUrl, provider)
+            UserRole.STUDENT.name -> saveStudentProfile(cleanEmail, name, photoUrl, provider)
             else -> saveUserInFirestore(cleanEmail, name, photoUrl, provider, category)
         }
     }
@@ -479,21 +562,93 @@ object RoleConfig {
         deleteLocalProfile(cleanEmail)
         return deleteTeacherFromDatabaseInFirestore(cleanEmail)
     }
-    suspend fun saveLoginPassword(
+    /** Email a passwordless sign-in link; remembers [category] for the return trip. */
+    suspend fun sendEmailLink(email: String, category: UserRole): EmailLinkResult {
+        savePendingAuthCategory(category.name)
+        return sendEmailSignInLink(email.trim().lowercase())
+    }
+
+    /** Complete an email-link sign-in if the app was opened from a link. */
+    suspend fun completeEmailLinkSignIn(): AuthLoginResult? =
+        completeEmailLinkSignInIfPresent()
+
+    fun pendingAuthCategory(): UserRole? =
+        UserRole.fromRaw(loadPendingAuthCategory())
+            ?.takeIf { it == UserRole.TEACHER || it == UserRole.STUDENT }
+
+    fun clearPendingCategory() = clearPendingAuthCategory()
+
+    /** Save the student's four selections to their users document (+ local copy). */
+    suspend fun saveStudentClassSelections(
         email: String,
-        newPassword: String,
-        currentPassword: String? = null,
-    ): Result<Unit> =
-        setOrUpdateLoginPassword(email, newPassword, currentPassword)
-    suspend fun hasPasswordSet(email: String): Boolean =
-        checkHasLoginPassword(email)
-    suspend fun signUpTeacher(
+        setup: StudentLocalSetup,
+    ): Result<Unit> {
+        saveStudentLocalSetup(setup)
+        if (email.isBlank()) return Result.success(Unit)
+        return saveStudentClassSelectionsInFirestore(email.trim().lowercase(), setup)
+    }
+
+    /** Registration switch for a category; login itself is always open. */
+    suspend fun isRegistrationEnabled(role: UserRole): Boolean {
+        val control = fetchRegistrationControl()
+        return when (role) {
+            UserRole.TEACHER -> control.teacherRegistrationEnabled
+            UserRole.STUDENT -> control.studentRegistrationEnabled
+            // Admin is manual-database only; the toggle never creates one.
+            UserRole.ADMIN -> false
+        }
+    }
+
+    /**
+     * Resolve a completed passwordless sign-in (Google or email link) for a
+     * student/teacher into an outcome:
+     * - existing `users` document in the chosen category → Ready (login is
+     *   always open, registration toggles never block it);
+     * - existing document in another category → CategoryMismatch
+     *   (1 email = 1 category; an ADMIN document must use Admin sign-in);
+     * - no document yet → create the minimal document (category only plus
+     *   name/photo/provider) if registration is enabled for the chosen
+     *   category, else RegistrationClosed and nothing is created.
+     * [chosenRole] is null only when an email link returned without a
+     * remembered category; an existing document still signs in as itself.
+     */
+    suspend fun resolveUnifiedSignIn(
+        email: String,
         name: String,
-        email: String,
-        password: String,
-        confirmPassword: String,
-    ): EmailPasswordLoginResult =
-        registerTeacherAccount(name, email, password, confirmPassword)
-    suspend fun loginWithEmailPassword(email: String, password: String): EmailPasswordLoginResult =
-        signInWithEmailAndPasswordAccount(email, password)
+        photoUrl: String?,
+        provider: String,
+        chosenRole: UserRole?,
+    ): UnifiedAuthOutcome {
+        val cleanEmail = email.trim().lowercase()
+        // The remote document is authoritative; the local profile only
+        // covers an existing user whose document fetch failed (offline).
+        val existingRole = UserRole.fromRaw(fetchUserFromFirestore(cleanEmail)?.category)
+            ?: UserRole.fromRaw(fetchLocalProfile(cleanEmail)?.category)
+
+        if (existingRole != null) {
+            return if (chosenRole == null || chosenRole == existingRole) {
+                // Keep the local copy in sync for offline restarts, without
+                // blanking a known name/photo (email-link sign-in has none).
+                val local = fetchLocalProfile(cleanEmail)
+                saveLocalProfile(
+                    cleanEmail,
+                    name.ifBlank { local?.name ?: "" },
+                    photoUrl ?: local?.photoUrl,
+                    provider,
+                    existingRole.name,
+                )
+                UnifiedAuthOutcome.Ready(existingRole, isNewUser = false)
+            } else {
+                UnifiedAuthOutcome.CategoryMismatch(existingRole)
+            }
+        }
+
+        val role = chosenRole?.takeIf { it == UserRole.TEACHER || it == UserRole.STUDENT }
+            ?: return UnifiedAuthOutcome.CategoryUnknown
+        if (!isRegistrationEnabled(role)) {
+            return UnifiedAuthOutcome.RegistrationClosed(role)
+        }
+        saveUserProfile(cleanEmail, name, photoUrl, provider, role.name)
+        return UnifiedAuthOutcome.Ready(role, isNewUser = true)
+    }
 }

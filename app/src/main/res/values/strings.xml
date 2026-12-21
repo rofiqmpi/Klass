@@ -1,3 +1,5 @@
 <resources>
-    <string name="app_name">Klass</string>
+    <!-- app_name is supplied per product flavor via resValue in
+         app/build.gradle.kts (Klass Admin / Klass Teacher /
+         Klass Student); defining it here too would duplicate it. -->
 </resources>
