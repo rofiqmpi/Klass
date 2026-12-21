@@ -1,7 +1,7 @@
 name: klass
 description: Klass - Mymensingh Polytechnic Institute routine app
 publish_to: 'none'
-version: 2.0.1+201
+version: 2.0.2+202
 
 environment:
   sdk: ^3.5.0
@@ -25,7 +25,8 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    - assets/login_bg_light.webp.b64
-    - assets/login_bg_dark.webp.b64
+    - assets/welcome_bg_light.webp.b64
+    - assets/welcome_bg_dark.webp.b64
+    - assets/logo.webp.b64
     - assets/routine-generator-relax.webp.b64
     - assets/subjects.json

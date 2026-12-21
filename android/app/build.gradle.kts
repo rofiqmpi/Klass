@@ -66,3 +66,19 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+// Restore original Klass launcher icons (stored base64 for text-only pushes)
+val restoreLauncherIcons by tasks.registering {
+    doLast {
+        val srcFile = rootProject.file("../assets/launcher_icons.txt")
+        if (srcFile.exists()) {
+            srcFile.readLines().filter { it.isNotBlank() }.forEach { line ->
+                val parts = line.split(":", limit = 3)
+                val out = file("src/main/res/mipmap-${parts[0]}/${parts[1]}")
+                out.parentFile.mkdirs()
+                out.writeBytes(java.util.Base64.getDecoder().decode(parts[2]))
+            }
+        }
+    }
+}
+tasks.named("preBuild") { dependsOn(restoreLauncherIcons) }
