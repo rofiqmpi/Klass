@@ -189,7 +189,7 @@ class AuthBackground extends StatelessWidget {
         B64Image(
             dark
                 ? 'assets/login_bg_dark.webp.b64'
-                : 'assets/login_bg_light.png.b64',
+                : 'assets/login_bg_light.webp.b64',
             fit: BoxFit.cover),
         SafeArea(child: child),
       ]),
@@ -1404,7 +1404,7 @@ class _GeneratorScreenState extends State<GeneratorScreen>
                           .primaryContainer
                           .withValues(alpha: 0.6),
                     ),
-                    child: B64Image('assets/routine-generator-relax.png.b64',
+                    child: B64Image('assets/routine-generator-relax.webp.b64',
                         width: 200, height: 200, fit: BoxFit.contain),
                   ),
                 ),
