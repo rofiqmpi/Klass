@@ -276,11 +276,6 @@ actual suspend fun registerTeacherAccount(
     // Registration gate (sign-up only; login is always open). Firestore
     // rules enforce the same toggle when the teacher document is
     // created on first verified sign-in.
-    val control = fetchRegistrationControlFromFirestore()
-    if (!control.teacherRegistrationEnabled) {
-        return EmailPasswordLoginResult.Error(ErrorImageType.SIGN_IN_DISABLED)
-    }
-
     val auth = FirebaseAuth.getInstance()
     return try {
         val result = auth.createUserWithEmailAndPassword(cleanEmail, password).awaitTask()
@@ -349,113 +344,31 @@ actual suspend fun signInWithEmailAndPasswordAccount(email: String, password: St
         )
     }
 
-    // Verified owner: read own /users document (rules allow owner get).
-    var existing = fetchUserFromFirestore(cleanEmail)
-    if (existing == null) {
-        // First verified sign-in after sign-up: create the teacher
-        // document. Rules re-check the registration toggle, so a
-        // sign-up finished after registration closed cannot create it.
-        val control = fetchRegistrationControlFromFirestore()
-        if (!control.teacherRegistrationEnabled) {
-            auth.signOut()
-            return EmailPasswordLoginResult.Error(ErrorImageType.SIGN_IN_DISABLED)
-        }
-        val now = System.currentTimeMillis()
-        val payload = mapOf<String, Any>(
-            "email" to cleanEmail,
-            "name" to (user.displayName?.trim()?.ifBlank { null } ?: cleanEmail.substringBefore("@")),
-            "provider" to "teacher_account",
-            "category" to UserRole.TEACHER.name,
-            "role" to UserRole.TEACHER.name,
-            "uid" to user.uid,
-            "registered_at" to now,
-            "updated_at" to now,
-        )
-        var created = false
-        var createErr: Exception? = null
-        for ((db, dbLabel) in getFirestoreInstances()) {
-            val ok = withTimeoutOrNull(7.seconds) {
-                try {
-                    db.collection("users").document(cleanEmail).set(payload).awaitTask()
-                    true
-                } catch (e: Exception) {
-                    createErr = e
-                    Log.w(TAG, "[$dbLabel] Teacher document create failed: ${e.message}")
-                    false
-                }
-            }
-            if (ok == true) {
-                FirestoreResolver.markWorkingDatabase(dbLabel)
-                created = true
-                break
-            }
-        }
-        if (!created) {
-            auth.signOut()
-            return EmailPasswordLoginResult.Error(
-                ErrorImageType.GENERAL_ERROR,
-                createErr?.localizedMessage ?: "শিক্ষক অ্যাকাউন্ট তৈরি করা যায়নি। আবার চেষ্টা করুন।",
-            )
-        }
-        existing = fetchUserFromFirestore(cleanEmail)
-    }
-
-    val category = existing?.category?.trim()?.uppercase().orEmpty()
-    if (category == UserRole.ADMIN.name) {
+    // Admin-only app: email/password login succeeds only for the
+    // manually approved ADMIN record in Firestore /users.
+    val existing = fetchUserFromFirestore(cleanEmail)
+    val adminStatus = getAdminStatusFromFirestore(cleanEmail)
+    if (existing == null || adminStatus != AdminStatus.APPROVED) {
         auth.signOut()
-        return EmailPasswordLoginResult.Error(
-            ErrorImageType.ROLE_MISMATCH,
-            "এডমিন অ্যাকাউন্টে ইমেইল/পাসওয়ার্ড দিয়ে সাইন-ইন করা যায় না। এডমিন বাটন থেকে Google Auth দিয়ে প্রবেশ করুন।",
-        )
-    }
-    if (category != UserRole.TEACHER.name) {
-        auth.signOut()
-        return EmailPasswordLoginResult.Error(
-            ErrorImageType.ROLE_MISMATCH,
-            "এই ইমেইলটি শুধুমাত্র শিক্ষক সাইন-ইনের জন্য প্রযোজ্য।",
-        )
-    }
-
-    // Bind the document to this Auth uid (legacy documents have none).
-    // Rules reject the update when a different uid is already recorded,
-    // which means this Auth account is not the document's owner.
-    var uidBound = false
-    var uidBindDenied = false
-    for ((db, _) in getFirestoreInstances()) {
-        try {
-            db.collection("users").document(cleanEmail)
-                .set(mapOf("uid" to user.uid, "updated_at" to System.currentTimeMillis()), SetOptions.merge())
-                .awaitTask()
-            uidBound = true
-            break
-        } catch (e: Exception) {
-            if (e.message?.let { it.contains("PERMISSION_DENIED") || it.contains("insufficient permissions", ignoreCase = true) } == true) uidBindDenied = true
-        }
-    }
-    if (!uidBound && uidBindDenied) {
-        auth.signOut()
-        return EmailPasswordLoginResult.Error(
-            ErrorImageType.ROLE_MISMATCH,
-            "এই শিক্ষক অ্যাকাউন্টটি অন্য একটি লগইনের সাথে যুক্ত। এডমিনের সাথে যোগাযোগ করুন।",
-        )
+        return EmailPasswordLoginResult.Error(ErrorImageType.ADMIN_NOT_AUTHORIZED)
     }
 
     clearLegacyPasswordPrefs(cleanEmail)
     val teacherDetails = RoleConfig.fetchAccountProfile(cleanEmail)
-    val finalName = existing?.name?.ifBlank { null }
+    val finalName = existing.name.ifBlank { null }
         ?: teacherDetails?.name?.ifBlank { null }
         ?: user.displayName?.trim()?.ifBlank { null }
         ?: cleanEmail.substringBefore("@")
     val finalPhoto = listOfNotNull(
-        existing?.photoUrl?.ifBlank { null },
+        existing.photoUrl?.ifBlank { null },
         teacherDetails?.photoUrl?.ifBlank { null },
     ).firstOrNull { it.startsWith("data:image") }
-        ?: existing?.photoUrl?.ifBlank { null }
+        ?: existing.photoUrl?.ifBlank { null }
         ?: teacherDetails?.photoUrl?.ifBlank { null }
 
-    saveLocalProfile(cleanEmail, finalName, finalPhoto, existing?.provider ?: "teacher_account", UserRole.TEACHER.name)
+    saveLocalProfile(cleanEmail, finalName, finalPhoto, existing.provider.ifBlank { "email" }, UserRole.ADMIN.name)
     return EmailPasswordLoginResult.Success(
-        role = UserRole.TEACHER,
+        role = UserRole.ADMIN,
         email = cleanEmail,
         name = finalName,
         photoUrl = finalPhoto,

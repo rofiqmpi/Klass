@@ -28,6 +28,12 @@ object FirestoreResolver {
         // Only apply AI Studio's bundled firestore_database_id when running against the AI Studio project;
         // external Firebase projects (e.g., GitHub Release GOOGLE_SERVICES_JSON) typically use "(default)"
         // unless FIRESTORE_DATABASE_ID secret is explicitly provided.
+        if (projectId == "klassmpi") {
+            // Live database of the Klass project (there is no "(default)").
+            // Without this, a missing FIRESTORE_DATABASE_ID secret makes
+            // every lookup miss and admin sign-in reports "not authorized".
+            return "signinklass"
+        }
         if (projectId.isNotEmpty() && projectId != AI_STUDIO_FIREBASE_PROJECT_ID) {
             return null
         }

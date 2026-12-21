@@ -179,10 +179,6 @@ actual suspend fun registerTeacherAccount(
     if (!jsIsOnline()) {
         return EmailPasswordLoginResult.Error(ErrorImageType.NO_INTERNET)
     }
-    val control = fetchRegistrationControlFromFirestore()
-    if (!control.teacherRegistrationEnabled) {
-        return EmailPasswordLoginResult.Error(ErrorImageType.SIGN_IN_DISABLED)
-    }
     val res = WebFirebaseBridge.createTeacherAccount(cleanEmail, password, cleanName)
         ?: return EmailPasswordLoginResult.Error(ErrorImageType.GENERAL_ERROR, "Firebase request timed out")
     if (!res.optBool("ok", false)) {
@@ -221,87 +217,31 @@ actual suspend fun signInWithEmailAndPasswordAccount(
             webAuthErrorMessage(res.optStr("error")),
         )
     }
-    val uid = res.optStr("uid")
     val displayName = res.optStr("name").trim()
 
-    var existing = fetchUserFromFirestore(cleanEmail)
-    if (existing == null) {
-        val control = fetchRegistrationControlFromFirestore()
-        if (!control.teacherRegistrationEnabled) {
-            WebFirebaseBridge.signOutGoogle()
-            return EmailPasswordLoginResult.Error(ErrorImageType.SIGN_IN_DISABLED)
-        }
-        val now = jsNowMillis().toLong()
-        val payload = jObj {
-            put("email", cleanEmail)
-            put("name", displayName.ifBlank { cleanEmail.substringBefore("@") })
-            put("provider", "teacher_account")
-            put("category", UserRole.TEACHER.name)
-            put("role", UserRole.TEACHER.name)
-            put("uid", uid)
-            put("registered_at", now)
-            put("updated_at", now)
-        }
-        val createRes = WebFirebaseBridge.setDoc("users", cleanEmail, payload, merge = false, writeAllDbs = false)
-        if (createRes.isFailure) {
-            WebFirebaseBridge.signOutGoogle()
-            return EmailPasswordLoginResult.Error(
-                ErrorImageType.GENERAL_ERROR,
-                createRes.exceptionOrNull()?.message ?: "শিক্ষক অ্যাকাউন্ট তৈরি করা যায়নি। আবার চেষ্টা করুন।",
-            )
-        }
-        existing = fetchUserFromFirestore(cleanEmail)
-    }
-
-    val category = existing?.category?.trim()?.uppercase().orEmpty()
-    if (category == UserRole.ADMIN.name) {
+    val existing = fetchUserFromFirestore(cleanEmail)
+    val adminStatus = getAdminStatusFromFirestore(cleanEmail)
+    if (existing == null || adminStatus != AdminStatus.APPROVED) {
         WebFirebaseBridge.signOutGoogle()
-        return EmailPasswordLoginResult.Error(
-            ErrorImageType.ROLE_MISMATCH,
-            "এডমিন অ্যাকাউন্টে ইমেইল/পাসওয়ার্ড দিয়ে সাইন-ইন করা যায় না। এডমিন বাটন থেকে Google Auth দিয়ে প্রবেশ করুন।",
-        )
-    }
-    if (category != UserRole.TEACHER.name) {
-        WebFirebaseBridge.signOutGoogle()
-        return EmailPasswordLoginResult.Error(
-            ErrorImageType.ROLE_MISMATCH,
-            "এই ইমেইলটি শুধুমাত্র শিক্ষক সাইন-ইনের জন্য প্রযোজ্য।",
-        )
-    }
-
-    // Bind the document to this Auth uid (legacy documents have none);
-    // rules reject it when a different uid is already recorded.
-    val bindPayload = jObj {
-        put("uid", uid)
-        put("updated_at", jsNowMillis().toLong())
-    }
-    val bindRes = WebFirebaseBridge.setDoc("users", cleanEmail, bindPayload, merge = true, writeAllDbs = false)
-    if (bindRes.isFailure &&
-        bindRes.exceptionOrNull()?.message?.let { it.contains("PERMISSION_DENIED") || it.contains("insufficient permissions", ignoreCase = true) } == true
-    ) {
-        WebFirebaseBridge.signOutGoogle()
-        return EmailPasswordLoginResult.Error(
-            ErrorImageType.ROLE_MISMATCH,
-            "এই শিক্ষক অ্যাকাউন্টটি অন্য একটি লগইনের সাথে যুক্ত। এডমিনের সাথে যোগাযোগ করুন।",
-        )
+        return EmailPasswordLoginResult.Error(ErrorImageType.ADMIN_NOT_AUTHORIZED)
     }
 
     clearLegacyPasswordPrefs(cleanEmail)
     val teacherDetails = RoleConfig.fetchAccountProfile(cleanEmail)
-    val finalName = existing?.name?.ifBlank { null }
+    val finalName = existing.name.ifBlank { null }
         ?: teacherDetails?.name?.ifBlank { null }
         ?: displayName.ifBlank { null }
         ?: cleanEmail.substringBefore("@")
     val finalPhoto = listOfNotNull(
-        existing?.photoUrl?.ifBlank { null },
+        existing.photoUrl?.ifBlank { null },
         teacherDetails?.photoUrl?.ifBlank { null },
     ).firstOrNull { it.startsWith("data:image") }
-        ?: existing?.photoUrl?.ifBlank { null }
+        ?: existing.photoUrl?.ifBlank { null }
         ?: teacherDetails?.photoUrl?.ifBlank { null }
 
-    saveLocalProfile(cleanEmail, finalName, finalPhoto, existing?.provider ?: "teacher_account", UserRole.TEACHER.name)
+    saveLocalProfile(cleanEmail, finalName, finalPhoto, existing.provider.ifBlank { "email" }, UserRole.ADMIN.name)
     return EmailPasswordLoginResult.Success(
-        role = UserRole.TEACHER,
+        role = UserRole.ADMIN,
         email = cleanEmail,
         name = finalName,
         photoUrl = finalPhoto,

@@ -54,7 +54,10 @@ function initFirebase() {
     auth = getAuth(firebaseApp);
     setPersistence(auth, browserLocalPersistence).catch(() => {});
 
-    const dbId = (cfg.databaseId || "").trim();
+    let dbId = (cfg.databaseId || "").trim();
+    if (cfg.projectId === "klassmpi" && (!dbId || dbId.startsWith("ai-studio"))) {
+      dbId = "signinklass";
+    }
     if (dbId && dbId !== "(default)") {
       try {
         firestoreInstances.push({

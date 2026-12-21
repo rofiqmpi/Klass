@@ -92,7 +92,8 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 
 sealed interface AppScreen {
-    data object Welcome : AppScreen
+    data class Welcome(val openLogin: Boolean = false) : AppScreen
+    data object SignUp : AppScreen
     data class RoleHome(
         val role: UserRole = UserRole.ADMIN,
         val email: String,
@@ -156,14 +157,14 @@ fun App(
                     )
                 } else {
                     clearUserSession()
-                    AppScreen.Welcome
+                    AppScreen.Welcome()
                 }
             } catch (_: Exception) {
-                AppScreen.Welcome
+                AppScreen.Welcome()
             }
         )
     }
-    val activeLanguage = if (currentScreen is AppScreen.Welcome) {
+    val activeLanguage = if (currentScreen is AppScreen.Welcome || currentScreen is AppScreen.SignUp) {
         AppLanguage.BENGALI
     } else {
         AppLanguage.ENGLISH
@@ -275,7 +276,7 @@ fun App(
                 val adminStatus = RoleConfig.getAdminStatusFromFirestore(session.email)
                 if (adminStatus == AdminStatus.DECLINED) {
                     clearUserSession()
-                    currentScreen = AppScreen.Welcome
+                    currentScreen = AppScreen.Welcome()
                 } else {
                     // Admin setup is only name + phone: prompt for the phone
                     // when a returning admin has not set one yet.
@@ -382,15 +383,39 @@ fun App(
         }
     }
 
+    fun launchEmailPasswordLogin(emailInput: String, passwordInput: String) {
+        isLoadingOverlay = true
+        coroutineScope.launch {
+            when (val res = RoleConfig.loginWithEmailPassword(emailInput, passwordInput)) {
+                is EmailPasswordLoginResult.Success -> {
+                    saveUserSession(
+                        UserSession(
+                            role = UserRole.ADMIN.name,
+                            email = res.email,
+                            name = res.name,
+                            photoUrl = res.photoUrl,
+                        )
+                    )
+                    triggerWelcomePush(res.name, "Klass")
+                    openAdminHome(res.email, res.name, res.photoUrl, showPasswordSetup = false)
+                }
+                is EmailPasswordLoginResult.Error -> {
+                    isLoadingOverlay = false
+                    showError(res.errorType, res.detail)
+                }
+            }
+        }
+    }
+
     fun signOutAndReturnToWelcome() {
         clearUserSession()
         cancelAllClassPushNotifications()
         onSignOutGoogle()
-        currentScreen = AppScreen.Welcome
+        currentScreen = AppScreen.Welcome()
     }
 
     fun navigateBackToWelcomeWithoutSignOut() {
-        currentScreen = AppScreen.Welcome
+        currentScreen = AppScreen.Welcome()
     }
 
     AppTheme(themeMode = themeMode) {
@@ -409,7 +434,7 @@ fun App(
                     transitionSpec = { minimalScreenTransform(targetState !is AppScreen.Welcome) },
                 ) { screen ->
                     when (screen) {
-                        AppScreen.Welcome -> {
+                        is AppScreen.Welcome -> {
                             CompositionLocalProvider(LocalAppLanguage provides AppLanguage.BENGALI) {
                                 WelcomeScreen(
                                     currentThemeMode = themeMode,
@@ -419,8 +444,57 @@ fun App(
                                     },
                                     currentLanguage = AppLanguage.BENGALI,
                                     onLanguageChange = {},
-                                    onSignInClick = { launchRoleSignIn(UserRole.ADMIN) },
+                                    initialLoginStage = screen.openLogin,
+                                    onGuestClick = { launchRoleSignIn(UserRole.ADMIN) },
+                                    onStudentClick = {},
+                                    onTeacherClick = { currentScreen = AppScreen.SignUp },
+                                    onAdminClick = { launchRoleSignIn(UserRole.ADMIN) },
+                                    onEmailPasswordLogin = { emailInput, passwordInput ->
+                                        launchEmailPasswordLogin(emailInput, passwordInput)
+                                    },
                                     onCloseApp = onCloseApp,
+                                )
+                            }
+                        }
+
+                        AppScreen.SignUp -> {
+                            CompositionLocalProvider(
+                                LocalAppLanguage provides AppLanguage.BENGALI,
+                                LocalKlassMinimal provides true,
+                            ) {
+                                TeacherSignUpScreen(
+                                    hindSiliguri = welcomeBengaliFont,
+                                    isDark = isDark,
+                                    onSubmit = { nameInput, emailInput, passwordInput, confirmPasswordInput ->
+                                        RoleConfig.signUpTeacher(
+                                            name = nameInput,
+                                            email = emailInput,
+                                            password = passwordInput,
+                                            confirmPassword = confirmPasswordInput,
+                                        )
+                                    },
+                                    onSuccess = { res ->
+                                        saveUserSession(
+                                            UserSession(
+                                                role = UserRole.ADMIN.name,
+                                                email = res.email,
+                                                name = res.name,
+                                                photoUrl = res.photoUrl,
+                                            )
+                                        )
+                                        triggerWelcomePush(res.name, "Klass")
+                                        isLoadingOverlay = true
+                                        openAdminHome(res.email, res.name, res.photoUrl, showPasswordSetup = false)
+                                    },
+                                    onAuthFailure = { errorType, detail ->
+                                        showError(errorType, detail)
+                                    },
+                                    onAlreadyHaveAccount = {
+                                        currentScreen = AppScreen.Welcome(openLogin = true)
+                                    },
+                                    onBackToWelcome = {
+                                        currentScreen = AppScreen.Welcome(openLogin = false)
+                                    },
                                 )
                             }
                         }
