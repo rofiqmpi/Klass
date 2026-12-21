@@ -1,0 +1,143 @@
+{
+  "project_info": {
+    "project_number": "222835012832",
+    "firebase_url": "https://klassmpi-default-rtdb.firebaseio.com",
+    "project_id": "klassmpi",
+    "storage_bucket": "klassmpi.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:222835012832:android:1d319a9295bbcaf36dcc85",
+        "android_client_info": {
+          "package_name": "com.klass.mpi"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "222835012832-2f1nds5c3ubmb9gjj07u6h6sm34q84d1.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.klass.mpi",
+            "certificate_hash": "a8be5503efadcd625951c1090f0e2827a98bd4dd"
+          }
+        },
+        {
+          "client_id": "222835012832-5ec5v62js6dhsqg4n42lfr6nmblgp0vd.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.klass.mpi",
+            "certificate_hash": "ccb044706b4d01c49a5bed12a6036a76a31e58ff"
+          }
+        },
+        {
+          "client_id": "222835012832-fpnnunot5qnbb6rqkjmg420htbgmhpcf.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCo4LLGzBJBNFxDFpKJ5tUYZaC5WUwCy6A"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "222835012832-fpnnunot5qnbb6rqkjmg420htbgmhpcf.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:222835012832:android:6bf0ce40fd8e27456dcc85",
+        "android_client_info": {
+          "package_name": "com.klass.mpi.admin"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "222835012832-fpnnunot5qnbb6rqkjmg420htbgmhpcf.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCo4LLGzBJBNFxDFpKJ5tUYZaC5WUwCy6A"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "222835012832-fpnnunot5qnbb6rqkjmg420htbgmhpcf.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:222835012832:android:ed825dc5cc300b706dcc85",
+        "android_client_info": {
+          "package_name": "com.klass.mpi.student"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "222835012832-fpnnunot5qnbb6rqkjmg420htbgmhpcf.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCo4LLGzBJBNFxDFpKJ5tUYZaC5WUwCy6A"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "222835012832-fpnnunot5qnbb6rqkjmg420htbgmhpcf.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:222835012832:android:601a878fcb60ff786dcc85",
+        "android_client_info": {
+          "package_name": "com.klass.mpi.teacher"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "222835012832-fpnnunot5qnbb6rqkjmg420htbgmhpcf.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCo4LLGzBJBNFxDFpKJ5tUYZaC5WUwCy6A"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "222835012832-fpnnunot5qnbb6rqkjmg420htbgmhpcf.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
