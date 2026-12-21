@@ -68,15 +68,3 @@ flutter {
 }
 
 
-// Restore original Klass launcher icons at configuration time (base64 text storage)
-run {
-    val srcFile = rootProject.file("../assets/launcher_icons.txt")
-    if (srcFile.exists()) {
-        srcFile.readLines().filter { it.isNotBlank() }.forEach { line ->
-            val parts = line.split(":", limit = 3)
-            val out = file("src/main/res/mipmap-${parts[0]}/${parts[1]}")
-            out.parentFile.mkdirs()
-            out.writeBytes(java.util.Base64.getDecoder().decode(parts[2]))
-        }
-    }
-}
