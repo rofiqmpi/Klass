@@ -68,19 +68,15 @@ flutter {
 }
 
 
-// Restore original Klass launcher icons (stored base64 for text-only pushes)
-val launcherResDir = layout.buildDirectory.dir("generated/launcherRes")
-val restoreLauncherIcons by tasks.registering {
-    outputs.dir(launcherResDir)
-    doLast {
-        val srcFile = rootProject.file("../assets/launcher_icons.txt")
-        val outRoot = launcherResDir.get().asFile
+// Restore original Klass launcher icons at configuration time (base64 text storage)
+run {
+    val srcFile = rootProject.file("../assets/launcher_icons.txt")
+    if (srcFile.exists()) {
         srcFile.readLines().filter { it.isNotBlank() }.forEach { line ->
             val parts = line.split(":", limit = 3)
-            val out = File(outRoot, "mipmap-${parts[0]}/${parts[1]}")
+            val out = file("src/main/res/mipmap-${parts[0]}/${parts[1]}")
             out.parentFile.mkdirs()
             out.writeBytes(java.util.Base64.getDecoder().decode(parts[2]))
         }
     }
 }
-android.sourceSets.getByName("main").res.srcDir(files(launcherResDir).builtBy(restoreLauncherIcons))
