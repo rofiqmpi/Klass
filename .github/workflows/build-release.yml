@@ -67,7 +67,7 @@ jobs:
           if [ -d test ]; then
             flutter test
           else
-            echo "No test directory; skipping flutter test."
+            echo "No test directory; skipping tests."
           fi
 
       - name: Restore google-services.json
@@ -94,37 +94,58 @@ jobs:
               echo "storeFile=$RUNNER_TEMP/klass-release.jks"
             } > android/key.properties
           else
-            echo "No keystore secret; release build will use debug signing."
+            echo "No keystore secret; the release APK will use debug signing."
           fi
 
-      - name: Build release APK
-        run: flutter build apk --release
+      - name: Build release APKs (split per ABI)
+        run: flutter build apk --release --split-per-abi --obfuscate --split-debug-info=build/debug-info --tree-shake-icons --target-platform android-arm,android-arm64
 
-      - name: Prepare APK
+      - name: Prepare APKs with clear names
         run: |
           mkdir -p dist
-          cp build/app/outputs/flutter-apk/app-release.apk "dist/klass-v${VERSION}.apk"
-          ls -lh dist
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "dist/klass-v${VERSION}-arm64-v8a.apk"
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk "dist/klass-v${VERSION}-armeabi-v7a.apk"
+          ls -lh dist/
+          {
+            echo "### APK sizes"
+            echo ""
+            for f in "dist/klass-v${VERSION}-arm64-v8a.apk" "dist/klass-v${VERSION}-armeabi-v7a.apk"; do
+              echo "- $(basename "$f"): $(stat -c%s "$f") bytes"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove old universal APK asset from this release (if any)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete-asset "v${VERSION}" "klass-v${VERSION}.apk" --yes || true
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ env.VERSION }}
           name: Klass v${{ env.VERSION }}
-          body: |
-            Klass v${{ env.VERSION }} (Flutter)
-
-            Release APK attached below.
-          files: dist/klass-v${{ env.VERSION }}.apk
+          files: |
+            dist/klass-v${{ env.VERSION }}-arm64-v8a.apk
+            dist/klass-v${{ env.VERSION }}-armeabi-v7a.apk
           fail_on_unmatched_files: true
+          body: |
+            ## Klass v${{ env.VERSION }}
+
+            Download the APK for your phone:
+
+            - **klass-v${{ env.VERSION }}-arm64-v8a.apk** - for most modern Android phones (64-bit, arm64-v8a)
+            - **klass-v${{ env.VERSION }}-armeabi-v7a.apk** - for older 32-bit Android phones (armeabi-v7a)
+
+            **Install:** download the APK, open it, and allow "Install unknown apps" if Android asks.
 
       - name: Delete older releases (keep latest)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release list --limit 100 --json tagName --jq '.[].tagName' | while read -r tag; do
-            if [ -n "$tag" ] && [ "$tag" != "v${VERSION}" ]; then
-              echo "Deleting older release $tag"
+          gh release list --limit 100 --json tagName -q '.[].tagName' | while read -r tag; do
+            if [ "$tag" != "v${VERSION}" ]; then
+              echo "Deleting old release $tag"
               gh release delete "$tag" --yes --cleanup-tag || true
             fi
           done
