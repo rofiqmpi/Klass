@@ -65,9 +65,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
@@ -288,32 +286,13 @@ fun WelcomeScreen(
             Image(
                 painter = painterResource(targetRes),
                 contentDescription = "Welcome Background".localized(),
-                modifier = if (isWebPlatform) {
-                    Modifier.fillMaxSize().blur(8.dp)
-                } else {
-                    Modifier.fillMaxSize()
-                },
+                // Web renders exactly like Android: sharp background, no blur.
+                modifier = Modifier.fillMaxSize(),
                 contentScale = if (useWideBackgrounds) ContentScale.Crop else ContentScale.FillBounds,
-                alpha = if (isWebPlatform) 0.85f else 1f,
+                alpha = 1f,
             )
         }
 
-        // Web-only scrim over the photo background: keeps foreground text readable.
-        if (isWebPlatform) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                MaterialTheme.colorScheme.background.copy(alpha = 0.28f),
-                                MaterialTheme.colorScheme.background.copy(alpha = 0.10f),
-                                MaterialTheme.colorScheme.background.copy(alpha = 0.38f),
-                            ),
-                        ),
-                    ),
-            )
-        }
 
         // Background Backdrop for collapsing theme menu when clicking outside
         if (isThemeExpanded) {
@@ -336,7 +315,7 @@ fun WelcomeScreen(
                 .fillMaxWidth()
                 .statusBarsPadding()
                 .padding(horizontal = 24.dp)
-                .padding(top = if (isWebPlatform) 18.dp else 44.dp),
+                .padding(top = 44.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // 3D Circular Logo
@@ -405,7 +384,7 @@ fun WelcomeScreen(
                             text = AppStrings.quote(currentLanguage),
                             style = MaterialTheme.typography.bodyMedium,
                             fontSize = 20.sp,
-                            fontWeight = if (isWebPlatform) FontWeight.SemiBold else FontWeight.ExtraLight,
+                            fontWeight = FontWeight.ExtraLight,
                             fontFamily = hindSiliguri,
                             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.88f),
                             textAlign = TextAlign.Center,
