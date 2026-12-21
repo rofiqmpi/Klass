@@ -10,7 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 
-const appVersion = '2.0.2';
+const appVersion = '2.0.3';
 FirebaseFirestore get db => FirebaseFirestore.instanceFor(
     app: Firebase.app(), databaseId: 'signinklass');
 
