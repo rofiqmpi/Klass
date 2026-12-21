@@ -74,8 +74,6 @@ fun ProfileScreen(
     var phone by remember(cleanEmail) { mutableStateOf("") }
     var isLoading by remember(cleanEmail) { mutableStateOf(cleanEmail.isNotBlank()) }
     var isSaving by remember { mutableStateOf(false) }
-    var showPasswordDialog by remember { mutableStateOf(false) }
-    var hasPassword by remember(cleanEmail) { mutableStateOf(false) }
 
     val launchPhotoPicker = rememberPhotoPickerLauncher { pickedUri ->
         if (pickedUri.isNotBlank()) {
@@ -97,9 +95,6 @@ fun ProfileScreen(
                 department = RoutineRules.normalizeDepartmentShort(profile.department)
                 if (profile.shift.isNotBlank()) shift = RoutineRules.normalizeShift(profile.shift)
                 phone = profile.phone
-            }
-            if (role == UserRole.TEACHER) {
-                hasPassword = RoleConfig.hasPasswordSet(cleanEmail)
             }
         } finally {
             isLoading = false
@@ -289,199 +284,7 @@ fun ProfileScreen(
                     Text("My preferences", fontFamily = hindSiliguri)
                 }
             }
-            if (role == UserRole.TEACHER && cleanEmail.isNotBlank()) {
-                TextButton(onClick = { showPasswordDialog = true }) {
-                    Text(
-                        if (hasPassword) "Change password" else "Set password",
-                        fontFamily = hindSiliguri,
-                    )
-                }
-            }
         }
     }
 
-    if (showPasswordDialog && role == UserRole.TEACHER && cleanEmail.isNotBlank()) {
-        LoginPasswordSetupDialog(
-            email = cleanEmail,
-            hasExistingPassword = hasPassword,
-            isOnboardingPrompt = false,
-            isDark = isDark,
-            hindSiliguri = hindSiliguri,
-            onSuccess = {
-                showPasswordDialog = false
-                hasPassword = true
-            },
-            onDismiss = { showPasswordDialog = false },
-        )
-    }
-}
-
-/** Set / change the teacher email-login password. */
-@Composable
-internal fun LoginPasswordSetupDialog(
-    email: String,
-    hasExistingPassword: Boolean,
-    isOnboardingPrompt: Boolean,
-    isDark: Boolean,
-    hindSiliguri: FontFamily,
-    onSuccess: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val scope = rememberCoroutineScope()
-    var currentPassword by remember { mutableStateOf("") }
-    var newPassword by remember { mutableStateOf("") }
-    var confirmPassword by remember { mutableStateOf("") }
-    var showPasswords by remember { mutableStateOf(false) }
-    var errorMsg by remember { mutableStateOf<String?>(null) }
-    var isSaving by remember { mutableStateOf(false) }
-    val strength = remember(newPassword, email) {
-        evaluatePasswordStrength(newPassword, email)
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .testTag("password_setup_dialog"),
-    ) {
-        MinimalScreenColumn {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 16.dp),
-            ) {
-                Text(
-                    text = if (hasExistingPassword) "Change password" else "Set password",
-                    fontFamily = hindSiliguri,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                if (hasExistingPassword) {
-                    OutlinedTextField(
-                        value = currentPassword,
-                        onValueChange = {
-                            currentPassword = it
-                            errorMsg = null
-                        },
-                        singleLine = true,
-                        enabled = !isSaving,
-                        label = { Text("Current password", fontFamily = hindSiliguri) },
-                        visualTransformation = if (showPasswords) {
-                            VisualTransformation.None
-                        } else {
-                            PasswordVisualTransformation()
-                        },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("password_setup_current_input"),
-                    )
-                }
-                OutlinedTextField(
-                    value = newPassword,
-                    onValueChange = {
-                        newPassword = it
-                        errorMsg = null
-                    },
-                    singleLine = true,
-                    enabled = !isSaving,
-                    label = { Text("New password", fontFamily = hindSiliguri) },
-                    visualTransformation = if (showPasswords) {
-                        VisualTransformation.None
-                    } else {
-                        PasswordVisualTransformation()
-                    },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("password_setup_new_input"),
-                )
-                if (newPassword.isNotEmpty()) {
-                    Text(
-                        text = when (strength.level) {
-                            PasswordStrengthLevel.EMPTY -> ""
-                            PasswordStrengthLevel.WEAK -> "Weak"
-                            PasswordStrengthLevel.FAIR -> "Fair"
-                            PasswordStrengthLevel.GOOD -> "Good"
-                            PasswordStrengthLevel.STRONG -> "Strong"
-                        },
-                        fontFamily = hindSiliguri,
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                OutlinedTextField(
-                    value = confirmPassword,
-                    onValueChange = {
-                        confirmPassword = it
-                        errorMsg = null
-                    },
-                    singleLine = true,
-                    enabled = !isSaving,
-                    label = { Text("Confirm password", fontFamily = hindSiliguri) },
-                    visualTransformation = if (showPasswords) {
-                        VisualTransformation.None
-                    } else {
-                        PasswordVisualTransformation()
-                    },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("password_setup_confirm_input"),
-                )
-                TextButton(onClick = { showPasswords = !showPasswords }) {
-                    Text(
-                        if (showPasswords) "Hide passwords" else "Show passwords",
-                        fontFamily = hindSiliguri,
-                    )
-                }
-                errorMsg?.let { message ->
-                    Text(
-                        text = message,
-                        fontFamily = hindSiliguri,
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-                Button(
-                    enabled = !isSaving &&
-                        (!hasExistingPassword || currentPassword.isNotBlank()) &&
-                        validateLoginPassword(newPassword, confirmPassword, email) == null,
-                    onClick = {
-                        val validation = validateLoginPassword(newPassword, confirmPassword, email)
-                        if (validation != null) {
-                            errorMsg = validation
-                            return@Button
-                        }
-                        isSaving = true
-                        scope.launch {
-                            val result = RoleConfig.saveLoginPassword(
-                                email = email,
-                                newPassword = newPassword,
-                                currentPassword = if (hasExistingPassword) currentPassword else null,
-                            )
-                            isSaving = false
-                            if (result.isSuccess) {
-                                showToast("Password saved")
-                                onSuccess()
-                            } else {
-                                errorMsg = result.exceptionOrNull()?.message
-                                    ?.takeIf { it.isNotBlank() }
-                                    ?: "Could not save password"
-                            }
-                        }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("password_setup_save_button"),
-                ) {
-                    Text(if (isSaving) "Saving..." else "Save", fontFamily = hindSiliguri)
-                }
-                TextButton(onClick = onDismiss, enabled = !isSaving) {
-                    Text("Cancel", fontFamily = hindSiliguri)
-                }
-            }
-        }
-    }
 }

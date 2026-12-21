@@ -1,13 +1,13 @@
 package com.mpi.klass
 
 /**
- * Local-only student setup.
+ * A student's four class selections (department, semester, shift, section).
  *
- * Students do NOT sign in and have no account: tapping "Student" goes straight
- * to a four-selection setup (department, semester, shift, group). Those four
- * values live ONLY on this device — they are never sent to Firestore and no
- * Firebase Auth account is created for a student. No other student
- * information is collected anywhere in the app.
+ * Students sign in exactly like teachers (Google or email link, no
+ * password); these four values are the only student information collected.
+ * They are stored on the student's `users` document (see
+ * [saveStudentClassSelectionsInFirestore]) and mirrored on this device so
+ * the routine home restores instantly and works offline.
  */
 data class StudentLocalSetup(
     val department: String = "",
@@ -24,7 +24,7 @@ data class StudentLocalSetup(
             section.isNotBlank()
 }
 
-/** Persist the student's four selections on this device only. */
+/** Persist the student's four selections on this device. */
 expect fun saveStudentLocalSetup(setup: StudentLocalSetup)
 
 /** Read the student's locally stored four selections, or null if none. */
