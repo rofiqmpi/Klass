@@ -473,6 +473,7 @@ class MainActivity : ComponentActivity() {
 
                 clearReleasePromptCooldown()
 
+                notifyUpdateAvailableOnce(release.version)
                 if (manual || updateUiState is InAppUpdateUiState.Hidden) {
                     updateUiState = InAppUpdateUiState.Available(
                         release = release,
@@ -483,6 +484,19 @@ class MainActivity : ComponentActivity() {
                 isCheckingUpdate = false
             }
         }
+    }
+
+    private fun notifyUpdateAvailableOnce(version: String) {
+        val prefs = getSharedPreferences("klass_update", Context.MODE_PRIVATE)
+        if (prefs.getString("notified_version", "") == version) return
+        prefs.edit().putString("notified_version", version).apply()
+        postSystemNotification(
+            context = this,
+            notificationId = 9101,
+            channelId = CHANNEL_ANNOUNCEMENTS,
+            title = "Klass update available",
+            body = "Version $version is ready. Open Klass to update.",
+        )
     }
 
     private fun beginUpdateInstall(release: RemoteReleaseInfo) {

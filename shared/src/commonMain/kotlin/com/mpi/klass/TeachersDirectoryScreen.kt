@@ -5,7 +5,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -22,8 +25,8 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
 /**
- * Teachers — one plain list. Teachers add and update their own information;
- * this screen only shows it (admin may remove a teacher record).
+ * Teachers — managed here: add a teacher, edit their information and
+ * preferred subjects, or remove the record. Teachers never sign in.
  */
 @Composable
 fun TeachersDirectoryScreen(
@@ -41,9 +44,15 @@ fun TeachersDirectoryScreen(
     var dept by remember { mutableStateOf("All") }
     var expandedEmail by remember { mutableStateOf<String?>(null) }
     var teacherToDelete by remember { mutableStateOf<TeacherDirectoryItem?>(null) }
+    var editingTeacher by remember { mutableStateOf<TeacherDirectoryItem?>(null) }
+    var showAddTeacher by remember { mutableStateOf(false) }
+    var newTeacherName by remember { mutableStateOf("") }
+    var newTeacherEmail by remember { mutableStateOf("") }
+    var isAdding by remember { mutableStateOf(false) }
     var isDeleting by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
+    var reloadKey by remember { mutableStateOf(0) }
+    LaunchedEffect(reloadKey) {
         isLoading = true
         try {
             teachers = RoleConfig.fetchLoggedInTeachers()
@@ -73,6 +82,35 @@ fun TeachersDirectoryScreen(
         BtebBooksCatalog.books.associate { it.subjectCode.trim() to it.title }
     }
 
+    editingTeacher?.let { teacher ->
+        Column(modifier = Modifier.fillMaxSize()) {
+            Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                TextButton(onClick = { editingTeacher = null; reloadKey++ }) {
+                    Text("← Teachers", fontFamily = hindSiliguri)
+                }
+                Text(
+                    teacher.name.ifBlank { teacher.email },
+                    fontFamily = hindSiliguri,
+                    modifier = Modifier.padding(top = 10.dp),
+                )
+            }
+            MyPreferencesScreen(
+                email = teacher.email,
+                userName = teacher.name,
+                isDark = isDark,
+                hindSiliguri = hindSiliguri,
+                onSaved = { pref ->
+                    scope.launch {
+                        RoleConfig.saveTeacherProfile(pref.email, pref.name, null)
+                        editingTeacher = null
+                        reloadKey++
+                    }
+                },
+            )
+        }
+        return
+    }
+
     MinimalScreenColumn(topContentPadding = topContentPadding) {
         MinimalSearchField(
             query = query,
@@ -81,6 +119,12 @@ fun TeachersDirectoryScreen(
             hindSiliguri = hindSiliguri,
             testTag = "teachers_search_input",
         )
+        if (canEdit) {
+            Button(
+                onClick = { showAddTeacher = true },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            ) { Text("Add teacher", fontFamily = hindSiliguri) }
+        }
         MinimalChipRow(
             labels = listOf("All") + RoutineRules.ALL_TEACHER_DEPARTMENTS,
             selected = dept,
@@ -132,17 +176,79 @@ fun TeachersDirectoryScreen(
                             },
                         )
                         if (expanded && canEdit) {
-                            TextButton(
-                                onClick = { teacherToDelete = teacher },
-                                modifier = Modifier.padding(start = 52.dp),
-                            ) {
-                                Text("Remove teacher", fontFamily = hindSiliguri)
+                            Row(modifier = Modifier.padding(start = 52.dp)) {
+                                TextButton(onClick = { editingTeacher = teacher }) {
+                                    Text("Edit information", fontFamily = hindSiliguri)
+                                }
+                                TextButton(onClick = { teacherToDelete = teacher }) {
+                                    Text("Remove teacher", fontFamily = hindSiliguri)
+                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
+
+    if (showAddTeacher) {
+        AlertDialog(
+            onDismissRequest = { if (!isAdding) showAddTeacher = false },
+            title = { Text("Add teacher", fontFamily = hindSiliguri) },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = newTeacherName,
+                        onValueChange = { newTeacherName = it },
+                        label = { Text("Name", fontFamily = hindSiliguri) },
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = newTeacherEmail,
+                        onValueChange = { newTeacherEmail = it },
+                        label = { Text("Email (record id)", fontFamily = hindSiliguri) },
+                        singleLine = true,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !isAdding && newTeacherName.isNotBlank() &&
+                        newTeacherEmail.contains("@"),
+                    onClick = {
+                        scope.launch {
+                            isAdding = true
+                            try {
+                                val email = newTeacherEmail.trim().lowercase()
+                                val result = RoleConfig.saveTeacherProfile(
+                                    email, newTeacherName.trim(), null,
+                                )
+                                if (result.isSuccess) {
+                                    showAddTeacher = false
+                                    editingTeacher = TeacherDirectoryItem(
+                                        email = email,
+                                        name = newTeacherName.trim(),
+                                    )
+                                    newTeacherName = ""
+                                    newTeacherEmail = ""
+                                } else {
+                                    showToast("Could not add teacher")
+                                }
+                            } finally {
+                                isAdding = false
+                            }
+                        }
+                    },
+                ) { Text("Add", fontFamily = hindSiliguri) }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showAddTeacher = false },
+                    enabled = !isAdding,
+                ) { Text("Cancel", fontFamily = hindSiliguri) }
+            },
+        )
     }
 
     teacherToDelete?.let { target ->

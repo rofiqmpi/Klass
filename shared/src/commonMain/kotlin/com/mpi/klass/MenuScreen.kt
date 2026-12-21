@@ -128,17 +128,6 @@ fun MenuScreen(
                     )
                 )
             }
-            if (role == UserRole.TEACHER) {
-                add(
-                    MenuTileSpec(
-                        id = "teacher_prefs",
-                        title = "My Preferences",
-                        icon = GraduationCapIcon,
-                        accent = KlassFeaturePalette.routine(isDark),
-                        onClick = onTeacherPreferencesClick,
-                    )
-                )
-            }
             add(
                 MenuTileSpec(
                     id = "subjects",
@@ -177,17 +166,7 @@ fun MenuScreen(
                     onClick = onNoticeClick,
                 )
             )
-            if (role == UserRole.STUDENT) {
-                add(
-                    MenuTileSpec(
-                        id = "student_class",
-                        title = "My Class",
-                        icon = GraduationCapIcon,
-                        accent = KlassFeaturePalette.routine(isDark),
-                        onClick = onStudentClassClick,
-                    )
-                )
-            } else if (role != null) {
+            if (role != null) {
                 add(
                     MenuTileSpec(
                         id = "profile",
@@ -590,77 +569,29 @@ fun AdminSettingsScreen(
     hindSiliguri: FontFamily,
     onBack: () -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
-    var config by remember { mutableStateOf(RegistrationControlConfig()) }
-    var isLoading by remember { mutableStateOf(true) }
-    var isUpdating by remember { mutableStateOf(false) }
-
-    LaunchedEffect(Unit) {
-        try {
-            config = RoleConfig.fetchRegistrationControl()
-        } finally {
-            isLoading = false
-        }
-    }
-
-    fun update(updated: RegistrationControlConfig) {
-        config = updated
-        isUpdating = true
-        scope.launch {
-            try {
-                val result = RoleConfig.saveRegistrationControl(updated)
-                if (result.isFailure) {
-                    showToast("Could not save settings")
-                }
-            } finally {
-                isUpdating = false
-            }
-        }
-    }
-
     MinimalFullScreenSheet(
         title = "Settings",
-        subtitle = "Registration",
+        subtitle = "Klass",
         levelLabel = "Menu",
         icon = ShieldIcon,
         accent = KlassFeaturePalette.routine(isDark).primary,
         isDark = isDark,
         hindSiliguri = hindSiliguri,
         onDismiss = onBack,
-        closeTestTag = "admin_settings_back_button",
+        closeTestTag = "settings_back_button",
     ) {
-        if (isLoading) {
-            MinimalLoading()
-        } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                RegistrationToggleRow(
-                    title = "Teacher registration",
-                    checked = config.teacherRegistrationEnabled,
-                    enabled = !isUpdating,
-                    hindSiliguri = hindSiliguri,
-                    testTag = "teacher_registration_toggle",
-                    onToggle = { update(config.copy(teacherRegistrationEnabled = it)) },
-                )
-                RegistrationToggleRow(
-                    title = "Admin registration",
-                    checked = config.adminRegistrationEnabled,
-                    enabled = !isUpdating,
-                    hindSiliguri = hindSiliguri,
-                    testTag = "admin_registration_toggle",
-                    onToggle = { update(config.copy(adminRegistrationEnabled = it)) },
-                )
-                Text(
-                    text = "Login always stays open for existing accounts.",
-                    fontFamily = hindSiliguri,
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                )
-            }
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        ) {
+            Text(
+                text = "This app is for the authorized account only. Subjects stay fixed from the BTEB list; rooms, labs, teachers and routines are managed here.",
+                fontFamily = hindSiliguri,
+                fontSize = 14.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

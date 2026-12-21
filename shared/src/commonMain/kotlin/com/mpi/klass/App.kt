@@ -92,8 +92,7 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 
 sealed interface AppScreen {
-    data class Welcome(val openLogin: Boolean = false) : AppScreen
-    data object TeacherSignUp : AppScreen
+    data object Welcome : AppScreen
     data class RoleHome(
         val role: UserRole = UserRole.ADMIN,
         val email: String,
@@ -102,8 +101,6 @@ sealed interface AppScreen {
         // Initial tab to show on entry ("home" or "profile")
         val initialTab: String = "home",
         val showPasswordSetupOnEntry: Boolean = false,
-        /** Guest: limited Home (Subjects, Rooms, Notice, Appearance). */
-        val isGuest: Boolean = false,
     ) : AppScreen
     data class ProfileSetup(
         val role: UserRole,
@@ -111,10 +108,7 @@ sealed interface AppScreen {
         val name: String,
         val photoUrl: String?,
         val profile: AccountProfile,
-        val studentSetup: StudentLocalSetup? = null,
         val showPasswordSetupOnEntry: Boolean = false,
-        /** No-auth student setup: only the four routine selections, saved on-device. */
-        val localStudentSetup: Boolean = false,
     ) : AppScreen
 }
 
@@ -150,42 +144,26 @@ fun App(
     }
 
     var currentScreen by remember {
-        mutableStateOf(
+        mutableStateOf<AppScreen>(
             try {
                 val session = loadUserSession()
-                when {
-                    session == null || session.role.trim().uppercase() == "GUEST" -> {
-                        // No signed-in session: a locally stored student setup
-                        // (department / semester / shift / group) restores the
-                        // student home directly — students never sign in.
-                        val localStudent = loadStudentLocalSetup()
-                        if (localStudent != null && localStudent.isComplete) {
-                            AppScreen.RoleHome(
-                                role = UserRole.STUDENT,
-                                email = "",
-                                name = "শিক্ষার্থী",
-                                photoUrl = null,
-                            )
-                        } else {
-                            clearUserSession()
-                            AppScreen.Welcome()
-                        }
-                    }
-                    else -> {
-                        AppScreen.RoleHome(
-                            role = UserRole.fromRaw(session.role) ?: UserRole.STUDENT,
-                            email = session.email,
-                            name = session.name,
-                            photoUrl = session.photoUrl,
-                        )
-                    }
+                if (session != null && session.role.trim().uppercase() == UserRole.ADMIN.name) {
+                    AppScreen.RoleHome(
+                        role = UserRole.ADMIN,
+                        email = session.email,
+                        name = session.name,
+                        photoUrl = session.photoUrl,
+                    )
+                } else {
+                    clearUserSession()
+                    AppScreen.Welcome
                 }
             } catch (_: Exception) {
-                AppScreen.Welcome()
+                AppScreen.Welcome
             }
         )
     }
-    val activeLanguage = if (currentScreen is AppScreen.Welcome || currentScreen is AppScreen.TeacherSignUp) {
+    val activeLanguage = if (currentScreen is AppScreen.Welcome) {
         AppLanguage.BENGALI
     } else {
         AppLanguage.ENGLISH
@@ -270,54 +248,12 @@ fun App(
     }
 
     fun openAuthenticatedScreen(
-        role: UserRole,
         email: String,
         name: String,
         photoUrl: String?,
         showPasswordSetup: Boolean,
     ) {
-        // Admins need only name + phone on top of their auth email: if the
-        // phone is missing, route them to the short admin setup instead.
-        if (role == UserRole.ADMIN) {
-            openAdminHome(email, name, photoUrl, showPasswordSetup)
-            return
-        }
-        coroutineScope.launch {
-            val profile = RoleConfig.fetchAccountProfile(email)
-            if (profile?.profileSetupComplete != true) {
-                val setupProfile = profile ?: AccountProfile(
-                    email = email.trim().lowercase(),
-                    name = name,
-                    photoUrl = photoUrl,
-                    profileSetupComplete = false,
-                )
-                currentScreen = AppScreen.ProfileSetup(
-                    role = role,
-                    email = email,
-                    name = setupProfile.name.ifBlank { name },
-                    photoUrl = setupProfile.photoUrl ?: photoUrl,
-                    profile = setupProfile,
-                    showPasswordSetupOnEntry = showPasswordSetup,
-                    // Students never authenticate: an incomplete student goes
-                    // through the short four-selection setup instead of the
-                    // full profile wizard.
-                    studentSetup = if (role == UserRole.STUDENT) loadStudentLocalSetup() else null,
-                    localStudentSetup = role == UserRole.STUDENT,
-                )
-                isLoadingOverlay = false
-                return@launch
-            }
-
-            currentScreen = AppScreen.RoleHome(
-                role = role,
-                email = email,
-                name = name,
-                photoUrl = photoUrl,
-                initialTab = "home",
-                showPasswordSetupOnEntry = showPasswordSetup,
-            )
-            isLoadingOverlay = false
-        }
+        openAdminHome(email, name, photoUrl, showPasswordSetup)
     }
 
     // Verify saved session & initialize online dynamic language dictionary on startup
@@ -327,31 +263,8 @@ fun App(
             AppStrings.initializeOnlineDictionary()
         }
         val session = loadUserSession()
-        if (session == null || session.role.trim().uppercase() == "GUEST") {
+        if (session == null || session.role.trim().uppercase() != UserRole.ADMIN.name) {
             return@LaunchedEffect
-        }
-        val sessionRole = UserRole.fromRaw(session.role) ?: UserRole.STUDENT
-        if (sessionRole != UserRole.ADMIN) {
-            val profile = RoleConfig.fetchAccountProfile(session.email)
-            if (profile?.profileSetupComplete != true) {
-                val setupProfile = profile ?: AccountProfile(
-                    email = session.email.trim().lowercase(),
-                    name = session.name,
-                    photoUrl = session.photoUrl,
-                    profileSetupComplete = false,
-                )
-                currentScreen = AppScreen.ProfileSetup(
-                    role = sessionRole,
-                    email = session.email,
-                    name = setupProfile.name.ifBlank { session.name },
-                    photoUrl = setupProfile.photoUrl ?: session.photoUrl,
-                    profile = setupProfile,
-                    // Students never authenticate: the short four-selection
-                    // setup, not the full profile wizard.
-                    studentSetup = if (sessionRole == UserRole.STUDENT) loadStudentLocalSetup() else null,
-                    localStudentSetup = sessionRole == UserRole.STUDENT,
-                )
-            }
         }
         if (!hasNotificationPermission()) {
             requestNotificationPermission()
@@ -362,7 +275,7 @@ fun App(
                 val adminStatus = RoleConfig.getAdminStatusFromFirestore(session.email)
                 if (adminStatus == AdminStatus.DECLINED) {
                     clearUserSession()
-                    currentScreen = AppScreen.Welcome()
+                    currentScreen = AppScreen.Welcome
                 } else {
                     // Admin setup is only name + phone: prompt for the phone
                     // when a returning admin has not set one yet.
@@ -384,34 +297,6 @@ fun App(
                 }
             }
         } catch (_: Exception) {}
-    }
-
-    /**
-     * Student entry — no authentication at all. A student taps "Student" and
-     * goes straight to a short setup with only four selections (department,
-     * semester, shift, group), stored on this device only. A student who
-     * already completed the setup goes straight to their routine home.
-     */
-    fun launchStudentLocalSetup() {
-        val existing = loadStudentLocalSetup()
-        if (existing != null && existing.isComplete) {
-            currentScreen = AppScreen.RoleHome(
-                role = UserRole.STUDENT,
-                email = "",
-                name = "শিক্ষার্থী",
-                photoUrl = null,
-            )
-            return
-        }
-        currentScreen = AppScreen.ProfileSetup(
-            role = UserRole.STUDENT,
-            email = "",
-            name = "",
-            photoUrl = null,
-            profile = AccountProfile(),
-            studentSetup = existing,
-            localStudentSetup = true,
-        )
     }
 
     fun launchRoleSignIn(targetRole: UserRole) {
@@ -467,7 +352,7 @@ fun App(
                                 RoleConfig.saveAdminEmail(cleanEmail, userName, finalAdminPhoto)
                                 RoleConfig.saveUserProfile(cleanEmail, userName, finalAdminPhoto, "google", UserRole.ADMIN.name)
                                 saveUserSession(UserSession(role = UserRole.ADMIN.name, email = cleanEmail, name = userName, photoUrl = finalAdminPhoto))
-                                triggerWelcomePush(userName, "Admin")
+                                triggerWelcomePush(userName, "Klass")
                                 // Admin setup is only name + phone: if the
                                 // phone is missing, the short admin setup
                                 // runs first (openAdminHome clears the
@@ -497,69 +382,15 @@ fun App(
         }
     }
 
-    fun launchEmailPasswordLogin(emailInput: String, passwordInput: String) {
-        isLoadingOverlay = true
-        coroutineScope.launch {
-            when (val res = RoleConfig.loginWithEmailPassword(emailInput, passwordInput)) {
-                is EmailPasswordLoginResult.Success -> {
-                    saveUserSession(
-                        UserSession(
-                            role = res.role.name,
-                            email = res.email,
-                            name = res.name,
-                            photoUrl = res.photoUrl,
-                        )
-                    )
-                    triggerWelcomePush(res.name, "Teacher")
-                    openAuthenticatedScreen(
-                        role = res.role,
-                        email = res.email,
-                        name = res.name,
-                        photoUrl = res.photoUrl,
-                        showPasswordSetup = false,
-                    )
-                }
-                is EmailPasswordLoginResult.Error -> {
-                    isLoadingOverlay = false
-                    showError(res.errorType, res.detail)
-                }
-            }
-        }
-    }
-
-
-    fun launchGuestMode() {
-        isLoadingOverlay = true
-        coroutineScope.launch {
-            clearUserSession()
-            cancelAllClassPushNotifications()
-            triggerWelcomePush("Guest", "Guest")
-            currentScreen = AppScreen.RoleHome(
-                role = UserRole.STUDENT,
-                email = "",
-                name = "Guest",
-                photoUrl = null,
-                isGuest = true,
-            )
-            isLoadingOverlay = false
-        }
-    }
-
-
-
-    // Signing out is a purely local action; it must not require internet.
-    // A local student has no account: signing out also forgets the four
-    // locally stored selections, so the next student starts from setup.
     fun signOutAndReturnToWelcome() {
         clearUserSession()
-        clearStudentLocalSetup()
         cancelAllClassPushNotifications()
         onSignOutGoogle()
-        currentScreen = AppScreen.Welcome()
+        currentScreen = AppScreen.Welcome
     }
 
     fun navigateBackToWelcomeWithoutSignOut() {
-        currentScreen = AppScreen.Welcome()
+        currentScreen = AppScreen.Welcome
     }
 
     AppTheme(themeMode = themeMode) {
@@ -578,7 +409,7 @@ fun App(
                     transitionSpec = { minimalScreenTransform(targetState !is AppScreen.Welcome) },
                 ) { screen ->
                     when (screen) {
-                        is AppScreen.Welcome -> {
+                        AppScreen.Welcome -> {
                             CompositionLocalProvider(LocalAppLanguage provides AppLanguage.BENGALI) {
                                 WelcomeScreen(
                                     currentThemeMode = themeMode,
@@ -588,63 +419,8 @@ fun App(
                                     },
                                     currentLanguage = AppLanguage.BENGALI,
                                     onLanguageChange = {},
-                                    initialLoginStage = screen.openLogin,
-                                    onGuestClick = { launchGuestMode() },
-                                    onStudentClick = { launchStudentLocalSetup() },
-                                    onTeacherClick = { currentScreen = AppScreen.TeacherSignUp },
-                                    onAdminClick = { launchRoleSignIn(UserRole.ADMIN) },
-                                    onEmailPasswordLogin = { emailInput, passwordInput ->
-                                        launchEmailPasswordLogin(emailInput, passwordInput)
-                                    },
+                                    onSignInClick = { launchRoleSignIn(UserRole.ADMIN) },
                                     onCloseApp = onCloseApp,
-                                )
-                            }
-                        }
-
-                        AppScreen.TeacherSignUp -> {
-                            CompositionLocalProvider(
-                                LocalAppLanguage provides AppLanguage.BENGALI,
-                                LocalKlassMinimal provides true,
-                            ) {
-                                TeacherSignUpScreen(
-                                    hindSiliguri = welcomeBengaliFont,
-                                    isDark = isDark,
-                                    onSubmit = { nameInput, emailInput, passwordInput, confirmPasswordInput ->
-                                        RoleConfig.signUpTeacher(
-                                            name = nameInput,
-                                            email = emailInput,
-                                            password = passwordInput,
-                                            confirmPassword = confirmPasswordInput,
-                                        )
-                                    },
-                                    onSuccess = { res ->
-                                        saveUserSession(
-                                            UserSession(
-                                                role = res.role.name,
-                                                email = res.email,
-                                                name = res.name,
-                                                photoUrl = res.photoUrl,
-                                            )
-                                        )
-                                        triggerWelcomePush(res.name, "Teacher")
-                                        isLoadingOverlay = true
-                                        openAuthenticatedScreen(
-                                            role = res.role,
-                                            email = res.email,
-                                            name = res.name,
-                                            photoUrl = res.photoUrl,
-                                            showPasswordSetup = false,
-                                        )
-                                    },
-                                    onAuthFailure = { errorType, detail ->
-                                        showError(errorType, detail)
-                                    },
-                                    onAlreadyHaveAccount = {
-                                        currentScreen = AppScreen.Welcome(openLogin = true)
-                                    },
-                                    onBackToWelcome = {
-                                        currentScreen = AppScreen.Welcome(openLogin = false)
-                                    },
                                 )
                             }
                         }
@@ -657,13 +433,10 @@ fun App(
                                 ProfileSetupScreen(
                                     role = screen.role,
                                     initialProfile = screen.profile,
-                                    initialStudentSetup = screen.studentSetup,
                                     hindSiliguri = hindSiliguri,
                                     isDark = isDark,
-                                    localOnly = screen.localStudentSetup,
                                     onSaveAccount = { updatedProfile ->
-                                        val defaultProvider =
-                                            if (screen.role == UserRole.ADMIN) "google" else "teacher_account"
+                                        val defaultProvider = "google"
                                         val provider = RoleConfig.fetchUserProfile(screen.email)
                                             ?.provider?.ifBlank { defaultProvider } ?: defaultProvider
                                         val userResult = RoleConfig.saveUserProfile(
@@ -678,10 +451,6 @@ fun App(
                                         } else {
                                             RoleConfig.saveAccountProfile(updatedProfile)
                                         }
-                                    },
-                                    onSaveStudentSetup = { setup ->
-                                        // Four selections, on this device only.
-                                        saveStudentLocalSetup(setup)
                                     },
                                     onComplete = { completedProfile ->
                                         val completedName = completedProfile?.name
@@ -701,18 +470,9 @@ fun App(
                                         currentScreen = AppScreen.RoleHome(
                                             role = screen.role,
                                             email = screen.email,
-                                            name = completedName.ifBlank {
-                                                if (screen.localStudentSetup) "শিক্ষার্থী" else ""
-                                            },
+                                            name = completedName,
                                             photoUrl = completedPhoto,
-                                            initialTab = if (
-                                                !screen.localStudentSetup &&
-                                                screen.role == UserRole.TEACHER
-                                            ) {
-                                                "teacher_prefs"
-                                            } else {
-                                                "home"
-                                            },
+                                            initialTab = "home",
                                             showPasswordSetupOnEntry = screen.showPasswordSetupOnEntry,
                                         )
                                     },
@@ -738,23 +498,8 @@ fun App(
                                     onProfileUpdated = { newName, newPhotoUrl ->
                                         currentScreen = screen.copy(name = newName, photoUrl = newPhotoUrl)
                                     },
-                                    onEditStudentClass = { currentStudentSetup ->
-                                        // Student changes their class: same
-                                        // four-selection setup, pre-filled.
-                                        currentScreen = AppScreen.ProfileSetup(
-                                            role = UserRole.STUDENT,
-                                            email = screen.email,
-                                            name = screen.name,
-                                            photoUrl = screen.photoUrl,
-                                            profile = AccountProfile(),
-                                            studentSetup = currentStudentSetup
-                                                ?: loadStudentLocalSetup(),
-                                            localStudentSetup = true,
-                                        )
-                                    },
                                     initialTab = screen.initialTab,
                                     promptPasswordSetup = screen.showPasswordSetupOnEntry,
-                                    isGuest = screen.isGuest,
                                 )
                             }
                         }
@@ -820,7 +565,7 @@ fun App(
                             errorType = activeErrorType ?: lastErrorType,
                             errorDetail = lastErrorDetail,
                             isDark = isDark,
-                            fontFamily = if (currentScreen is AppScreen.Welcome || currentScreen is AppScreen.TeacherSignUp) welcomeBengaliFont else hindSiliguri,
+                            fontFamily = if (currentScreen is AppScreen.Welcome) welcomeBengaliFont else hindSiliguri,
                             onDismiss = {
                                 activeErrorType = null
                                 lastErrorDetail = null
@@ -832,7 +577,7 @@ fun App(
                 // Designed Floating Toast Overlay
                 AppToastHost(
                     isDark = isDark,
-                    hindSiliguri = if (currentScreen is AppScreen.Welcome || currentScreen is AppScreen.TeacherSignUp) welcomeBengaliFont else hindSiliguri,
+                    hindSiliguri = if (currentScreen is AppScreen.Welcome) welcomeBengaliFont else hindSiliguri,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .zIndex(120f),
@@ -971,10 +716,10 @@ fun ErrorImagePopup(
             "আপনার অনুরোধটি সম্পূর্ণ করা সম্ভব হয়নি। প্রবেশকৃত জিমেইল অ্যাকাউন্টে সমস্যা থাকতে পারে অথবা নেটওয়ার্ক ও সার্ভার সংযোগে বিলম্ব হচ্ছে।"
         }
         ErrorImageType.CONFIGURATION_ERROR -> "Firebase কনফিগারেশন চেক করুন। Google sign-in provider এবং নেটওয়ার্ক সেটিংস যাচাই করুন।"
-        ErrorImageType.SIGN_IN_DISABLED -> "এডমিন এই ধরনের সাইন ইন সাময়িকভাবে বন্ধ রেখেছেন। পরে আবার চেষ্টা করুন অথবা এডমিনের সাথে যোগাযোগ করুন।"
-        ErrorImageType.ADMIN_NOT_AUTHORIZED -> "এই অ্যাকাউন্টটি ডাটাবেসে অনুমোদিত এডমিন হিসেবে সংরক্ষিত নয়।"
-        ErrorImageType.ADMIN_REQUEST_PENDING -> "আপনার এডমিন অ্যাক্সেস এখনো অনুমোদিত (APPROVED) হয়নি।"
-        ErrorImageType.ADMIN_REQUEST_DECLINED -> "আপনার এডমিন অ্যাক্সেস অনুমোদন বাতিল বা প্রত্যাখ্যান করা হয়েছে।"
+        ErrorImageType.SIGN_IN_DISABLED -> "সাইন ইন সাময়িকভাবে বন্ধ আছে। পরে আবার চেষ্টা করুন।"
+        ErrorImageType.ADMIN_NOT_AUTHORIZED -> "এই অ্যাকাউন্টটি ডাটাবেসে অনুমোদিত হিসেবে সংরক্ষিত নয়।"
+        ErrorImageType.ADMIN_REQUEST_PENDING -> "আপনার অ্যাক্সেস এখনো অনুমোদিত (APPROVED) হয়নি।"
+        ErrorImageType.ADMIN_REQUEST_DECLINED -> "আপনার অ্যাক্সেস অনুমোদন বাতিল বা প্রত্যাখ্যান করা হয়েছে।"
         ErrorImageType.ROLE_MISMATCH -> errorDetail?.takeIf { it.isNotBlank() }
             ?: "এই ইমেইলটি ইতোমধ্যেই অন্য একটি ক্যাটাগরিতে নিবন্ধিত রয়েছে। এক ইমেইল দিয়ে একাধিক ক্যাটাগরিতে প্রবেশ করা সম্ভব নয়।"
     }
@@ -994,18 +739,18 @@ fun ErrorImagePopup(
             "পরিবর্তনের পর ওয়েব অ্যাপটি আবার build ও deploy করুন।",
         )
         ErrorImageType.SIGN_IN_DISABLED -> listOf(
-            "এডমিন এই রোলের সাইন ইন অনুমতি বন্ধ রেখেছেন।",
-            "এডমিনের সাথে যোগাযোগ করুন এবং সাইন ইন চালু করতে অনুরোধ করুন।",
+            "সাইন ইন অনুমতি বন্ধ আছে।",
+            "পরে আবার চেষ্টা করুন।",
         )
         ErrorImageType.ADMIN_NOT_AUTHORIZED -> listOf(
-            "Firebase Firestore-এর users কালেকশনে আপনার email ডকুমেন্ট হিসেবে category ADMIN এবং status APPROVED সহ আগে থেকে সংরক্ষিত থাকতে হবে।",
+            "Firebase Firestore-এর users কালেকশনে আপনার email অনুমোদিত হিসেবে আগে থেকে সংরক্ষিত থাকতে হবে।",
             "ডাটাবেসে অনুমোদিত Google ইমেইল দিয়ে পুনরায় চেষ্টা করুন।",
         )
         ErrorImageType.ADMIN_REQUEST_PENDING -> listOf(
             "Firebase Firestore-এর users কালেকশনে আপনার অ্যাকাউন্টের status = APPROVED নিশ্চিত করুন।",
         )
         ErrorImageType.ADMIN_REQUEST_DECLINED -> listOf(
-            "প্রয়োজনে বিদ্যমান অনুমোদিত এডমিনের সাথে কথা বলুন।",
+            "অনুমোদিত অ্যাকাউন্ট দিয়ে আবার চেষ্টা করুন।",
         )
         ErrorImageType.ROLE_MISMATCH -> listOf(
             "যে ক্যাটাগরিতে আপনার অ্যাকাউন্ট খোলা আছে, ঠিক সেই ক্যাটাগরি দিয়ে সাইন-ইন করুন।",

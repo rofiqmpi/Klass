@@ -116,24 +116,13 @@ import klass.shared.generated.resources.splash
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 
-private enum class WelcomeStage {
-    INITIAL,
-    ROLE_SELECTION,
-    EMAIL_LOGIN,
-}
-
 @Composable
 fun WelcomeScreen(
     currentThemeMode: ThemeMode = ThemeMode.DEFAULT,
     onThemeModeChange: (ThemeMode) -> Unit = {},
     currentLanguage: AppLanguage = AppLanguage.BENGALI,
     onLanguageChange: (AppLanguage) -> Unit = {},
-    initialLoginStage: Boolean = false,
-    onGuestClick: () -> Unit = {},
-    onStudentClick: () -> Unit = {},
-    onTeacherClick: () -> Unit = {},
-    onAdminClick: () -> Unit = {},
-    onEmailPasswordLogin: (email: String, password: String) -> Unit = { _, _ -> },
+    onSignInClick: () -> Unit = {},
     onCloseApp: () -> Unit = {},
 ) {
     val systemInDark = isSystemInDarkTheme()
@@ -166,11 +155,6 @@ fun WelcomeScreen(
     val supportBtnInteractionSource = remember { MutableInteractionSource() }
     val isSupportBtnPressed by supportBtnInteractionSource.collectIsPressedAsState()
 
-    val guestInteractionSource = remember { MutableInteractionSource() }
-    val isGuestPressed by guestInteractionSource.collectIsPressedAsState()
-    val isGuestHovered by guestInteractionSource.collectIsHoveredAsState()
-    val isGuestActive = isGuestPressed || isGuestHovered
-
     val startInteractionSource = remember { MutableInteractionSource() }
     val isStartPressed by startInteractionSource.collectIsPressedAsState()
 
@@ -183,35 +167,7 @@ fun WelcomeScreen(
     var isThemeExpanded by remember { mutableStateOf(value = false) }
     var showTermsDialog by remember { mutableStateOf(value = false) }
     var showSupportDialog by remember { mutableStateOf(value = false) }
-    var welcomeStage by remember(initialLoginStage) {
-        mutableStateOf(if (initialLoginStage) WelcomeStage.EMAIL_LOGIN else WelcomeStage.INITIAL)
-    }
-    val isLoginMode = welcomeStage == WelcomeStage.EMAIL_LOGIN
-    val activeBackgroundImage = if (isLoginMode) loginBackgroundImage else welcomeBackgroundImage
-    var emailText by remember { mutableStateOf("") }
-    var passwordText by remember { mutableStateOf("") }
-    var activeLoginField by remember { mutableStateOf<LoginInputField?>(null) }
-    val isCustomKeyboardVisible = isLoginMode && activeLoginField != null
-
-    LaunchedEffect(welcomeStage) {
-        if (welcomeStage != WelcomeStage.EMAIL_LOGIN) {
-            activeLoginField = null
-        }
-    }
-
-    fun submitEmailPasswordLogin() {
-        val cleanEmail = emailText.trim().lowercase()
-        if (cleanEmail.isBlank() || passwordText.isBlank()) {
-            showToast("অনুগ্রহ করে ইমেইল ও পাসওয়ার্ড লিখুন".localized(currentLanguage))
-            return
-        }
-        if (!cleanEmail.contains("@") || !cleanEmail.contains(".")) {
-            showToast("সঠিক ইমেইল ঠিকানা লিখুন".localized(currentLanguage))
-            return
-        }
-        activeLoginField = null
-        onEmailPasswordLogin(cleanEmail, passwordText)
-    }
+    val activeBackgroundImage = welcomeBackgroundImage
 
     var lastBackPressTime by remember { mutableStateOf(0L) }
 
@@ -220,8 +176,6 @@ fun WelcomeScreen(
             showTermsDialog -> showTermsDialog = false
             showSupportDialog -> showSupportDialog = false
             isThemeExpanded -> isThemeExpanded = false
-            isCustomKeyboardVisible -> activeLoginField = null
-            welcomeStage != WelcomeStage.INITIAL -> welcomeStage = WelcomeStage.INITIAL
             else -> {
                 val now = getCurrentTimeMillis()
                 if (now - lastBackPressTime < 2000L) {
@@ -271,9 +225,6 @@ fun WelcomeScreen(
                 indication = null,
             ) {
                 isThemeExpanded = false
-                if (isCustomKeyboardVisible) {
-                    activeLoginField = null
-                }
             },
     ) {
         // Fullscreen Background Image (crossfades smoothly between Welcome & Login backgrounds)
@@ -368,10 +319,10 @@ fun WelcomeScreen(
             contentAlignment = Alignment.BottomCenter,
         ) {
             AnimatedContent(
-                targetState = welcomeStage,
+                targetState = true,
                 label = "WelcomeStageTransition",
-            ) { stage ->
-                if (stage == WelcomeStage.INITIAL) {
+            ) { _ ->
+                if (true) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -514,7 +465,7 @@ fun WelcomeScreen(
                                     Button(
                                         onClick = {
                                             isThemeExpanded = false
-                                            welcomeStage = WelcomeStage.ROLE_SELECTION
+                                            onSignInClick()
                                         },
                                         interactionSource = startInteractionSource,
                                         modifier = Modifier
@@ -575,172 +526,6 @@ fun WelcomeScreen(
                                 showTermsDialog = !showTermsDialog
                             },
                         )
-                    }
-                } else {
-                    // Role Selection or Email+Password Login Layout
-                    val guestBtnColor = if (isGuestActive) {
-                        if (isDark) Color(0xFF38BDF8).copy(alpha = 0.30f) else Color(0xFF2563EB).copy(alpha = 0.22f)
-                    } else {
-                        if (isDark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.50f)
-                    }
-                    val guestContentColor = if (isGuestActive) {
-                        if (isDark) Color(0xFF38BDF8) else Color(0xFF1D4ED8)
-                    } else {
-                        if (isDark) Color(0xFFF8FAFC) else Color(0xFF0F172A)
-                    }
-
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        AnimatedVisibility(
-                            visible = true,
-                            enter = fadeIn(animationSpec = tween(350)) + slideInVertically(animationSpec = tween(350)) { it / 2 },
-                            exit = fadeOut(animationSpec = tween(350)) + slideOutVertically(animationSpec = tween(350)) { it / 2 },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            if (stage == WelcomeStage.EMAIL_LOGIN) {
-                                EmailLoginPanel(
-                                    isDark = isDark,
-                                    hindSiliguri = hindSiliguri,
-                                    buttonHorizontalPadding = buttonHorizontalPadding,
-                                    currentLanguage = currentLanguage,
-                                    emailText = emailText,
-                                    passwordText = passwordText,
-                                    activeField = activeLoginField,
-                                    isCustomKeyboardVisible = isCustomKeyboardVisible,
-                                    onSelectField = { field ->
-                                        isThemeExpanded = false
-                                        activeLoginField = field
-                                    },
-                                    onLoginSubmit = { submitEmailPasswordLogin() },
-                                )
-                            } else {
-                                RoleSelectionScreen(
-                                    isDark = isDark,
-                                    hindSiliguri = hindSiliguri,
-                                    buttonHorizontalPadding = buttonHorizontalPadding,
-                                    currentLanguage = currentLanguage,
-                                    onStudentClick = onStudentClick,
-                                    onTeacherClick = {
-                                        isThemeExpanded = false
-                                        activeLoginField = null
-                                        onTeacherClick()
-                                    },
-                                    onAdminClick = onAdminClick,
-                                )
-                            }
-                        }
-
-                        AnimatedVisibility(
-                            visible = isCustomKeyboardVisible,
-                            enter = expandVertically(
-                                animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
-                                expandFrom = Alignment.Bottom,
-                            ) + fadeIn(animationSpec = tween(durationMillis = 220)),
-                            exit = shrinkVertically(
-                                animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
-                                shrinkTowards = Alignment.Bottom,
-                            ) + fadeOut(animationSpec = tween(durationMillis = 160)),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                Spacer(modifier = Modifier.height(8.dp))
-                                KlassCustomKeyboard(
-                                    activeField = activeLoginField ?: LoginInputField.EMAIL,
-                                    isDark = isDark,
-                                    hindSiliguri = hindSiliguri,
-                                    onInsertText = { token ->
-                                        when (activeLoginField) {
-                                            LoginInputField.EMAIL -> emailText += token
-                                            LoginInputField.PASSWORD -> passwordText += token
-                                            null -> {}
-                                        }
-                                    },
-                                    onBackspace = {
-                                        when (activeLoginField) {
-                                            LoginInputField.EMAIL -> emailText = popLastKeyboardToken(emailText)
-                                            LoginInputField.PASSWORD -> passwordText = popLastKeyboardToken(passwordText)
-                                            null -> {}
-                                        }
-                                    },
-                                    onClearField = {
-                                        when (activeLoginField) {
-                                            LoginInputField.EMAIL -> emailText = ""
-                                            LoginInputField.PASSWORD -> passwordText = ""
-                                            null -> {}
-                                        }
-                                    },
-                                    onNextOrSubmit = {
-                                        when (activeLoginField) {
-                                            LoginInputField.EMAIL -> activeLoginField = LoginInputField.PASSWORD
-                                            LoginInputField.PASSWORD -> submitEmailPasswordLogin()
-                                            null -> {}
-                                        }
-                                    },
-                                    onDismiss = { activeLoginField = null },
-                                )
-                            }
-                        }
-
-                        AnimatedVisibility(
-                            visible = !isCustomKeyboardVisible,
-                            enter = expandVertically(
-                                animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
-                                expandFrom = Alignment.Bottom,
-                            ) + fadeIn(animationSpec = tween(durationMillis = 200)),
-                            exit = shrinkVertically(
-                                animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
-                                shrinkTowards = Alignment.Bottom,
-                            ) + fadeOut(animationSpec = tween(durationMillis = 140)),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                Spacer(modifier = Modifier.height(6.dp))
-
-                                // Full 100% Width Deep Bow/Arch Shaped Bottom Guest Mode Button Attached directly to Display Bottom Edge
-                                Surface(
-                                    shape = DeepBowArchShape,
-                                    color = guestBtnColor,
-                                    shadowElevation = if (isGuestActive) 6.dp else 0.dp,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(60.dp)
-                                        .clip(DeepBowArchShape)
-                                        .clickable(
-                                            interactionSource = guestInteractionSource,
-                                            indication = ripple(bounded = true, color = if (isDark) Color(0xFF38BDF8) else Color(0xFF1D4ED8)),
-                                            onClick = onGuestClick,
-                                        ),
-                                ) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .padding(top = 4.dp, bottom = 10.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.Center,
-                                    ) {
-                                        Icon(
-                                            imageVector = RightArrowIcon,
-                                            contentDescription = AppStrings.guestMode(currentLanguage),
-                                            tint = guestContentColor,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-
-                                        Spacer(modifier = Modifier.height(2.dp))
-
-                                        Text(
-                                            text = AppStrings.guestMode(currentLanguage),
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Light,
-                                            fontFamily = hindSiliguri,
-                                            color = guestContentColor,
-                                            textAlign = TextAlign.Center,
-                                        )
-                                    }
-                                }
-                            }
-                        }
                     }
                 }
             }
@@ -911,18 +696,14 @@ fun WelcomeScreen(
                         isThemeExpanded = false
                         showTermsDialog = false
                         showSupportDialog = false
-                        welcomeStage = if (isLoginMode) {
-                            WelcomeStage.INITIAL
-                        } else {
-                            WelcomeStage.EMAIL_LOGIN
-                        }
+                        onSignInClick()
                     },
                     interactionSource = loginCloseBtnInteractionSource,
                     modifier = Modifier
                         .width(loginBtnWidth)
                         .height(36.dp)
                         .offset(y = if (isLoginCloseBtnPressed) 3.dp else 0.dp)
-                        .testTag(if (isLoginMode) "welcome_login_close_button" else "welcome_login_button"),
+                        .testTag("welcome_login_button"),
                     shape = loginShape,
                     border = BorderStroke(0.5.dp, Color(0xFF8E7864)),
                     color = Color(0xFF8CB9D9),
@@ -932,18 +713,14 @@ fun WelcomeScreen(
                         contentAlignment = Alignment.Center,
                     ) {
                         AnimatedContent(
-                            targetState = isLoginMode,
+                            targetState = false,
                             label = "welcome_login_icon_morph",
-                        ) { showClose ->
+                        ) { _ ->
                             Icon(
-                                imageVector = if (showClose) CloseIcon else LoginDoorIcon,
-                                contentDescription = if (showClose) {
-                                    "বন্ধ করুন".localized()
-                                } else {
-                                    AppStrings.loginBtn(currentLanguage)
-                                },
+                                imageVector = LoginDoorIcon,
+                                contentDescription = AppStrings.loginBtn(currentLanguage),
                                 tint = Color(0xFF1E293B),
-                                modifier = Modifier.size(if (showClose) 16.dp else 17.dp),
+                                modifier = Modifier.size(17.dp),
                             )
                         }
                     }
@@ -964,12 +741,12 @@ fun WelcomeScreen(
                     Triple(
                         LoginIcon,
                         supportAccent,
-                        "শিক্ষক সাইন আপ ও লগইন" to "নতুন শিক্ষক হিসেবে 'শুরু করুন > শিক্ষক সাইন আপ' থেকে ধাপে ধাপে অ্যাকাউন্ট তৈরি করুন, অথবা উপরের 'লগইন' বাটন থেকে শিক্ষক হিসেবে প্রবেশ করুন।",
+                        "লগইন" to "'শুরু করুন' অথবা উপরের লগইন বাটন থেকে অনুমোদিত Google অ্যাকাউন্ট দিয়ে প্রবেশ করুন।",
                     ),
                     Triple(
                         LockIcon,
                         supportAccent,
-                        "এডমিন ও শিক্ষার্থী প্রবেশ" to "শিক্ষার্থীদের জন্য কোনো সাইন ইন প্রয়োজন নেই। শুধুমাত্র ডাটাবেসে অনুমোদিত এডমিনরাই Google অথেনটিকেশনের মাধ্যমে এডমিন হিসেবে প্রবেশ করতে পারবেন।",
+                        "নিরাপদ প্রবেশ" to "শুধুমাত্র ডাটাবেসে অনুমোদিত অ্যাকাউন্ট দিয়েই এই অ্যাপে প্রবেশ করা যাবে।",
                     ),
                     Triple(
                         CrownIcon,
@@ -981,13 +758,13 @@ fun WelcomeScreen(
 
             val features = remember {
                 listOf(
-                    Triple(CrownIcon, supportAccent, "রোল-ভিত্তিক নিরাপদ প্রবেশ" to "শিক্ষার্থীদের জন্য ঝামেলামুক্ত রুটিন সেটআপ, শিক্ষকদের সাইন ইন/সাইন আপ এবং অনুমোদিত এডমিনদের Google অথেনটিকেশন।"),
+                    Triple(CrownIcon, supportAccent, "নিরাপদ প্রবেশ" to "অনুমোদিত Google অ্যাকাউন্ট দিয়ে নিরাপদে প্রবেশ।"),
                     Triple(BookIcon, supportAccent, "স্মার্ট ক্লাস রুটিন" to "সেমিস্টার, শিফট, ডিপার্টমেন্ট ও সেকশন অনুযায়ী সম্পূর্ণ ক্লাস রুটিন টেবিল এক নজরে দেখার সুবিধা।"),
                     Triple(NotificationIcon, supportAccent, "নোটিশ বোর্ড ও নোটিফিকেশন" to "ইনস্টিটিউট ও ডিপার্টমেন্টের জরুরি নোটিশ, পরীক্ষার সময়সূচি ও আপডেট রিয়েল-টাইমে জানা।"),
                     Triple(GraduationCapIcon, supportAccent, "বুকস লাইব্রেরি ও ক্লাসরুম" to "সেমিস্টার ভিত্তিক পাঠ্যবই, লেকচার নোট ও অনলাইন ক্লাসরুম সংক্রান্ত প্রয়োজনীয় তথ্য।"),
                     Triple(PersonIcon, supportAccent, "শিক্ষকবৃন্দের ডিরেক্টরি" to "ডিপার্টমেন্টের সম্মানিত শিক্ষকগণের তালিকা এবং প্রয়োজনীয় যোগাযোগের তথ্য।"),
                     Triple(ShieldIcon, supportAccent, "প্রোফাইল ও ব্লাড ডোনার তথ্য" to "প্রোফাইল ছবি আপলোড, নাম ও যোগাযোগ সংরক্ষণ এবং গোপনীয়তা নিয়ন্ত্রণ সুবিধা।"),
-                    Triple(AwardIcon, supportAccent, "এডমিন কন্ট্রোল প্যানেল" to "অনুমোদিত এডমিনদের জন্য রুটিন জেনারেশন, প্রকাশনা এবং শিক্ষক সাইন-ইন নিয়ন্ত্রণ ব্যবস্থা।"),
+                    Triple(AwardIcon, supportAccent, "রুটিন তৈরি" to "রুম, ল্যাব ও শিক্ষকদের তথ্য থেকে দ্রুত সব ক্লাস রুটিন তৈরি ও প্রকাশ।"),
                     Triple(PaletteIcon, supportAccent, "স্মার্ট থিম সুবিধা" to "লাইট, ডার্ক ও সিস্টেম ডিফল্ট থিম ব্যবহারের সুবিধা।"),
                 )
             }
@@ -1107,7 +884,7 @@ fun WelcomeScreen(
                                     textAlign = TextAlign.Center,
                                 )
                                 Text(
-                                    text = "শিক্ষার্থী, শিক্ষক ও প্রশাসনের সকল একাডেমিক কার্যক্রম সহজ, দ্রুত ও ডিজিটাল করার জন্য নির্মিত স্মার্ট ক্লাসরুম প্ল্যাটফর্ম।".localized(),
+                                    text = "ক্লাস রুটিন তৈরির সকল একাডেমিক কার্যক্রম সহজ, দ্রুত ও ডিজিটাল করার জন্য নির্মিত স্মার্ট প্ল্যাটফর্ম।".localized(),
                                     fontSize = 13.sp,
                                     fontFamily = hindSiliguri,
                                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
@@ -1282,11 +1059,11 @@ fun WelcomeScreen(
             val borderSubtle = MaterialTheme.colorScheme.outlineVariant
             val points = remember {
                 listOf(
-                    "গোপনীয়তা ও সুরক্ষা" to "শিক্ষার্থী, শিক্ষক ও এডমিনদের তথ্য এবং ব্যক্তিগত গোপনীয়তা সম্পূর্ণ সুরক্ষিত রাখা হয়।",
-                    "নিরাপদ অথেনটিকেশন" to "ডাটাবেসে অনুমোদিত এডমিনদের জন্য Google অথেনটিকেশন এবং শিক্ষকদের জন্য নিরাপদ সাইন ইন ও সাইন আপ ব্যবস্থা রয়েছে।",
+                    "গোপনীয়তা ও সুরক্ষা" to "সকল তথ্য এবং ব্যক্তিগত গোপনীয়তা সম্পূর্ণ সুরক্ষিত রাখা হয়।",
+                    "নিরাপদ অথেনটিকেশন" to "ডাটাবেসে অনুমোদিত অ্যাকাউন্টের জন্য Google অথেনটিকেশন ব্যবস্থা রয়েছে।",
                     "অফিশিয়াল নোটিশ ও রুটিন" to "প্রতিষ্ঠান ও ডিপার্টমেন্টের জরুরি নোটিশ এবং ক্লাস রুটিন নিয়মিত আপডেট করা হয়।",
                     "নিয়মাবলী ও শৃঙ্খলা" to "অ্যাপ ব্যবহারের সময় প্রাতিষ্ঠানিক নিয়মকানুন ও শালীনতা বজায় রাখা বাধ্যতামূলক।",
-                    "সেবা আপডেট" to "শিক্ষার্থী ও শিক্ষকদের সুবিধার্থে অ্যাপে নতুন ফিচার ও আপডেট নিয়মিত যুক্ত করা হবে।"
+                    "সেবা আপডেট" to "প্রয়োজনে অ্যাপে নতুন ফিচার ও আপডেট যুক্ত করা হবে।"
                 )
             }
 
@@ -1467,332 +1244,6 @@ internal fun RoleButton(
                 contentDescription = null,
                 tint = resolvedAccent,
                 modifier = Modifier.size(16.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun EmailLoginPanel(
-    isDark: Boolean,
-    hindSiliguri: FontFamily,
-    buttonHorizontalPadding: androidx.compose.ui.unit.Dp,
-    currentLanguage: AppLanguage,
-    emailText: String,
-    passwordText: String,
-    activeField: LoginInputField?,
-    isCustomKeyboardVisible: Boolean,
-    onSelectField: (LoginInputField) -> Unit,
-    onLoginSubmit: () -> Unit,
-) {
-    val accent = KlassFeaturePalette.routine(isDark).primary
-    val bgColor = MaterialTheme.colorScheme.surfaceContainerLow
-    val textColor = MaterialTheme.colorScheme.onSurface
-    val placeholderColor = if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B)
-
-    var passwordVisible by remember { mutableStateOf(false) }
-
-    val cursorTransition = rememberInfiniteTransition(label = "custom_login_cursor")
-    val cursorAlpha by cursorTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = 0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 520),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "cursor_blink",
-    )
-
-    val emailScroll = rememberScrollState()
-    LaunchedEffect(emailText.length, activeField) {
-        emailScroll.animateScrollTo(emailScroll.maxValue)
-    }
-
-    val passwordScroll = rememberScrollState()
-    LaunchedEffect(passwordText.length, activeField, passwordVisible) {
-        passwordScroll.animateScrollTo(passwordScroll.maxValue)
-    }
-
-    val cardHeight = 50.dp
-    val maskedPassword = remember(passwordText, passwordVisible) {
-        if (passwordVisible) passwordText else "•".repeat(countDisplayGlyphs(passwordText))
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = buttonHorizontalPadding),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        // Teacher Email Input Card
-        val emailFocused = activeField == LoginInputField.EMAIL
-        Surface(
-            onClick = { onSelectField(LoginInputField.EMAIL) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(cardHeight)
-                .testTag("login_email_input"),
-            shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(
-                if (emailFocused) 1.75.dp else 1.dp,
-                accent.copy(alpha = if (emailFocused) 0.92f else if (isDark) 0.42f else 0.34f),
-            ),
-            color = bgColor,
-            shadowElevation = if (emailFocused) 4.dp else 2.dp,
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(accent.copy(alpha = if (emailFocused) (if (isDark) 0.14f else 0.09f) else (if (isDark) 0.08f else 0.05f)))
-                    .padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = accent.copy(alpha = if (isDark) 0.20f else 0.12f),
-                    modifier = Modifier.size(34.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        Icon(
-                            imageVector = EnvelopeSolidIcon,
-                            contentDescription = "ইমেইল".localized(currentLanguage),
-                            tint = accent,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .horizontalScroll(emailScroll),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (emailText.isEmpty()) {
-                        if (emailFocused) {
-                            Box(
-                                modifier = Modifier
-                                    .width(2.dp)
-                                    .height(18.dp)
-                                    .background(accent.copy(alpha = cursorAlpha)),
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                        }
-                        Text(
-                            text = "শিক্ষক ইমেইল".localized(currentLanguage),
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = hindSiliguri,
-                            color = placeholderColor,
-                            maxLines = 1,
-                        )
-                    } else {
-                        Text(
-                            text = emailText,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            fontFamily = hindSiliguri,
-                            color = textColor,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                        if (emailFocused) {
-                            Spacer(modifier = Modifier.width(1.dp))
-                            Box(
-                                modifier = Modifier
-                                    .width(2.dp)
-                                    .height(18.dp)
-                                    .background(accent.copy(alpha = cursorAlpha)),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Teacher Password Input Card
-        val passwordFocused = activeField == LoginInputField.PASSWORD
-        Surface(
-            onClick = { onSelectField(LoginInputField.PASSWORD) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(cardHeight)
-                .testTag("login_password_input"),
-            shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(
-                if (passwordFocused) 1.75.dp else 1.dp,
-                accent.copy(alpha = if (passwordFocused) 0.92f else if (isDark) 0.42f else 0.34f),
-            ),
-            color = bgColor,
-            shadowElevation = if (passwordFocused) 4.dp else 2.dp,
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(accent.copy(alpha = if (passwordFocused) (if (isDark) 0.14f else 0.09f) else (if (isDark) 0.08f else 0.05f)))
-                    .padding(start = 14.dp, end = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = accent.copy(alpha = if (isDark) 0.20f else 0.12f),
-                    modifier = Modifier.size(34.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        Icon(
-                            imageVector = LockIcon,
-                            contentDescription = "পাসওয়ার্ড".localized(currentLanguage),
-                            tint = accent,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .horizontalScroll(passwordScroll),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (passwordText.isEmpty()) {
-                        if (passwordFocused) {
-                            Box(
-                                modifier = Modifier
-                                    .width(2.dp)
-                                    .height(18.dp)
-                                    .background(accent.copy(alpha = cursorAlpha)),
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                        }
-                        Text(
-                            text = "পাসওয়ার্ড".localized(currentLanguage),
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = hindSiliguri,
-                            color = placeholderColor,
-                            maxLines = 1,
-                        )
-                    } else {
-                        Text(
-                            text = maskedPassword,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            fontFamily = hindSiliguri,
-                            color = textColor,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                        if (passwordFocused) {
-                            Spacer(modifier = Modifier.width(1.dp))
-                            Box(
-                                modifier = Modifier
-                                    .width(2.dp)
-                                    .height(18.dp)
-                                    .background(accent.copy(alpha = cursorAlpha)),
-                            )
-                        }
-                    }
-                }
-
-                androidx.compose.material3.IconButton(
-                    onClick = { passwordVisible = !passwordVisible },
-                    modifier = Modifier
-                        .size(44.dp)
-                        .testTag("login_password_toggle"),
-                ) {
-                    Icon(
-                        imageVector = if (passwordVisible) EyeOffIcon else EyeIcon,
-                        contentDescription = if (passwordVisible) "Hide password" else "Show password",
-                        tint = accent,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
-        }
-
-        // Teacher Submit Login Button
-        Surface(
-            onClick = onLoginSubmit,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(cardHeight)
-                .testTag("login_submit_button"),
-            shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(1.dp, accent.copy(alpha = if (isDark) 0.42f else 0.34f)),
-            color = bgColor,
-            shadowElevation = 0.dp,
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(accent.copy(alpha = if (isDark) 0.14f else 0.10f))
-                    .padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = accent.copy(alpha = if (isDark) 0.22f else 0.14f),
-                        modifier = Modifier.size(34.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                            Icon(
-                                imageVector = LoginDoorIcon,
-                                contentDescription = "শিক্ষক লগইন".localized(currentLanguage),
-                                tint = accent,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
-
-                    Text(
-                        text = "শিক্ষক লগইন".localized(currentLanguage),
-                        fontSize = 15.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = hindSiliguri,
-                        color = textColor,
-                    )
-                }
-
-                Icon(
-                    imageVector = ChevronRightIcon,
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
-        }
-
-        AnimatedVisibility(
-            visible = !isCustomKeyboardVisible,
-            enter = expandVertically(
-                animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
-                expandFrom = Alignment.Top,
-            ) + fadeIn(animationSpec = tween(durationMillis = 180)),
-            exit = shrinkVertically(
-                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
-                shrinkTowards = Alignment.Top,
-            ) + fadeOut(animationSpec = tween(durationMillis = 120)),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(
-                text = "নতুন শিক্ষক? 'শুরু করুন > শিক্ষক সাইন আপ' ব্যবহার করুন।".localized(currentLanguage),
-                style = MaterialTheme.typography.bodySmall,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                fontFamily = hindSiliguri,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f),
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 2.dp),
             )
         }
     }

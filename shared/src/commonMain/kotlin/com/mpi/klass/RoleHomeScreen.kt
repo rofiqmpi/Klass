@@ -71,7 +71,7 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun RoleHomeScreen(
-    role: UserRole = UserRole.STUDENT,
+    role: UserRole = UserRole.ADMIN,
     userName: String,
     photoUrl: String? = null,
     email: String = "",
@@ -83,23 +83,15 @@ fun RoleHomeScreen(
     onProfileUpdated: ((newName: String, newPhotoUrl: String?) -> Unit)? = null,
     initialTab: String = "home",
     promptPasswordSetup: Boolean = false,
-    /** Student only: re-open the four-selection class setup (My class). */
-    onEditStudentClass: ((StudentLocalSetup?) -> Unit)? = null,
-    /** Guest: limited Home — Subjects, Rooms, Notice, Appearance only. */
-    isGuest: Boolean = false,
 ) {
     var currentUserName by remember(userName) { mutableStateOf(userName) }
     var currentPhotoUrl by remember(photoUrl) { mutableStateOf(photoUrl) }
-    var currentRole by remember(role) { mutableStateOf(role) }
+    val currentRole = UserRole.ADMIN
     var showNewSignInPasswordDialog by remember(email, promptPasswordSetup, currentRole) {
         mutableStateOf(promptPasswordSetup && currentRole == UserRole.TEACHER && email.isNotBlank())
     }
 
-    var studentSetup by remember(email, isGuest) {
-        mutableStateOf(
-            if (role == UserRole.STUDENT && !isGuest) loadStudentLocalSetup() else null
-        )
-    }
+    val studentSetup: StudentLocalSetup? = null
     var teacherPref by remember(email) { mutableStateOf<TeacherSchedulingPref?>(null) }
     var publishedPlan by remember { mutableStateOf<RoutinePlan?>(null) }
     var isRoutineLoading by remember { mutableStateOf(true) }
@@ -129,19 +121,6 @@ fun RoleHomeScreen(
     val coroutineScope = rememberCoroutineScope()
 
     fun navigateTo(tab: String) {
-        if (isGuest && tab !in listOf("home", "menu", "books", "classrooms", "notification", "appearance")) {
-            if (tab == "profile") onSignOut()
-            return
-        }
-        // Students have no profile.
-        if (tab == "profile" && currentRole == UserRole.STUDENT) {
-            showToast("শিক্ষার্থীদের প্রোফাইল থাকে না".localized())
-            return
-        }
-        if (tab == "student_class") {
-            onEditStudentClass?.invoke(studentSetup)
-            return
-        }
         when (tab) {
             "home" -> {
                 tabBackStack.clear()
@@ -183,10 +162,9 @@ fun RoleHomeScreen(
 
     LaunchedEffect(email) {
         val cleanEmail = email.trim().lowercase()
-        if (cleanEmail.isNotBlank() && !isGuest) {
+        if (cleanEmail.isNotBlank()) {
             val prof = RoleConfig.fetchUserProfile(cleanEmail)
             if (prof != null) {
-                UserRole.fromRaw(prof.category)?.let { currentRole = it }
                 val fetchedPhoto = prof.photoUrl
                 if (!fetchedPhoto.isNullOrBlank() && (currentPhotoUrl.isNullOrBlank() || fetchedPhoto.startsWith("data:image"))) {
                     currentPhotoUrl = fetchedPhoto
@@ -195,15 +173,6 @@ fun RoleHomeScreen(
                     currentUserName = prof.name
                 }
             }
-            if (currentRole == UserRole.TEACHER) {
-                val loadedPref = fetchTeacherSchedulingPrefFromFirestore(cleanEmail)
-                teacherPref = loadedPref
-                if (loadedPref == null || !loadedPref.schedulingSetupComplete) {
-                    navigateTo("teacher_prefs")
-                }
-            }
-        } else if (currentRole == UserRole.STUDENT && !isGuest) {
-            studentSetup = loadStudentLocalSetup()
         }
         isRoutineLoading = true
         try {
@@ -577,7 +546,7 @@ Column(
                                     MenuScreen(
                                         isDark = isDark,
                                         hindSiliguri = hindSiliguri,
-                                        role = if (isGuest) null else currentRole,
+                                        role = currentRole,
                                         currentThemeMode = currentThemeMode,
                                         onThemeModeChange = onThemeModeChange,
                                         onProfileClick = { navigateTo("profile") },
@@ -644,7 +613,7 @@ when (tab) {
                             Box(Modifier.weight(1f).fillMaxWidth()) {
                                 ProfileScreen(
                                     userName = currentUserName,
-                                    role = if (isGuest) null else currentRole,
+                                    role = currentRole,
                                     isDark = isDark,
                                     currentThemeMode = currentThemeMode,
                                     onThemeModeChange = onThemeModeChange,
@@ -656,7 +625,7 @@ when (tab) {
                                     email = email,
                                     photoUrl = currentPhotoUrl,
                                     topContentPadding = 0.dp,
-                                    onOpenTeachingPrefs = if (currentRole == UserRole.TEACHER && !isGuest) {
+                                    onOpenTeachingPrefs = if (false) {
                                         { navigateTo("teacher_prefs") }
                                     } else null,
                                     onUpdateProfile = { newName, newPhotoUrl ->
@@ -694,7 +663,7 @@ when (tab) {
                                 NoticeScreen(
                                     isDark = isDark,
                                     hindSiliguri = hindSiliguri,
-                                    role = if (isGuest) null else currentRole,
+                                    role = currentRole,
                                     email = email,
                                     studentSetup = studentSetup,
                                     teacherPref = teacherPref,
@@ -723,7 +692,7 @@ when (tab) {
                                 TeachersDirectoryScreen(
                                     isDark = isDark,
                                     hindSiliguri = hindSiliguri,
-                                    canEdit = currentRole == UserRole.ADMIN && !isGuest,
+                                    canEdit = true,
                                 )
                             }
                         }
@@ -763,7 +732,7 @@ when (tab) {
                                 ClassroomManagementScreen(
                                     isDark = isDark,
                                     hindSiliguri = hindSiliguri,
-                                    canEdit = currentRole == UserRole.ADMIN && !isGuest,
+                                    canEdit = true,
                                 )
                             }
                         }
@@ -874,7 +843,7 @@ when (tab) {
             }
 
             // Password setup dialog for Teachers only (Admin uses Google Auth only; Students have no auth)
-            if (showNewSignInPasswordDialog && currentRole == UserRole.TEACHER && email.isNotBlank() && selectedTab != "teacher_prefs") {
+            if (showNewSignInPasswordDialog && false && email.isNotBlank() && selectedTab != "teacher_prefs") {
                 LoginPasswordSetupDialog(
                     email = email.trim().lowercase(),
                     hasExistingPassword = false,
