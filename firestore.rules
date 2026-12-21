@@ -2,27 +2,21 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Unified passwordless auth model:
-    // - Teachers, students and admins authenticate with Firebase Auth
-    //   only (Google or email link; both arrive with a verified email,
-    //   which is what these rules check). There is no client-side
-    //   password hash store any more; the legacy /teacher_credentials
-    //   collection is denied to every client below.
+    // Batch 4 auth model:
+    // - Teachers and admins authenticate with Firebase Auth only.
+    //   There is no client-side password hash store any more; the legacy
+    //   /teacher_credentials collection is denied to every client below.
     // - A profile document lives at /users/{lowercase-email} and may only
     //   be created/updated/deleted by its verified owner (matching
-    //   email + uid) or, for teacher/student records, by an approved
-    //   admin. A student document holds only name/email/category/uid
-    //   plus department/semester/shift/section (and role/provider/
-    //   timestamps); no other student information is collected.
+    //   email + uid) or, for teacher records, by an approved admin.
     // - Admins are created manually in the database (Firebase console /
     //   Admin SDK, which bypass these rules) with category == 'ADMIN',
     //   status == 'APPROVED', enabled == true. No client request can
     //   create an ADMIN document or promote a document to ADMIN, whatever
     //   the registration toggles say.
     // - Registration toggles live in /config/signin_control and gate
-    //   sign-up only, separately for teachers and students. Login for
-    //   existing accounts is never gated here (Firebase Auth sign-in
-    //   itself is not a Firestore operation).
+    //   sign-up only. Login for existing accounts is never gated here
+    //   (Firebase Auth sign-in itself is not a Firestore operation).
 
     function isSignedIn() {
       return request.auth != null &&
@@ -77,24 +71,14 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/config/signin_control).data;
     }
 
-    // Fail closed: registration is open only when the admin has
-    // explicitly switched it on in /config/signin_control. The new
-    // *RegistrationEnabled field wins whenever it is present; the
-    // legacy *SignInEnabled field is honoured only until then, and a
-    // missing config/field means closed.
+    // Fail closed: teacher registration is open only when the admin has
+    // explicitly switched it on in /config/signin_control. The legacy
+    // teacherSignInEnabled field is honoured until the new field is set.
     function teacherRegistrationEnabled() {
       return exists(/databases/$(database)/documents/config/signin_control) &&
         registrationControl().get(
           'teacherRegistrationEnabled',
           registrationControl().get('teacherSignInEnabled', false)
-        ) == true;
-    }
-
-    function studentRegistrationEnabled() {
-      return exists(/databases/$(database)/documents/config/signin_control) &&
-        registrationControl().get(
-          'studentRegistrationEnabled',
-          registrationControl().get('studentSignInEnabled', false)
         ) == true;
     }
 
@@ -104,36 +88,6 @@ service cloud.firestore {
 
     function isTeacherRecord(data) {
       return data.get('category', '') == 'TEACHER';
-    }
-
-    function isStudentRecord(data) {
-      return data.get('category', '') == 'STUDENT';
-    }
-
-    // Student documents are field-limited by design: identity plus the
-    // four class selections, nothing else (no phone, photo, status...).
-    function hasOnlyStudentFields(data) {
-      return data.keys().hasOnly([
-          'name', 'email', 'category', 'role', 'uid', 'provider',
-          'department', 'semester', 'shift', 'section',
-          'registered_at', 'updated_at'
-        ]) &&
-        data.get('name', '') is string && data.get('name', '').size() <= 160 &&
-        data.get('provider', '') is string && data.get('provider', '').size() <= 40 &&
-        data.get('department', '') is string && data.get('department', '').size() <= 80 &&
-        data.get('semester', '') is string && data.get('semester', '').size() <= 40 &&
-        data.get('shift', '') is string && data.get('shift', '').size() <= 40 &&
-        data.get('section', '') is string && data.get('section', '').size() <= 40 &&
-        data.get('registered_at', 0) is number &&
-        data.get('updated_at', 0) is number;
-    }
-
-    // Teachers may carry their preferred subjects on the same document.
-    function hasValidPreferredSubjects(data) {
-      return (!('preferred_subject_codes' in data) ||
-          (data.preferred_subject_codes is list &&
-            data.preferred_subject_codes.size() <= 300)) &&
-        (!('semester_subjects' in data) || data.semester_subjects is map);
     }
 
     // Default deny safety net (blocks legacy /admins, /teachers,
@@ -157,8 +111,8 @@ service cloud.firestore {
       allow create, update, delete: if isApprovedAdmin();
     }
 
-    // Users: manually created admins + self-registered teachers and
-    // students, one document per verified email.
+    // Users: manually created admins + self-registered teachers.
+    // Students have no account and no document here.
     match /users/{userId} {
       // Own document, any teacher document for a verified signed-in
       // user (teacher directory / routine generation), or admin.
@@ -174,37 +128,23 @@ service cloud.firestore {
         (isVerified() && resource != null &&
           resource.data.get('email', '') == authEmail());
 
-      // Only a verified owner may create their own document, bound to
-      // their uid, and only while registration for their category is
-      // switched on. ADMIN creation from a client is always denied,
-      // and nobody can self-grant status/enabled.
+      // Only a verified teacher may create their own document, only
+      // while teacher registration is switched on, bound to their uid.
+      // ADMIN/STUDENT creation from a client is always denied.
       allow create: if hasNoPasswordFields() &&
         isValidId(userId) &&
         userId == userId.lower() &&
         isOwner(userId) &&
+        teacherRegistrationEnabled() &&
+        request.resource.data.get('category', '') == 'TEACHER' &&
+        request.resource.data.get('role', 'TEACHER') == 'TEACHER' &&
         request.resource.data.get('email', '').lower() == userId &&
         request.resource.data.get('uid', '') == request.auth.uid &&
-        !request.resource.data.keys().hasAny(['status', 'enabled']) &&
-        (
-          (
-            teacherRegistrationEnabled() &&
-            request.resource.data.get('category', '') == 'TEACHER' &&
-            request.resource.data.get('role', 'TEACHER') == 'TEACHER' &&
-            hasValidPreferredSubjects(request.resource.data)
-          ) ||
-          (
-            studentRegistrationEnabled() &&
-            request.resource.data.get('category', '') == 'STUDENT' &&
-            request.resource.data.get('role', 'STUDENT') == 'STUDENT' &&
-            hasOnlyStudentFields(request.resource.data)
-          )
-        );
+        !request.resource.data.keys().hasAny(['status', 'enabled']);
 
       // Owner updates keep category/role/email/status/enabled fixed
-      // (no self-promotion, no self-approval); students may only ever
-      // hold the limited field set, teachers may update their
-      // preferred subjects. An approved admin may update teacher/
-      // student records but still cannot change any document's
+      // (no self-promotion, no self-approval). An approved admin may
+      // update teacher records but still cannot change any document's
       // category or grant ADMIN/APPROVED from the client.
       allow update: if hasNoPasswordFields() &&
         isValidId(userId) &&
@@ -218,14 +158,10 @@ service cloud.firestore {
         ) &&
         !request.resource.data.diff(resource.data).affectedKeys()
           .hasAny(['category', 'status', 'enabled']) &&
-        (!isStudentRecord(resource.data) ||
-          hasOnlyStudentFields(request.resource.data)) &&
-        (!isTeacherRecord(resource.data) ||
-          hasValidPreferredSubjects(request.resource.data)) &&
         (
           (
             isOwner(userId) &&
-            resource.data.get('category', '') in ['TEACHER', 'STUDENT', 'ADMIN'] &&
+            resource.data.get('category', '') in ['TEACHER', 'ADMIN'] &&
             (
               !('uid' in resource.data) ||
               resource.data.get('uid', '') == request.auth.uid
@@ -237,15 +173,14 @@ service cloud.firestore {
           ) ||
           (
             isApprovedAdmin() &&
-            (isTeacherRecord(resource.data) || isStudentRecord(resource.data))
+            isTeacherRecord(resource.data)
           )
         );
 
-      // Owner may delete their own teacher/student record; an approved
-      // admin may delete teacher/student records. Admin records are
-      // manual-only and cannot be deleted from a client.
-      allow delete: if (isTeacherRecord(resource.data) ||
-          isStudentRecord(resource.data)) &&
+      // Owner may delete their own teacher record; an approved admin
+      // may delete teacher records. Admin records are manual-only and
+      // cannot be deleted from a client.
+      allow delete: if isTeacherRecord(resource.data) &&
         (isOwner(userId) || isApprovedAdmin());
     }
 

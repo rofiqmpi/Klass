@@ -92,14 +92,8 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 
 sealed interface AppScreen {
-    data class Welcome(
-        val openLogin: Boolean = false,
-        val category: UserRole = UserRole.STUDENT,
-    ) : AppScreen
-
-    /** A passwordless sign-in link was emailed; waiting for the tap. */
-    data class EmailLinkSent(val email: String, val category: UserRole) : AppScreen
-
+    data class Welcome(val openLogin: Boolean = false) : AppScreen
+    data object TeacherSignUp : AppScreen
     data class RoleHome(
         val role: UserRole = UserRole.ADMIN,
         val email: String,
@@ -107,6 +101,7 @@ sealed interface AppScreen {
         val photoUrl: String? = null,
         // Initial tab to show on entry ("home" or "profile")
         val initialTab: String = "home",
+        val showPasswordSetupOnEntry: Boolean = false,
         /** Guest: limited Home (Subjects, Rooms, Notice, Appearance). */
         val isGuest: Boolean = false,
     ) : AppScreen
@@ -117,7 +112,8 @@ sealed interface AppScreen {
         val photoUrl: String?,
         val profile: AccountProfile,
         val studentSetup: StudentLocalSetup? = null,
-        /** Student setup: only the four class selections (doc + device). */
+        val showPasswordSetupOnEntry: Boolean = false,
+        /** No-auth student setup: only the four routine selections, saved on-device. */
         val localStudentSetup: Boolean = false,
     ) : AppScreen
 }
@@ -131,6 +127,12 @@ enum class ErrorImageType {
     ADMIN_REQUEST_PENDING,
     ADMIN_REQUEST_DECLINED,
     ROLE_MISMATCH,
+}
+
+private fun errorTypeFor(exceptionMessage: String?): ErrorImageType = when (exceptionMessage) {
+    "NO_INTERNET" -> ErrorImageType.NO_INTERNET
+    "WEB_FIREBASE_CONFIG_MISSING" -> ErrorImageType.CONFIGURATION_ERROR
+    else -> ErrorImageType.GENERAL_ERROR
 }
 
 @Composable
@@ -147,39 +149,43 @@ fun App(
         ThemeMode.DEFAULT -> systemInDark
     }
 
-    // Flavor apps fix the role before App() runs (KlassAppRole); null on web.
-    val fixedRole = KlassAppRole.fixedRole
-    var isResendingLink by remember { mutableStateOf(false) }
-
     var currentScreen by remember {
-        mutableStateOf<AppScreen>(
+        mutableStateOf(
             try {
                 val session = loadUserSession()
-                val sessionRole = session?.let { UserRole.fromRaw(it.role) }
                 when {
-                    session == null || sessionRole == null -> {
-                        clearUserSession()
-                        AppScreen.Welcome()
+                    session == null || session.role.trim().uppercase() == "GUEST" -> {
+                        // No signed-in session: a locally stored student setup
+                        // (department / semester / shift / group) restores the
+                        // student home directly — students never sign in.
+                        val localStudent = loadStudentLocalSetup()
+                        if (localStudent != null && localStudent.isComplete) {
+                            AppScreen.RoleHome(
+                                role = UserRole.STUDENT,
+                                email = "",
+                                name = "শিক্ষার্থী",
+                                photoUrl = null,
+                            )
+                        } else {
+                            clearUserSession()
+                            AppScreen.Welcome()
+                        }
                     }
-                    // A session from another category never enters a
-                    // fixed-role flavor app.
-                    fixedRole != null && sessionRole != fixedRole -> {
-                        clearUserSession()
-                        AppScreen.Welcome()
+                    else -> {
+                        AppScreen.RoleHome(
+                            role = UserRole.fromRaw(session.role) ?: UserRole.STUDENT,
+                            email = session.email,
+                            name = session.name,
+                            photoUrl = session.photoUrl,
+                        )
                     }
-                    else -> AppScreen.RoleHome(
-                        role = sessionRole,
-                        email = session.email,
-                        name = session.name,
-                        photoUrl = session.photoUrl,
-                    )
                 }
             } catch (_: Exception) {
                 AppScreen.Welcome()
             }
         )
     }
-    val activeLanguage = if (currentScreen is AppScreen.Welcome || currentScreen is AppScreen.EmailLinkSent) {
+    val activeLanguage = if (currentScreen is AppScreen.Welcome || currentScreen is AppScreen.TeacherSignUp) {
         AppLanguage.BENGALI
     } else {
         AppLanguage.ENGLISH
@@ -230,6 +236,7 @@ fun App(
         email: String,
         name: String,
         photoUrl: String?,
+        showPasswordSetup: Boolean,
     ) {
         coroutineScope.launch {
             val adminProfile = RoleConfig.fetchAccountProfile(email)
@@ -246,6 +253,7 @@ fun App(
                     name = setupProfile.name.ifBlank { name },
                     photoUrl = setupProfile.photoUrl ?: photoUrl,
                     profile = setupProfile,
+                    showPasswordSetupOnEntry = showPasswordSetup,
                 )
             } else {
                 currentScreen = AppScreen.RoleHome(
@@ -254,6 +262,7 @@ fun App(
                     name = name,
                     photoUrl = photoUrl,
                     initialTab = "home",
+                    showPasswordSetupOnEntry = showPasswordSetup,
                 )
             }
             isLoadingOverlay = false
@@ -265,58 +274,16 @@ fun App(
         email: String,
         name: String,
         photoUrl: String?,
+        showPasswordSetup: Boolean,
     ) {
         // Admins need only name + phone on top of their auth email: if the
         // phone is missing, route them to the short admin setup instead.
         if (role == UserRole.ADMIN) {
-            openAdminHome(email, name, photoUrl)
+            openAdminHome(email, name, photoUrl, showPasswordSetup)
             return
         }
         coroutineScope.launch {
             val profile = RoleConfig.fetchAccountProfile(email)
-            if (role == UserRole.STUDENT) {
-                // Student setup is complete once the four selections are on
-                // the users document; mirror them locally for the routine.
-                val docSetup = profile?.let {
-                    StudentLocalSetup(
-                        department = it.department,
-                        semester = it.semester,
-                        shift = it.shift,
-                        section = it.section,
-                    )
-                }
-                if (docSetup != null && docSetup.isComplete) {
-                    saveStudentLocalSetup(docSetup)
-                    currentScreen = AppScreen.RoleHome(
-                        role = role,
-                        email = email,
-                        name = name,
-                        photoUrl = photoUrl,
-                        initialTab = "home",
-                    )
-                } else {
-                    currentScreen = AppScreen.ProfileSetup(
-                        role = role,
-                        email = email,
-                        name = name,
-                        photoUrl = photoUrl,
-                        profile = profile ?: AccountProfile(
-                            email = email.trim().lowercase(),
-                            name = name,
-                            photoUrl = photoUrl,
-                        ),
-                        // Pre-fill from the document, or from a legacy
-                        // on-device setup made before student sign-in.
-                        studentSetup = docSetup?.takeIf {
-                            it.department.isNotBlank() || it.semester.isNotBlank() ||
-                                it.shift.isNotBlank() || it.section.isNotBlank()
-                        } ?: loadStudentLocalSetup(),
-                        localStudentSetup = true,
-                    )
-                }
-                isLoadingOverlay = false
-                return@launch
-            }
             if (profile?.profileSetupComplete != true) {
                 val setupProfile = profile ?: AccountProfile(
                     email = email.trim().lowercase(),
@@ -330,6 +297,12 @@ fun App(
                     name = setupProfile.name.ifBlank { name },
                     photoUrl = setupProfile.photoUrl ?: photoUrl,
                     profile = setupProfile,
+                    showPasswordSetupOnEntry = showPasswordSetup,
+                    // Students never authenticate: an incomplete student goes
+                    // through the short four-selection setup instead of the
+                    // full profile wizard.
+                    studentSetup = if (role == UserRole.STUDENT) loadStudentLocalSetup() else null,
+                    localStudentSetup = role == UserRole.STUDENT,
                 )
                 isLoadingOverlay = false
                 return@launch
@@ -341,205 +314,24 @@ fun App(
                 name = name,
                 photoUrl = photoUrl,
                 initialTab = "home",
+                showPasswordSetupOnEntry = showPasswordSetup,
             )
             isLoadingOverlay = false
         }
     }
 
-    /**
-     * Unified passwordless sign-in resolution, shared by students and
-     * teachers for both Google and email-link authentication. Existing
-     * accounts always sign in; a new users document is created only when
-     * registration is open for the chosen category; an email belonging to
-     * another category is rejected (1 email = 1 category).
-     */
-    fun handleUnifiedAuthSuccess(
-        email: String,
-        name: String,
-        photoUrl: String?,
-        provider: String,
-        chosenRole: UserRole?,
-    ) {
-        isLoadingOverlay = true
-        coroutineScope.launch {
-            val cleanEmail = email.trim().lowercase()
-            // A fixed-role flavor app only ever resolves its own category.
-            val effectiveChosen = fixedRole?.takeIf { it != UserRole.ADMIN } ?: chosenRole
-            when (val outcome = RoleConfig.resolveUnifiedSignIn(
-                email = cleanEmail,
-                name = name,
-                photoUrl = photoUrl,
-                provider = provider,
-                chosenRole = effectiveChosen,
-            )) {
-                is UnifiedAuthOutcome.Ready -> {
-                    RoleConfig.clearPendingCategory()
-                    val displayName = name.ifBlank {
-                        RoleConfig.fetchLocalProfile(cleanEmail)?.name?.ifBlank { null }
-                            ?: if (outcome.role == UserRole.STUDENT) {
-                                "শিক্ষার্থী"
-                            } else {
-                                cleanEmail.substringBefore("@")
-                            }
-                    }
-                    saveUserSession(
-                        UserSession(
-                            role = outcome.role.name,
-                            email = cleanEmail,
-                            name = displayName,
-                            photoUrl = photoUrl,
-                        )
-                    )
-                    triggerWelcomePush(
-                        displayName,
-                        if (outcome.role == UserRole.TEACHER) "Teacher" else "Student",
-                    )
-                    openAuthenticatedScreen(
-                        role = outcome.role,
-                        email = cleanEmail,
-                        name = displayName,
-                        photoUrl = photoUrl,
-                    )
-                }
-                is UnifiedAuthOutcome.CategoryMismatch -> {
-                    isLoadingOverlay = false
-                    onSignOutGoogle()
-                    val existingLabel = when (outcome.existingRole) {
-                        UserRole.ADMIN -> "এডমিন (Admin)"
-                        UserRole.TEACHER -> "শিক্ষক (Teacher)"
-                        UserRole.STUDENT -> "শিক্ষার্থী (Student)"
-                    }
-                    showError(
-                        ErrorImageType.ROLE_MISMATCH,
-                        "এই ইমেইলটি ($cleanEmail) ইতোমধ্যেই $existingLabel হিসেবে নিবন্ধিত। প্রতিটি ইমেইল দিয়ে শুধুমাত্র একটি ক্যাটাগরিতেই সাইন-ইন করা যাবে।",
-                    )
-                }
-                is UnifiedAuthOutcome.RegistrationClosed -> {
-                    isLoadingOverlay = false
-                    onSignOutGoogle()
-                    val roleLabel = if (outcome.role == UserRole.TEACHER) "শিক্ষক" else "শিক্ষার্থী"
-                    showError(
-                        ErrorImageType.SIGN_IN_DISABLED,
-                        "নতুন $roleLabel নিবন্ধন এখন বন্ধ আছে। আগে থেকে অ্যাকাউন্ট থাকলে সেই ইমেইল দিয়ে সাইন ইন করুন।",
-                    )
-                }
-                UnifiedAuthOutcome.CategoryUnknown -> {
-                    isLoadingOverlay = false
-                    onSignOutGoogle()
-                    showError(
-                        ErrorImageType.GENERAL_ERROR,
-                        "শিক্ষার্থী নাকি শিক্ষক — ক্যাটাগরি বেছে আবার সাইন ইন করুন।",
-                    )
-                }
-            }
-        }
-    }
-
-    /** Google sign-in (primary) for the chosen student/teacher category. */
-    fun launchGoogleUnifiedSignIn(category: UserRole) {
-        isLoadingOverlay = true
-        onLaunchGoogleSignIn { email, name, photoUrl, errorMsg ->
-            when {
-                errorMsg != null -> {
-                    isLoadingOverlay = false
-                    onSignOutGoogle()
-                    showError(ErrorImageType.GENERAL_ERROR, "Google সাইন ইন এখন চালু নেই। ইমেইলে সাইন-ইন লিংক পাঠিয়ে প্রবেশ করুন।")
-                }
-                email != null -> handleUnifiedAuthSuccess(
-                    email = email,
-                    name = name ?: "",
-                    photoUrl = photoUrl,
-                    provider = "google",
-                    chosenRole = category,
-                )
-                else -> isLoadingOverlay = false
-            }
-        }
-    }
-
-    /** Email a passwordless sign-in link for the chosen category. */
-    fun launchSendEmailLink(emailInput: String, category: UserRole, isResend: Boolean = false) {
-        if (isResend) isResendingLink = true else isLoadingOverlay = true
-        coroutineScope.launch {
-            val result = RoleConfig.sendEmailLink(emailInput, category)
-            isLoadingOverlay = false
-            isResendingLink = false
-            if (result.success) {
-                currentScreen = AppScreen.EmailLinkSent(
-                    email = emailInput.trim().lowercase(),
-                    category = category,
-                )
-                if (isResend) showToast("সাইন-ইন লিংক আবার পাঠানো হয়েছে")
-            } else {
-                showError(ErrorImageType.GENERAL_ERROR, result.message)
-            }
-        }
-    }
-
-    // Complete an email-link sign-in if present, verify the saved session,
-    // and initialize the online dynamic language dictionary on startup.
+    // Verify saved session & initialize online dynamic language dictionary on startup
     LaunchedEffect(Unit) {
         AppStrings.preloadCacheSync()
         coroutineScope.launch {
             AppStrings.initializeOnlineDictionary()
         }
-        // Opened from an email sign-in link? Finish that sign-in first; the
-        // category chosen before sending was remembered on this device.
-        when (val linkResult = RoleConfig.completeEmailLinkSignIn()) {
-            is AuthLoginResult.Success -> {
-                handleUnifiedAuthSuccess(
-                    email = linkResult.email,
-                    name = linkResult.name,
-                    photoUrl = linkResult.photoUrl,
-                    provider = linkResult.provider.ifBlank { "email_link" },
-                    chosenRole = RoleConfig.pendingAuthCategory(),
-                )
-                return@LaunchedEffect
-            }
-            is AuthLoginResult.Error -> {
-                showError(linkResult.errorType, linkResult.detail)
-                return@LaunchedEffect
-            }
-            null -> Unit
-        }
         val session = loadUserSession()
-        val sessionRole = session?.let { UserRole.fromRaw(it.role) }
-        if (session == null || sessionRole == null) {
+        if (session == null || session.role.trim().uppercase() == "GUEST") {
             return@LaunchedEffect
         }
-        if (fixedRole != null && sessionRole != fixedRole) {
-            clearUserSession()
-            currentScreen = AppScreen.Welcome()
-            return@LaunchedEffect
-        }
-        if (sessionRole == UserRole.STUDENT) {
-            // Returning student with an unfinished class setup goes back to
-            // the four selections; a complete document restores them.
-            val profile = RoleConfig.fetchAccountProfile(session.email)
-            val docSetup = profile?.let {
-                StudentLocalSetup(it.department, it.semester, it.shift, it.section)
-            }
-            if (docSetup != null && docSetup.isComplete) {
-                saveStudentLocalSetup(docSetup)
-            } else if (currentScreen is AppScreen.RoleHome) {
-                currentScreen = AppScreen.ProfileSetup(
-                    role = sessionRole,
-                    email = session.email,
-                    name = session.name,
-                    photoUrl = session.photoUrl,
-                    profile = profile ?: AccountProfile(
-                        email = session.email.trim().lowercase(),
-                        name = session.name,
-                        photoUrl = session.photoUrl,
-                    ),
-                    studentSetup = docSetup?.takeIf {
-                        it.department.isNotBlank() || it.semester.isNotBlank() ||
-                            it.shift.isNotBlank() || it.section.isNotBlank()
-                    } ?: loadStudentLocalSetup(),
-                    localStudentSetup = true,
-                )
-            }
-        } else if (sessionRole == UserRole.TEACHER) {
+        val sessionRole = UserRole.fromRaw(session.role) ?: UserRole.STUDENT
+        if (sessionRole != UserRole.ADMIN) {
             val profile = RoleConfig.fetchAccountProfile(session.email)
             if (profile?.profileSetupComplete != true) {
                 val setupProfile = profile ?: AccountProfile(
@@ -554,6 +346,10 @@ fun App(
                     name = setupProfile.name.ifBlank { session.name },
                     photoUrl = setupProfile.photoUrl ?: session.photoUrl,
                     profile = setupProfile,
+                    // Students never authenticate: the short four-selection
+                    // setup, not the full profile wizard.
+                    studentSetup = if (sessionRole == UserRole.STUDENT) loadStudentLocalSetup() else null,
+                    localStudentSetup = sessionRole == UserRole.STUDENT,
                 )
             }
         }
@@ -561,7 +357,7 @@ fun App(
             requestNotificationPermission()
         }
         try {
-            val isAdmin = sessionRole == UserRole.ADMIN
+            val isAdmin = session.role.trim().uppercase() == UserRole.ADMIN.name
             if (isAdmin && isNetworkAvailable()) {
                 val adminStatus = RoleConfig.getAdminStatusFromFirestore(session.email)
                 if (adminStatus == AdminStatus.DECLINED) {
@@ -591,14 +387,35 @@ fun App(
     }
 
     /**
-     * Admin sign-in: Google only, and only for an email already approved
-     * manually in the database (users document, category ADMIN, APPROVED).
+     * Student entry — no authentication at all. A student taps "Student" and
+     * goes straight to a short setup with only four selections (department,
+     * semester, shift, group), stored on this device only. A student who
+     * already completed the setup goes straight to their routine home.
      */
-    fun launchRoleSignIn(targetRole: UserRole) {
-        if (targetRole != UserRole.ADMIN) {
+    fun launchStudentLocalSetup() {
+        val existing = loadStudentLocalSetup()
+        if (existing != null && existing.isComplete) {
+            currentScreen = AppScreen.RoleHome(
+                role = UserRole.STUDENT,
+                email = "",
+                name = "শিক্ষার্থী",
+                photoUrl = null,
+            )
             return
         }
-        if (fixedRole != null && fixedRole != UserRole.ADMIN) {
+        currentScreen = AppScreen.ProfileSetup(
+            role = UserRole.STUDENT,
+            email = "",
+            name = "",
+            photoUrl = null,
+            profile = AccountProfile(),
+            studentSetup = existing,
+            localStudentSetup = true,
+        )
+    }
+
+    fun launchRoleSignIn(targetRole: UserRole) {
+        if (targetRole != UserRole.ADMIN) {
             return
         }
         isLoadingOverlay = true
@@ -607,7 +424,7 @@ fun App(
                 errorMsg != null -> {
                     isLoadingOverlay = false
                     onSignOutGoogle()
-                    showError(ErrorImageType.GENERAL_ERROR, "Google সাইন ইন এখন চালু নেই। ইমেইলে সাইন-ইন লিংক পাঠিয়ে প্রবেশ করুন।")
+                    showError(ErrorImageType.GENERAL_ERROR, errorMsg)
                 }
 
                 email != null -> {
@@ -655,7 +472,7 @@ fun App(
                                 // phone is missing, the short admin setup
                                 // runs first (openAdminHome clears the
                                 // loading overlay when it navigates).
-                                openAdminHome(cleanEmail, userName, finalAdminPhoto)
+                                openAdminHome(cleanEmail, userName, finalAdminPhoto, showPasswordSetup = false)
                             }
                             AdminStatus.DECLINED -> {
                                 isLoadingOverlay = false
@@ -680,27 +497,45 @@ fun App(
         }
     }
 
-    fun launchStudentSetup() {
-        val setup = loadStudentLocalSetup()
-        currentScreen = if (setup != null && setup.isComplete) {
-            AppScreen.RoleHome(role = UserRole.STUDENT, email = "", name = "শিক্ষার্থী", photoUrl = null)
-        } else {
-            AppScreen.ProfileSetup(
-                role = UserRole.STUDENT, email = "", name = "শিক্ষার্থী", photoUrl = null,
-                profile = AccountProfile(), studentSetup = setup, localStudentSetup = true,
-            )
+    fun launchEmailPasswordLogin(emailInput: String, passwordInput: String) {
+        isLoadingOverlay = true
+        coroutineScope.launch {
+            when (val res = RoleConfig.loginWithEmailPassword(emailInput, passwordInput)) {
+                is EmailPasswordLoginResult.Success -> {
+                    saveUserSession(
+                        UserSession(
+                            role = res.role.name,
+                            email = res.email,
+                            name = res.name,
+                            photoUrl = res.photoUrl,
+                        )
+                    )
+                    triggerWelcomePush(res.name, "Teacher")
+                    openAuthenticatedScreen(
+                        role = res.role,
+                        email = res.email,
+                        name = res.name,
+                        photoUrl = res.photoUrl,
+                        showPasswordSetup = false,
+                    )
+                }
+                is EmailPasswordLoginResult.Error -> {
+                    isLoadingOverlay = false
+                    showError(res.errorType, res.detail)
+                }
+            }
         }
     }
 
+
     fun launchGuestMode() {
-        // Guest mode is available in every app (admin/teacher/student).
         isLoadingOverlay = true
         coroutineScope.launch {
             clearUserSession()
             cancelAllClassPushNotifications()
             triggerWelcomePush("Guest", "Guest")
             currentScreen = AppScreen.RoleHome(
-                role = fixedRole ?: UserRole.STUDENT,
+                role = UserRole.STUDENT,
                 email = "",
                 name = "Guest",
                 photoUrl = null,
@@ -713,8 +548,8 @@ fun App(
 
 
     // Signing out is a purely local action; it must not require internet.
-    // The student's four selections stay on their users document and are
-    // restored on the next sign-in; only the local mirror is forgotten.
+    // A local student has no account: signing out also forgets the four
+    // locally stored selections, so the next student starts from setup.
     fun signOutAndReturnToWelcome() {
         clearUserSession()
         clearStudentLocalSetup()
@@ -754,44 +589,61 @@ fun App(
                                     currentLanguage = AppLanguage.BENGALI,
                                     onLanguageChange = {},
                                     initialLoginStage = screen.openLogin,
-                                    initialCategory = screen.category,
                                     onGuestClick = { launchGuestMode() },
-                                    onStudentSetupClick = { launchStudentSetup() },
+                                    onStudentClick = { launchStudentLocalSetup() },
+                                    onTeacherClick = { currentScreen = AppScreen.TeacherSignUp },
                                     onAdminClick = { launchRoleSignIn(UserRole.ADMIN) },
-                                    onGoogleSignIn = { category ->
-                                        launchGoogleUnifiedSignIn(category)
-                                    },
-                                    onSendEmailLink = { emailInput, category ->
-                                        launchSendEmailLink(emailInput, category)
+                                    onEmailPasswordLogin = { emailInput, passwordInput ->
+                                        launchEmailPasswordLogin(emailInput, passwordInput)
                                     },
                                     onCloseApp = onCloseApp,
                                 )
                             }
                         }
 
-                        is AppScreen.EmailLinkSent -> {
+                        AppScreen.TeacherSignUp -> {
                             CompositionLocalProvider(
                                 LocalAppLanguage provides AppLanguage.BENGALI,
                                 LocalKlassMinimal provides true,
                             ) {
-                                UnifiedEmailLinkSentScreen(
-                                    email = screen.email,
-                                    category = screen.category,
+                                TeacherSignUpScreen(
                                     hindSiliguri = welcomeBengaliFont,
                                     isDark = isDark,
-                                    isResending = isResendingLink,
-                                    onResendLink = {
-                                        launchSendEmailLink(
-                                            screen.email,
-                                            screen.category,
-                                            isResend = true,
+                                    onSubmit = { nameInput, emailInput, passwordInput, confirmPasswordInput ->
+                                        RoleConfig.signUpTeacher(
+                                            name = nameInput,
+                                            email = emailInput,
+                                            password = passwordInput,
+                                            confirmPassword = confirmPasswordInput,
                                         )
                                     },
-                                    onBackToWelcome = {
-                                        currentScreen = AppScreen.Welcome(
-                                            openLogin = true,
-                                            category = screen.category,
+                                    onSuccess = { res ->
+                                        saveUserSession(
+                                            UserSession(
+                                                role = res.role.name,
+                                                email = res.email,
+                                                name = res.name,
+                                                photoUrl = res.photoUrl,
+                                            )
                                         )
+                                        triggerWelcomePush(res.name, "Teacher")
+                                        isLoadingOverlay = true
+                                        openAuthenticatedScreen(
+                                            role = res.role,
+                                            email = res.email,
+                                            name = res.name,
+                                            photoUrl = res.photoUrl,
+                                            showPasswordSetup = false,
+                                        )
+                                    },
+                                    onAuthFailure = { errorType, detail ->
+                                        showError(errorType, detail)
+                                    },
+                                    onAlreadyHaveAccount = {
+                                        currentScreen = AppScreen.Welcome(openLogin = true)
+                                    },
+                                    onBackToWelcome = {
+                                        currentScreen = AppScreen.Welcome(openLogin = false)
                                     },
                                 )
                             }
@@ -810,7 +662,8 @@ fun App(
                                     isDark = isDark,
                                     localOnly = screen.localStudentSetup,
                                     onSaveAccount = { updatedProfile ->
-                                        val defaultProvider = "google"
+                                        val defaultProvider =
+                                            if (screen.role == UserRole.ADMIN) "google" else "teacher_account"
                                         val provider = RoleConfig.fetchUserProfile(screen.email)
                                             ?.provider?.ifBlank { defaultProvider } ?: defaultProvider
                                         val userResult = RoleConfig.saveUserProfile(
@@ -827,13 +680,8 @@ fun App(
                                         }
                                     },
                                     onSaveStudentSetup = { setup ->
-                                        // Four selections: users document + device.
-                                        coroutineScope.launch {
-                                            RoleConfig.saveStudentClassSelections(
-                                                screen.email,
-                                                setup,
-                                            )
-                                        }
+                                        // Four selections, on this device only.
+                                        saveStudentLocalSetup(setup)
                                     },
                                     onComplete = { completedProfile ->
                                         val completedName = completedProfile?.name
@@ -865,6 +713,7 @@ fun App(
                                             } else {
                                                 "home"
                                             },
+                                            showPasswordSetupOnEntry = screen.showPasswordSetupOnEntry,
                                         )
                                     },
                                 )
@@ -904,6 +753,7 @@ fun App(
                                         )
                                     },
                                     initialTab = screen.initialTab,
+                                    promptPasswordSetup = screen.showPasswordSetupOnEntry,
                                     isGuest = screen.isGuest,
                                 )
                             }
@@ -970,7 +820,7 @@ fun App(
                             errorType = activeErrorType ?: lastErrorType,
                             errorDetail = lastErrorDetail,
                             isDark = isDark,
-                            fontFamily = if (currentScreen is AppScreen.Welcome || currentScreen is AppScreen.EmailLinkSent) welcomeBengaliFont else hindSiliguri,
+                            fontFamily = if (currentScreen is AppScreen.Welcome || currentScreen is AppScreen.TeacherSignUp) welcomeBengaliFont else hindSiliguri,
                             onDismiss = {
                                 activeErrorType = null
                                 lastErrorDetail = null
@@ -982,7 +832,7 @@ fun App(
                 // Designed Floating Toast Overlay
                 AppToastHost(
                     isDark = isDark,
-                    hindSiliguri = if (currentScreen is AppScreen.Welcome || currentScreen is AppScreen.EmailLinkSent) welcomeBengaliFont else hindSiliguri,
+                    hindSiliguri = if (currentScreen is AppScreen.Welcome || currentScreen is AppScreen.TeacherSignUp) welcomeBengaliFont else hindSiliguri,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .zIndex(120f),

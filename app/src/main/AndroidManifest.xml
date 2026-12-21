@@ -19,46 +19,12 @@
         android:theme="@style/Theme.App.Starting">
         <activity
             android:exported="true"
-            android:launchMode="singleTop"
             android:name=".MainActivity"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 
                 <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-
-            <!-- Passwordless email-link sign-in: the emailed link's
-                 continue URL is https://rofiqmpi.github.io/Klass/ ;
-                 claiming it here lets the link open the app (MainActivity
-                 captures it for completeEmailLinkSignInIfPresent)
-                 instead of only the browser. Not autoVerify: verified
-                 App Links would need /.well-known/assetlinks.json on
-                 the rofiqmpi.github.io user site, which this repo
-                 cannot publish, so Android shows the app chooser. -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-
-                <data
-                    android:host="rofiqmpi.github.io"
-                    android:pathPrefix="/Klass"
-                    android:scheme="https" />
-            </intent-filter>
-
-            <!-- Web sign-in return: hosted sign-in page redirects to
-                 klass-admin://auth / klass-teacher://auth /
-                 klass-student://auth (per flavor) after passwordless
-                 sign-in, or with status=cancel/failure. No tokens are
-                 carried in the URL; MainActivity captures email/role
-                 and the app completes sign-in natively. -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:host="auth" android:scheme="${authScheme}" />
             </intent-filter>
         </activity>
 

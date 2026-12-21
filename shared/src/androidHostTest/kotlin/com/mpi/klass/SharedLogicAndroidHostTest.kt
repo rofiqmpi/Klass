@@ -555,14 +555,5 @@ class SharedLogicAndroidHostTest {
         assertTrue(KlassUpdateUtils.compareSemanticVersions("v1.0.2", "1.0.1") > 0)
         assertEquals(0, KlassUpdateUtils.compareSemanticVersions("v1.0.2", "1.0.2"))
         assertTrue(KlassUpdateUtils.compareSemanticVersions("1.0.1", "1.0.2") < 0)
-        // Current release must not false-trigger against its own feed.
-        assertTrue(!KlassUpdateUtils.isUpdateAvailable(10063, "1.0.63", 10063, "1.0.63"))
-        // Mocked newer feed triggers popup + notification.
-        assertTrue(KlassUpdateUtils.isUpdateAvailable(10063, "1.0.63", 10064, "1.0.64"))
-        assertTrue(KlassUpdateUtils.isUpdateAvailable(10063, "1.0.63", 0, "v1.0.64"))
-        assertTrue(!KlassUpdateUtils.isUpdateAvailable(10063, "1.0.63", 10062, "1.0.62"))
-        assertTrue(KlassUpdateUtils.isMandatoryUpdate(10063, 10064, false))
-        assertTrue(!KlassUpdateUtils.isMandatoryUpdate(10063, 10063, false))
-        assertTrue(KlassUpdateUtils.isMandatoryUpdate(10063, 0, true))
     }
 }

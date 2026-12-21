@@ -99,25 +99,4 @@ object KlassUpdateUtils {
         }
         return 0
     }
-
-    /** Newer only when versionCode (preferred) or versionName is strictly greater. */
-    fun isUpdateAvailable(
-        installedVersionCode: Long,
-        installedVersionName: String,
-        remoteVersionCode: Long,
-        remoteVersionName: String,
-    ): Boolean = when {
-        remoteVersionCode > 0L && installedVersionCode > 0L ->
-            remoteVersionCode > installedVersionCode
-        remoteVersionName.isNotBlank() && installedVersionName.isNotBlank() ->
-            compareSemanticVersions(remoteVersionName, installedVersionName) > 0
-        else -> false
-    }
-
-    fun isMandatoryUpdate(
-        installedVersionCode: Long,
-        minSupportedVersionCode: Long,
-        force: Boolean,
-    ): Boolean = force ||
-        (minSupportedVersionCode > 0L && installedVersionCode in 1 until minSupportedVersionCode)
 }

@@ -35,6 +35,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -579,9 +580,9 @@ fun AppearanceSubScreen(
 /**
  * Admin Settings — registration on/off only.
  *
- * Two switches: teacher registration and student registration. They gate
- * creating a new users document only; login for existing accounts always
- * stays open, and admin accounts are added manually in the database.
+ * Two switches: teacher registration and admin registration. Login for
+ * existing accounts always stays open. Rules enforcement is Batch 4; this
+ * screen reads and writes the config now.
  */
 @Composable
 fun AdminSettingsScreen(
@@ -636,20 +637,75 @@ fun AdminSettingsScreen(
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState()),
             ) {
-                MinimalAdminRegistrationToggles(
-                    teacherRegistrationEnabled = config.teacherRegistrationEnabled,
-                    studentRegistrationEnabled = config.studentRegistrationEnabled,
+                RegistrationToggleRow(
+                    title = "Teacher registration",
+                    checked = config.teacherRegistrationEnabled,
                     enabled = !isUpdating,
                     hindSiliguri = hindSiliguri,
-                    onTeacherRegistrationToggle = {
-                        update(config.copy(teacherRegistrationEnabled = it))
-                    },
-                    onStudentRegistrationToggle = {
-                        update(config.copy(studentRegistrationEnabled = it))
-                    },
+                    testTag = "teacher_registration_toggle",
+                    onToggle = { update(config.copy(teacherRegistrationEnabled = it)) },
+                )
+                RegistrationToggleRow(
+                    title = "Admin registration",
+                    checked = config.adminRegistrationEnabled,
+                    enabled = !isUpdating,
+                    hindSiliguri = hindSiliguri,
+                    testTag = "admin_registration_toggle",
+                    onToggle = { update(config.copy(adminRegistrationEnabled = it)) },
+                )
+                Text(
+                    text = "Login always stays open for existing accounts.",
+                    fontFamily = hindSiliguri,
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                 )
             }
         }
     }
 }
 
+@Composable
+private fun RegistrationToggleRow(
+    title: String,
+    checked: Boolean,
+    enabled: Boolean,
+    hindSiliguri: FontFamily,
+    testTag: String,
+    onToggle: (Boolean) -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+        ),
+        shadowElevation = 1.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 5.dp),
+    ) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+    ) {
+        Text(
+            text = title,
+            fontFamily = hindSiliguri,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
+        Switch(
+            checked = checked,
+            enabled = enabled,
+            onCheckedChange = onToggle,
+            modifier = Modifier.testTag(testTag),
+        )
+    }
+    }
+}

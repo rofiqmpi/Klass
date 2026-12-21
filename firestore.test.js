@@ -6,7 +6,7 @@ const {
 const { test, before, after, beforeEach } = require("node:test");
 const fs = require("node:fs");
 
-// Unified passwordless auth rules tests. Run against the Firestore emulator, e.g.:
+// Batch 4 rules tests. Run against the Firestore emulator, e.g.:
 //   firebase emulators:exec --only firestore "node --test firestore.test.js"
 // (requires @firebase/rules-unit-testing; there is no package.json in
 // this repo yet, so install it locally before running.)
@@ -19,7 +19,6 @@ const SECOND_ADMIN_EMAIL = "principal@mpi.edu.bd";
 const TEACHER_EMAIL = "teacher1@mpi.edu.bd";
 const OTHER_TEACHER_EMAIL = "teacher2@mpi.edu.bd";
 const STUDENT_EMAIL = "student@mpi.edu.bd";
-const OTHER_STUDENT_EMAIL = "student2@mpi.edu.bd";
 
 const [emulatorHost, emulatorPortStr] = (process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8085").split(":");
 const emulatorPort = parseInt(emulatorPortStr, 10);
@@ -63,34 +62,12 @@ async function seedTeacher(email = TEACHER_EMAIL, uid = "teacher_uid") {
   });
 }
 
-async function seedRegistrationControl(teacherEnabled, adminEnabled = false, studentEnabled = false) {
+async function seedRegistrationControl(teacherEnabled, adminEnabled = false) {
   await seedDoc("config", "signin_control", {
     teacherRegistrationEnabled: teacherEnabled,
-    studentRegistrationEnabled: studentEnabled,
     adminRegistrationEnabled: adminEnabled,
     updatedAt: 1794500000000,
   });
-}
-
-async function seedStudent(email = STUDENT_EMAIL, uid = "student_uid") {
-  await seedDoc("users", email.toLowerCase(), studentCreatePayload(email, uid));
-}
-
-function studentCreatePayload(email = STUDENT_EMAIL, uid = "student_uid") {
-  return {
-    email,
-    name: "Student One",
-    provider: "google",
-    category: "STUDENT",
-    role: "STUDENT",
-    uid,
-    department: "CST",
-    semester: "6th",
-    shift: "1st",
-    section: "Group A",
-    registered_at: 1794500000000,
-    updated_at: 1794500000000,
-  };
 }
 
 function teacherCreatePayload(email = TEACHER_EMAIL, uid = "teacher_uid") {
@@ -285,12 +262,14 @@ test("Self-admin is always denied, even with admin registration toggle on or as 
       uid: "second_admin_uid",
     })
   );
-  // Student creation is denied while student registration is off,
-  // even though teacher/admin toggles are on.
+  // Students have no account document either.
   await assertFails(
-    strangerDb.collection("users").doc(STUDENT_EMAIL).set(
-      studentCreatePayload(STUDENT_EMAIL, "stranger_uid")
-    )
+    strangerDb.collection("users").doc(STUDENT_EMAIL).set({
+      email: STUDENT_EMAIL,
+      category: "STUDENT",
+      role: "STUDENT",
+      uid: "stranger_uid",
+    })
   );
 });
 
@@ -365,7 +344,7 @@ test("Admin gate needs manual APPROVED record + verified email; config/classroom
   await assertSucceeds(adminDb.collection("classrooms").doc("room_101").set({ room_number: "101" }));
   await assertSucceeds(
     adminDb.collection("config").doc("signin_control").set(
-      { teacherRegistrationEnabled: false, studentRegistrationEnabled: false, adminRegistrationEnabled: false },
+      { teacherRegistrationEnabled: false, adminRegistrationEnabled: false },
       { merge: true }
     )
   );
@@ -461,202 +440,6 @@ test("Routine edit requests: verified teacher creates own PENDING; only admin ap
       status: "APPROVED",
       admin_note: "OK",
       resolved_at: 1794500000001,
-    })
-  );
-});
-
-test("Student registration create: allowed only when student toggle on, verified, own uid, limited fields", async () => {
-  const studentDb = verifiedDb("student_uid", STUDENT_EMAIL);
-
-  // No config document at all: fail closed.
-  await assertFails(
-    studentDb.collection("users").doc(STUDENT_EMAIL).set(studentCreatePayload())
-  );
-
-  // Teacher toggle on but student toggle off: still denied.
-  await seedRegistrationControl(true, false, false);
-  await assertFails(
-    studentDb.collection("users").doc(STUDENT_EMAIL).set(studentCreatePayload())
-  );
-
-  // Student toggle on: verified owner with matching uid succeeds,
-  // even with teacher registration off.
-  await seedRegistrationControl(false, false, true);
-  await assertSucceeds(
-    studentDb.collection("users").doc(STUDENT_EMAIL).set(studentCreatePayload())
-  );
-});
-
-test("Student registration create rejects unverified, wrong uid, other email, extra/status fields", async () => {
-  await seedRegistrationControl(false, false, true);
-  const unverifiedDb = getDb(
-    testEnv.authenticatedContext("student_uid", { email: STUDENT_EMAIL, email_verified: false })
-  );
-  const studentDb = verifiedDb("student_uid", STUDENT_EMAIL);
-  const unauthDb = getDb(testEnv.unauthenticatedContext());
-
-  await assertFails(
-    unverifiedDb.collection("users").doc(STUDENT_EMAIL).set(studentCreatePayload())
-  );
-  await assertFails(
-    unauthDb.collection("users").doc(STUDENT_EMAIL).set(studentCreatePayload())
-  );
-  await assertFails(
-    studentDb.collection("users").doc(STUDENT_EMAIL).set(
-      studentCreatePayload(STUDENT_EMAIL, "someone_else")
-    )
-  );
-  await assertFails(
-    studentDb.collection("users").doc(OTHER_STUDENT_EMAIL).set(
-      studentCreatePayload(OTHER_STUDENT_EMAIL, "student_uid")
-    )
-  );
-  // Field-limited: no phone/photo/preferred subjects, no self-grant.
-  for (const extra of [
-    { phone: "01000000000" },
-    { photo_url: "https://example.invalid/p.jpg" },
-    { preferred_subject_codes: ["28511"] },
-    { status: "APPROVED" },
-    { enabled: true },
-    { password_hash: "a".repeat(64) },
-    { role: "TEACHER" },
-  ]) {
-    await assertFails(
-      studentDb.collection("users").doc(STUDENT_EMAIL).set({
-        ...studentCreatePayload(),
-        ...extra,
-      })
-    );
-  }
-});
-
-test("Legacy registration fields are fallback only; new fields win and missing means closed", async () => {
-  const teacherDb = verifiedDb("teacher_uid", TEACHER_EMAIL);
-  const studentDb = verifiedDb("student_uid", STUDENT_EMAIL);
-
-  // Only legacy fields present and on: registration opens.
-  await seedDoc("config", "signin_control", {
-    teacherSignInEnabled: true,
-    studentSignInEnabled: true,
-  });
-  await assertSucceeds(
-    teacherDb.collection("users").doc(TEACHER_EMAIL).set(teacherCreatePayload())
-  );
-  await assertSucceeds(
-    studentDb.collection("users").doc(STUDENT_EMAIL).set(studentCreatePayload())
-  );
-  await testEnv.clearFirestore();
-
-  // New fields present and off beat legacy fields still on.
-  await seedDoc("config", "signin_control", {
-    teacherRegistrationEnabled: false,
-    studentRegistrationEnabled: false,
-    teacherSignInEnabled: true,
-    studentSignInEnabled: true,
-  });
-  await assertFails(
-    teacherDb.collection("users").doc(TEACHER_EMAIL).set(teacherCreatePayload())
-  );
-  await assertFails(
-    studentDb.collection("users").doc(STUDENT_EMAIL).set(studentCreatePayload())
-  );
-});
-
-test("Student own update/delete allowed; promotion, extra fields, other student are protected", async () => {
-  await seedRegistrationControl(false, false, true);
-  await seedStudent();
-  await seedStudent(OTHER_STUDENT_EMAIL, "student2_uid");
-  await seedApprovedAdmin();
-  const studentDb = verifiedDb("student_uid", STUDENT_EMAIL);
-  const adminDb = verifiedDb("admin_uid", ADMIN_EMAIL);
-
-  // Own name + four class selections.
-  await assertSucceeds(
-    studentDb.collection("users").doc(STUDENT_EMAIL).set(
-      {
-        name: "Student One Updated",
-        department: "ET",
-        semester: "5th",
-        shift: "2nd",
-        section: "Group B",
-        updated_at: 1794500000002,
-      },
-      { merge: true }
-    )
-  );
-  await assertSucceeds(studentDb.collection("users").doc(STUDENT_EMAIL).get());
-
-  // No promotion to TEACHER/ADMIN, no self-approval, no extra fields.
-  await assertFails(
-    studentDb.collection("users").doc(STUDENT_EMAIL).update({ category: "TEACHER", role: "TEACHER" })
-  );
-  await assertFails(
-    studentDb.collection("users").doc(STUDENT_EMAIL).update({ category: "ADMIN", status: "APPROVED" })
-  );
-  await assertFails(
-    studentDb.collection("users").doc(STUDENT_EMAIL).set({ status: "APPROVED" }, { merge: true })
-  );
-  await assertFails(
-    studentDb.collection("users").doc(STUDENT_EMAIL).set({ enabled: true }, { merge: true })
-  );
-  await assertFails(
-    studentDb.collection("users").doc(STUDENT_EMAIL).set({ phone: "01000000000" }, { merge: true })
-  );
-  await assertFails(
-    studentDb.collection("users").doc(STUDENT_EMAIL).set(
-      { preferred_subject_codes: ["28511"] },
-      { merge: true }
-    )
-  );
-
-  // Other students are private: no read, list, tamper or delete.
-  await assertFails(studentDb.collection("users").doc(OTHER_STUDENT_EMAIL).get());
-  await assertFails(studentDb.collection("users").where("category", "==", "STUDENT").get());
-  await assertFails(
-    studentDb.collection("users").doc(OTHER_STUDENT_EMAIL).set({ name: "Hijacked" }, { merge: true })
-  );
-  await assertFails(studentDb.collection("users").doc(OTHER_STUDENT_EMAIL).delete());
-
-  // Admin may fix a student record but still cannot promote it.
-  await assertSucceeds(
-    adminDb.collection("users").doc(STUDENT_EMAIL).set({ section: "Group A" }, { merge: true })
-  );
-  await assertFails(
-    adminDb.collection("users").doc(STUDENT_EMAIL).update({ category: "ADMIN", status: "APPROVED" })
-  );
-
-  // Own delete succeeds.
-  await assertSucceeds(studentDb.collection("users").doc(STUDENT_EMAIL).delete());
-});
-
-test("Teacher preferred subjects can be created/updated; wrong type is denied", async () => {
-  await seedRegistrationControl(true, false, false);
-  const teacherDb = verifiedDb("teacher_uid", TEACHER_EMAIL);
-
-  await assertFails(
-    teacherDb.collection("users").doc(TEACHER_EMAIL).set({
-      ...teacherCreatePayload(),
-      preferred_subject_codes: "28511",
-    })
-  );
-  await assertSucceeds(
-    teacherDb.collection("users").doc(TEACHER_EMAIL).set({
-      ...teacherCreatePayload(),
-      preferred_subject_codes: ["28511", "28521"],
-      semester_subjects: { "6th": ["28511"] },
-    })
-  );
-  await assertSucceeds(
-    teacherDb.collection("users").doc(TEACHER_EMAIL).set(
-      { preferred_subject_codes: ["28531"], updated_at: 1794500000002 },
-      { merge: true }
-    )
-  );
-  // Updating preferred subjects never opens promotion.
-  await assertFails(
-    teacherDb.collection("users").doc(TEACHER_EMAIL).update({
-      category: "ADMIN",
-      preferred_subject_codes: ["28531"],
     })
   );
 });
