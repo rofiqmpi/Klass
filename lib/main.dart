@@ -10,7 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 
-const appVersion = '2.0.7';
+const appVersion = '2.0.8';
 FirebaseFirestore get db => FirebaseFirestore.instanceFor(
     app: Firebase.app(), databaseId: 'signinklass');
 
@@ -220,6 +220,19 @@ class AuthGate extends StatelessWidget {
           return FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
             future: db.collection('users').doc(user.email!.toLowerCase()).get(),
             builder: (context, s) {
+              if (s.hasError) {
+                return Scaffold(body: Center(child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    const Icon(Icons.cloud_off_outlined, size: 48),
+                    const SizedBox(height: 16),
+                    const Text('তথ্য লোড করা যায়নি। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।',
+                        textAlign: TextAlign.center),
+                    const SizedBox(height: 20),
+                    FilledButton(onPressed: () => FirebaseAuth.instance.signOut(),
+                        child: const Text('আবার লগইন করুন')),
+                  ]))));
+              }
               if (!s.hasData) {
                 return const Scaffold(
                     body: Center(child: CircularProgressIndicator()));
@@ -282,7 +295,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
           const KlassLogo(size: 40),
           const SizedBox(width: 8),
           RichText(text: TextSpan(
-            style: TextStyle(fontSize: 27, fontWeight: FontWeight.w900,
+            style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900, letterSpacing: -0.5,
                 fontStyle: FontStyle.italic, color: onBg),
             children: const [
               TextSpan(text: 'K', style: TextStyle(color: Color(0xFF1B4F9C))),
@@ -347,17 +360,49 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   }
 }
 
+String authErrorBn(Object e) {
+  final t = e.toString();
+  if (t.contains('ApiException: 10') || t.contains('DEVELOPER_ERROR'))
+    return 'Google sign-in সেটআপে সমস্যা (SHA-1 মিলছে না)। অ্যাডমিনকে জানান।';
+  if (t.contains('network') || t.contains('NETWORK'))
+    return 'ইন্টারনেট সংযোগ নেই। সংযোগ দেখে আবার চেষ্টা করুন।';
+  if (e is FirebaseAuthException) {
+    switch (e.code) {
+      case 'invalid-credential': case 'wrong-password': case 'user-not-found':
+        return 'Email বা password ভুল। Google দিয়ে তৈরি অ্যাকাউন্ট হলে Google দিয়ে প্রবেশ করুন।';
+      case 'email-already-in-use': return 'এই email দিয়ে অ্যাকাউন্ট আছে। লগইন করুন।';
+      case 'weak-password': return 'Password অন্তত ৬ অক্ষরের দিন।';
+      case 'invalid-email': return 'সঠিক email দিন।';
+      case 'too-many-requests': return 'অনেকবার চেষ্টা হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।';
+      case 'network-request-failed': return 'ইন্টারনেট সংযোগ নেই।';
+      case 'operation-not-allowed': return 'এই sign-in পদ্ধতি বন্ধ আছে। অ্যাডমিনকে জানান।';
+    }
+  }
+  return 'ব্যর্থ হয়েছে: $e';
+}
+
 Future<void> googleSignIn(BuildContext context) async {
   try {
-    final g = await GoogleSignIn().signIn();
-    if (g == null) return;
+    final g = await GoogleSignIn(
+      serverClientId:
+          '222835012832-fpnnunot5qnbb6rqkjmg420htbgmhpcf.apps.googleusercontent.com',
+    ).signIn();
+    if (g == null) {
+      if (context.mounted) snack(context, 'Google sign-in বাতিল করা হয়েছে।');
+      return;
+    }
     final auth = await g.authentication;
+    if (auth.idToken == null) {
+      if (context.mounted)
+        snack(context, 'Google থেকে পরিচয় পাওয়া যায়নি। আবার চেষ্টা করুন।');
+      return;
+    }
     await FirebaseAuth.instance.signInWithCredential(
         GoogleAuthProvider.credential(
             accessToken: auth.accessToken, idToken: auth.idToken));
     if (context.mounted) Navigator.popUntil(context, (r) => r.isFirst);
   } catch (e) {
-    if (context.mounted) snack(context, 'Google sign-in ব্যর্থ: $e');
+    if (context.mounted) snack(context, authErrorBn(e));
   }
 }
 
@@ -405,7 +450,7 @@ class _LoginScreenState extends State<LoginScreen> {
           email: email.text.trim(), password: pass.text);
       if (mounted) Navigator.popUntil(context, (r) => r.isFirst);
     } on FirebaseAuthException catch (e) {
-      if (mounted) snack(context, e.message ?? 'Login ব্যর্থ');
+      if (mounted) snack(context, authErrorBn(e));
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -480,7 +525,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
       await cred.user?.updateDisplayName(name.text.trim());
       if (mounted) Navigator.popUntil(context, (r) => r.isFirst);
     } on FirebaseAuthException catch (e) {
-      if (mounted) snack(context, e.message ?? 'Sign up ব্যর্থ');
+      if (mounted) snack(context, authErrorBn(e));
     } finally {
       if (mounted) setState(() => busy = false);
     }
