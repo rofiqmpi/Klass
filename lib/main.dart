@@ -9,7 +9,6 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
-import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 const appVersion = '2.0.7';
 FirebaseFirestore get db => FirebaseFirestore.instanceFor(
@@ -763,17 +762,12 @@ class _HomeShellState extends State<HomeShell> {
 
 
 // ---------- In-app update ----------
-final _notifications = FlutterLocalNotificationsPlugin();
 bool _updateChecked = false;
+const _notifyChannel = MethodChannel('klass/notifications');
 
 Future<void> initUpdateNotifications() async {
   try {
-    await _notifications.initialize(const InitializationSettings(
-        android: AndroidInitializationSettings('@mipmap/ic_launcher')));
-    await _notifications
-        .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin>()
-        ?.requestNotificationsPermission();
+    await _notifyChannel.invokeMethod('requestPermission');
   } catch (_) {}
 }
 
@@ -831,13 +825,10 @@ Future<void> checkUpdate(BuildContext context, {bool manual = false}) async {
     return;
   }
   try {
-    await _notifications.show(
-        1001,
-        'Klass নতুন আপডেট',
-        'Klass $latest পাওয়া যাচ্ছে। আপডেট করুন।',
-        const NotificationDetails(
-            android: AndroidNotificationDetails('klass_updates', 'আপডেট',
-                importance: Importance.high, priority: Priority.high)));
+    await _notifyChannel.invokeMethod('show', {
+      'title': 'Klass নতুন আপডেট',
+      'body': 'Klass $latest পাওয়া যাচ্ছে। আপডেট করুন।',
+    });
   } catch (_) {}
   if (!context.mounted) return;
   showDialog(
