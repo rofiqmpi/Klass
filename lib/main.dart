@@ -9,14 +9,16 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
-const appVersion = '2.0.6';
+const appVersion = '2.0.7';
 FirebaseFirestore get db => FirebaseFirestore.instanceFor(
     app: Firebase.app(), databaseId: 'signinklass');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp();
+  await initUpdateNotifications();
   final prefs = await SharedPreferences.getInstance();
   runApp(KlassApp(prefs: prefs));
 }
@@ -239,31 +241,18 @@ class AuthBackground extends StatelessWidget {
   final Widget child;
   const AuthBackground({super.key, required this.child});
   @override
-  Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return Scaffold(
-      body: Stack(fit: StackFit.expand, children: [
-        B64Image(
-            dark
-                ? 'assets/welcome_bg_dark.webp.b64'
-                : 'assets/welcome_bg_light.webp.b64',
-            fit: BoxFit.cover),
-        SafeArea(child: child),
-      ]),
-    );
-  }
+  Widget build(BuildContext context) =>
+      Scaffold(body: SafeArea(child: child));
 }
 
 class KlassLogo extends StatelessWidget {
   final double size;
   const KlassLogo({super.key, this.size = 84});
   @override
-  Widget build(BuildContext context) => Container(
-        width: size, height: size,
-        decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white,
-            boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.18),
-                blurRadius: 18, offset: const Offset(0, 6))]),
-        child: ClipOval(child: B64Image('assets/logo.webp.b64', fit: BoxFit.cover)),
+  Widget build(BuildContext context) => ClipRRect(
+        borderRadius: BorderRadius.circular(size * 0.22),
+        child: B64Image('assets/app_logo.png.b64',
+            fit: BoxFit.cover, width: size, height: size),
       );
 }
 
@@ -277,6 +266,12 @@ class WelcomeScreen extends StatefulWidget {
 }
 
 class _WelcomeScreenState extends State<WelcomeScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => checkUpdate(context));
+  }
+
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
@@ -304,8 +299,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         ])),
       const Spacer(),
       // Square Mason card over exact background image
-      Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
-        child: Card(child: Padding(padding: const EdgeInsets.all(20),
+      Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             const KlassLogo(size: 76),
             const SizedBox(height: 14),
@@ -349,7 +343,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500,
                       decoration: TextDecoration.underline,
                       color: Color(0xFF7A8699)))),
-          ])))),
+          ])),
     ]));
   }
 }
@@ -377,26 +371,21 @@ class _AuthCard extends StatelessWidget {
   const _AuthCard(this.title, this.children);
   @override
   Widget build(BuildContext context) => AuthBackground(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: Card(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  const KlassLogo(size: 72),
-                  const SizedBox(height: 16),
-                  Text(title,
-                      style: Theme.of(context)
-                          .textTheme
-                          .headlineMedium
-                          ?.copyWith(fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 20),
-                  ...children,
-                ]),
-              ),
-            ),
-          ),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 32, 20, 24),
+          child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const Center(child: KlassLogo(size: 84)),
+            const SizedBox(height: 18),
+            Text(title,
+                textAlign: TextAlign.center,
+                style: Theme.of(context)
+                    .textTheme
+                    .headlineMedium
+                    ?.copyWith(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 24),
+            ...children,
+          ]),
         ),
       );
 }
@@ -772,40 +761,102 @@ class _HomeShellState extends State<HomeShell> {
   }
 }
 
-Future<void> checkUpdate(BuildContext context) async {
+
+// ---------- In-app update ----------
+final _notifications = FlutterLocalNotificationsPlugin();
+bool _updateChecked = false;
+
+Future<void> initUpdateNotifications() async {
   try {
-    final r = await http.get(Uri.parse(
-        'https://api.github.com/repos/rofiqmpi/Klass/releases/latest'));
-    if (r.statusCode != 200) return;
-    final tag = (jsonDecode(r.body)['tag_name'] ?? '').toString();
-    final latest = tag.replaceAll('v', '');
-    if (latest.isEmpty || latest == appVersion) return;
-    List<int> v(String s) =>
-        s.split('.').map((e) => int.tryParse(e) ?? 0).toList();
-    final a = v(latest), b = v(appVersion);
-    var newer = false;
-    for (var i = 0; i < 3; i++) {
-      if (a[i] != b[i]) { newer = a[i] > b[i]; break; }
-    }
-    if (!newer || !context.mounted) return;
-    showDialog(
-        context: context,
-        builder: (_) => AlertDialog(
-              title: const Text('নতুন আপডেট'),
-              content: Text('Klass $latest পাওয়া যাচ্ছে।'),
-              actions: [
-                TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('পরে')),
-                FilledButton(
-                    onPressed: () => launchUrl(
-                        Uri.parse(
-                            'https://github.com/rofiqmpi/Klass/releases/latest'),
-                        mode: LaunchMode.externalApplication),
-                    child: const Text('আপডেট')),
-              ],
-            ));
+    await _notifications.initialize(const InitializationSettings(
+        android: AndroidInitializationSettings('@mipmap/ic_launcher')));
+    await _notifications
+        .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>()
+        ?.requestNotificationsPermission();
   } catch (_) {}
+}
+
+bool isNewerVersion(String latest, String current) {
+  List<int> v(String x) => x
+      .replaceAll('v', '')
+      .split(RegExp(r'[.+-]'))
+      .map((e) => int.tryParse(e) ?? 0)
+      .toList();
+  final a = v(latest), b = v(current);
+  for (var i = 0; i < 3; i++) {
+    final ai = i < a.length ? a[i] : 0;
+    final bi = i < b.length ? b[i] : 0;
+    if (ai != bi) return ai > bi;
+  }
+  return false;
+}
+
+Future<String?> fetchLatestVersion() async {
+  // Primary: GitHub API. Fallback: releases/latest redirect target,
+  // which works even when the unauthenticated API rate limit is hit.
+  try {
+    final r = await http.get(
+        Uri.parse('https://api.github.com/repos/rofiqmpi/Klass/releases/latest'),
+        headers: {'Accept': 'application/vnd.github+json'});
+    if (r.statusCode == 200) {
+      final tag = (jsonDecode(r.body)['tag_name'] ?? '').toString();
+      if (tag.isNotEmpty) return tag.replaceAll('v', '');
+    }
+  } catch (_) {}
+  try {
+    final req = http.Request('GET',
+        Uri.parse('https://github.com/rofiqmpi/Klass/releases/latest'))
+      ..followRedirects = false;
+    final r = await http.Client().send(req);
+    final loc = r.headers['location'] ?? '';
+    final m = RegExp(r'/tag/v?([0-9]+\.[0-9]+\.[0-9]+)').firstMatch(loc);
+    if (m != null) return m.group(1);
+  } catch (_) {}
+  return null;
+}
+
+Future<void> checkUpdate(BuildContext context, {bool manual = false}) async {
+  if (_updateChecked && !manual) return;
+  _updateChecked = true;
+  final latest = await fetchLatestVersion();
+  if (latest == null || !context.mounted) {
+    if (manual && context.mounted) snack(context, 'আপডেট যাচাই করা যায়নি');
+    return;
+  }
+  if (!isNewerVersion(latest, appVersion)) {
+    if (manual && context.mounted) {
+      snack(context, 'Klass $appVersion — সর্বশেষ version-ই আছে');
+    }
+    return;
+  }
+  try {
+    await _notifications.show(
+        1001,
+        'Klass নতুন আপডেট',
+        'Klass $latest পাওয়া যাচ্ছে। আপডেট করুন।',
+        const NotificationDetails(
+            android: AndroidNotificationDetails('klass_updates', 'আপডেট',
+                importance: Importance.high, priority: Priority.high)));
+  } catch (_) {}
+  if (!context.mounted) return;
+  showDialog(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+            title: const Text('নতুন আপডেট'),
+            content: Text('Klass $latest পাওয়া যাচ্ছে। এখনই আপডেট করুন।'),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text('পরে')),
+              FilledButton(
+                  onPressed: () => launchUrl(
+                      Uri.parse(
+                          'https://github.com/rofiqmpi/Klass/releases/latest'),
+                      mode: LaunchMode.externalApplication),
+                  child: const Text('আপডেট')),
+            ],
+          ));
 }
 
 class Dashboard extends StatelessWidget {
@@ -911,9 +962,11 @@ class MoreMenu extends StatelessWidget {
                             onTheme: onTheme, mode: mode, accent: accent)))),
             const Divider(height: 1),
             ListTile(
-                leading: const Icon(Icons.info_outline),
-                title: const Text('সংস্করণ'),
-                trailing: Text(appVersion)),
+                leading: const Icon(Icons.system_update_outlined),
+                title: const Text('আপডেট যাচাই করুন'),
+                subtitle: Text('বর্তমান সংস্করণ $appVersion'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => checkUpdate(context, manual: true)),
             const Divider(height: 1),
             ListTile(
                 leading: const Icon(Icons.logout),
