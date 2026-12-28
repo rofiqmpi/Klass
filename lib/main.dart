@@ -10,7 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 
-const appVersion = '2.0.8';
+const appVersion = '2.1.0';
 FirebaseFirestore get db => FirebaseFirestore.instanceFor(
     app: Firebase.app(), databaseId: 'signinklass');
 
@@ -33,7 +33,7 @@ class _KlassAppState extends State<KlassApp> {
   late ThemeMode _mode;
   late Color _accent;
   static const accents = [
-    Color(0xFF1B4F9C), Color(0xFF0E9F6E), Color(0xFF7C3AED),
+    Color(0xFF2563EB), Color(0xFF0F766E), Color(0xFF7C3AED),
     Color(0xFFE02424), Color(0xFFF59E0B), Color(0xFF0EA5E9),
   ];
   @override
@@ -56,21 +56,21 @@ class _KlassAppState extends State<KlassApp> {
       useMaterial3: true,
       brightness: b,
       colorScheme: cs,
-      scaffoldBackgroundColor: dark ? const Color(0xFF141A26) : const Color(0xFFEEF1F5),
+      scaffoldBackgroundColor: dark ? const Color(0xFF0A101D) : const Color(0xFFFFFFFF),
       appBarTheme: AppBarTheme(
-        backgroundColor: dark ? const Color(0xFF141A26) : const Color(0xFFEEF1F5),
-        foregroundColor: dark ? Colors.white : const Color(0xFF16233A),
+        backgroundColor: dark ? const Color(0xFF0A101D) : const Color(0xFFFFFFFF),
+        foregroundColor: dark ? const Color(0xFFF8FAFC) : const Color(0xFF0F172A),
         elevation: 0, scrolledUnderElevation: 0.5,
         centerTitle: false,
         titleTextStyle: TextStyle(fontSize: 20, fontWeight: FontWeight.w700,
-            color: dark ? Colors.white : const Color(0xFF16233A), letterSpacing: -0.3),
+            color: dark ? const Color(0xFFF8FAFC) : const Color(0xFF0F172A), letterSpacing: -0.3),
       ),
       cardTheme: CardThemeData(
         elevation: 0,
-        color: dark ? const Color(0xFF1C2433) : Colors.white,
+        color: dark ? const Color(0xFF131D30) : const Color(0xFFF1F5FB),
         margin: EdgeInsets.zero,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.zero,
-            side: BorderSide(color: dark ? const Color(0xFF2E3850) : const Color(0xFFD4DAE2))),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: dark ? const Color(0xFF27364F) : const Color(0xFFDCE4EF))),
       ),
       listTileTheme: const ListTileThemeData(
         contentPadding: EdgeInsets.symmetric(horizontal: 18, vertical: 6),
@@ -78,57 +78,57 @@ class _KlassAppState extends State<KlassApp> {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: dark ? const Color(0xFF1C2433) : Colors.white,
+        fillColor: dark ? const Color(0xFF131D30) : Colors.white,
         contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 17),
-        border: OutlineInputBorder(borderRadius: BorderRadius.zero,
-            borderSide: BorderSide(color: dark ? const Color(0xFF2E3850) : const Color(0xFFD4DAE2))),
-        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.zero,
-            borderSide: BorderSide(color: dark ? const Color(0xFF2E3850) : const Color(0xFFD4DAE2))),
-        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.zero,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(16),
+            borderSide: BorderSide(color: dark ? const Color(0xFF27364F) : const Color(0xFFDCE4EF))),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16),
+            borderSide: BorderSide(color: dark ? const Color(0xFF27364F) : const Color(0xFFDCE4EF))),
+        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16),
             borderSide: BorderSide(color: cs.primary, width: 1.6)),
       ),
       filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(
         minimumSize: const Size.fromHeight(52),
-        backgroundColor: dark ? const Color(0xFF2A3448) : const Color(0xFFE3E8EF),
-        foregroundColor: dark ? Colors.white : const Color(0xFF16233A),
-        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero,
+        backgroundColor: const Color(0xFF2563EB),
+        foregroundColor: dark ? const Color(0xFFF8FAFC) : const Color(0xFF0F172A),
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.circular(16),
             side: BorderSide(color: Color(0xFFC9D2DE))),
         textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
       )),
       outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(
         minimumSize: const Size.fromHeight(52),
-        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
-        side: BorderSide(color: dark ? const Color(0xFF2E3850) : const Color(0xFFD4DAE2)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        side: BorderSide(color: dark ? const Color(0xFF27364F) : const Color(0xFFDCE4EF)),
         textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
       )),
       segmentedButtonTheme: SegmentedButtonThemeData(style: SegmentedButton.styleFrom(
-        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
-        selectedBackgroundColor: const Color(0xFF1B4F9C),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        selectedBackgroundColor: const Color(0xFF2563EB),
         selectedForegroundColor: Colors.white,
       )),
       chipTheme: ChipThemeData(
-        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
-        side: BorderSide(color: dark ? const Color(0xFF2E3850) : const Color(0xFFD4DAE2)),
-        backgroundColor: dark ? const Color(0xFF1C2433) : Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        side: BorderSide(color: dark ? const Color(0xFF27364F) : const Color(0xFFDCE4EF)),
+        backgroundColor: dark ? const Color(0xFF131D30) : Colors.white,
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: dark ? const Color(0xFF1C2433) : Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.zero,
-            side: BorderSide(color: dark ? const Color(0xFF2E3850) : const Color(0xFFD4DAE2))),
+        backgroundColor: dark ? const Color(0xFF131D30) : Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: dark ? const Color(0xFF27364F) : const Color(0xFFDCE4EF))),
       ),
       floatingActionButtonTheme: const FloatingActionButtonThemeData(
-        backgroundColor: Color(0xFF1B4F9C), foregroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+        backgroundColor: Color(0xFF2563EB), foregroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: dark ? const Color(0xFF141A26) : Colors.white,
+        backgroundColor: dark ? const Color(0xFF0A101D) : Colors.white,
         indicatorColor: Colors.transparent,
         elevation: 0, height: 68,
         labelTextStyle: WidgetStateProperty.all(
             const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
       ),
       dividerTheme: DividerThemeData(
-          color: dark ? const Color(0xFF2E3850) : const Color(0xFFD4DAE2), thickness: 1),
+          color: dark ? const Color(0xFF27364F) : const Color(0xFFDCE4EF), thickness: 1),
       textTheme: const TextTheme(
         headlineMedium: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -0.4),
         titleMedium: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
@@ -251,21 +251,33 @@ class AuthGate extends StatelessWidget {
 
 class AuthBackground extends StatelessWidget {
   final Widget child;
-  const AuthBackground({super.key, required this.child});
+  final bool welcome;
+  const AuthBackground({super.key, required this.child, this.welcome = false});
   @override
-  Widget build(BuildContext context) =>
-      Scaffold(body: SafeArea(child: child));
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final bg = welcome
+        ? (dark ? 'assets/welcome_bg_dark.webp.b64' : 'assets/welcome_bg_light.webp.b64')
+        : (dark ? 'assets/login_bg_dark.webp.b64' : 'assets/login_bg_light.webp.b64');
+    return Scaffold(body: Stack(fit: StackFit.expand, children: [
+      B64Image(bg, fit: BoxFit.fill),
+      SafeArea(child: child),
+    ]));
+  }
 }
 
 class KlassLogo extends StatelessWidget {
   final double size;
   const KlassLogo({super.key, this.size = 84});
   @override
-  Widget build(BuildContext context) => ClipRRect(
-        borderRadius: BorderRadius.circular(size * 0.22),
-        child: B64Image('assets/app_logo.png.b64',
-            fit: BoxFit.cover, width: size, height: size),
-      );
+  Widget build(BuildContext context) => Stack(alignment: Alignment.topCenter, children: [
+        Transform.translate(offset: const Offset(0, 2.5),
+            child: Container(width: size, height: size,
+                decoration: const BoxDecoration(shape: BoxShape.circle,
+                    color: Color(0xFF1D4ED8)))),
+        ClipOval(child: B64Image('assets/splash_logo.webp.b64',
+            fit: BoxFit.cover, width: size, height: size)),
+      ]);
 }
 
 class WelcomeScreen extends StatefulWidget {
@@ -287,62 +299,58 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final onBg = dark ? Colors.white : const Color(0xFF16233A);
-    return AuthBackground(child: Column(children: [
-      // Mason top bar: logo + wordmark left, boxed buttons right
-      Padding(padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
-        child: Row(children: [
-          const KlassLogo(size: 40),
-          const SizedBox(width: 8),
-          RichText(text: TextSpan(
-            style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900, letterSpacing: -0.5,
-                fontStyle: FontStyle.italic, color: onBg),
-            children: const [
-              TextSpan(text: 'K', style: TextStyle(color: Color(0xFF1B4F9C))),
-              TextSpan(text: 'LASS'),
-            ])),
-          const Spacer(),
-          const BoxedIcon(Icons.translate, label: 'বাংলা'),
-          BoxedIcon(dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
-              onTap: () => widget.onTheme(
-                  dark ? ThemeMode.light : ThemeMode.dark, widget.accent)),
-          BoxedIcon(Icons.login, onTap: () => Navigator.push(context,
-              MaterialPageRoute(builder: (_) => const LoginScreen()))),
-        ])),
-      const Spacer(),
-      // Square Mason card over exact background image
-      Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const KlassLogo(size: 76),
+    final onBg = dark ? const Color(0xFFF8FAFC) : const Color(0xFF0F172A);
+    // Original Kotlin Welcome: fullscreen background, 72dp circular logo,
+    // institute name 22sp, quote 20sp extra-light, 84% 3D support/start buttons.
+    return AuthBackground(welcome: true, child: Stack(children: [
+      Positioned(top: 28, right: 16, child: Row(mainAxisSize: MainAxisSize.min, children: [
+        _cornerBtn(dark, dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+            left: true,
+            onTap: () => widget.onTheme(dark ? ThemeMode.light : ThemeMode.dark, widget.accent)),
+        const SizedBox(width: 1),
+        _cornerBtn(dark, Icons.login, left: false,
+            onTap: () => Navigator.push(context,
+                MaterialPageRoute(builder: (_) => const LoginScreen()))),
+      ])),
+      Column(children: [
+        Padding(padding: const EdgeInsets.fromLTRB(24, 44, 24, 0),
+          child: Column(children: [
+            const KlassLogo(size: 72),
             const SizedBox(height: 14),
             Text('ময়মনসিংহ সরকারি\nপলিটেকনিক ইনস্টিটিউট',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 21, height: 1.35,
-                    fontWeight: FontWeight.w800, color: onBg)),
-            const SizedBox(height: 12),
-            const Text("ফোকাস মানে হলো হাজারটা ভালো আইডিয়াকে 'না' বলা। আর সেই একটা 'হ্যাঁ'-এর জন্য শেষ পর্যন্ত লড়ে যাওয়া।",
+                style: TextStyle(fontSize: 22, height: 30 / 22,
+                    fontWeight: FontWeight.bold, color: onBg)),
+          ])),
+        const Spacer(),
+        Padding(padding: const EdgeInsets.fromLTRB(36, 0, 36, 24),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text("ফোকাস মানে হলো হাজারটা ভালো আইডিয়াকে 'না' বলা। আর সেই একটা 'হ্যাঁ'-এর জন্য শেষ পর্যন্ত লড়ে যাওয়া।",
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 15, height: 1.45,
-                    color: Color(0xFF7A8699))),
-            const SizedBox(height: 20),
-            Row(children: [
-              Expanded(child: OutlinedButton.icon(
-                onPressed: () => showDialog(context: context, builder: (_) => AlertDialog(
-                    title: const Text('হেল্প ও সাপোর্ট'),
-                    content: const Text('MPI Klass • সহায়তা ও তথ্য কেন্দ্র\n\n'
-                        'শিক্ষার্থী, শিক্ষক ও প্রশাসনের সকল একাডেমিক কার্যক্রম সহজ, '
-                        'দ্রুত ও ডিজিটাল করার জন্য নির্মিত স্মার্ট ক্লাসরুম প্ল্যাটফর্ম।'),
-                    actions: [TextButton(onPressed: () => Navigator.pop(context),
-                        child: const Text('বন্ধ করুন'))])),
-                icon: const Icon(Icons.help_outline, size: 18),
-                label: const Text('সাপোর্ট'))),
-              const SizedBox(width: 10),
-              Expanded(child: FilledButton.icon(
-                onPressed: () => Navigator.push(context,
-                    MaterialPageRoute(builder: (_) => const SignUpScreen())),
-                icon: const Icon(Icons.arrow_forward, size: 18),
-                label: const Text('শুরু করুন'))),
-            ]),
+                style: TextStyle(fontSize: 20, height: 22 / 20,
+                    fontWeight: FontWeight.w200, color: onBg.withValues(alpha: 0.88))),
+            const SizedBox(height: 60),
+            FractionallySizedBox(widthFactor: 0.84, child: SizedBox(height: 51,
+              child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                Expanded(child: _btn3d(
+                  label: 'সাপোর্ট', icon: Icons.help_outline,
+                  face: dark ? const Color(0xFF1E293B) : Colors.white,
+                  base: const Color(0xFF94A3B8), fg: onBg, left: true,
+                  onTap: () => showDialog(context: context, builder: (_) => AlertDialog(
+                      title: const Text('হেল্প ও সাপোর্ট'),
+                      content: const Text('MPI Klass • সহায়তা ও তথ্য কেন্দ্র\n\n'
+                          'শিক্ষার্থী, শিক্ষক ও প্রশাসনের সকল একাডেমিক কার্যক্রম সহজ, '
+                          'দ্রুত ও ডিজিটাল করার জন্য নির্মিত স্মার্ট ক্লাসরুম প্ল্যাটফর্ম।'),
+                      actions: [TextButton(onPressed: () => Navigator.pop(context),
+                          child: const Text('বন্ধ করুন'))])))),
+                const SizedBox(width: 1),
+                Expanded(child: _btn3d(
+                  label: 'শুরু করুন', icon: Icons.arrow_forward,
+                  face: const Color(0xFF8CB9D9), base: const Color(0xFF8E7864),
+                  fg: const Color(0xFF1E293B), left: false,
+                  onTap: () => Navigator.push(context,
+                      MaterialPageRoute(builder: (_) => const SignUpScreen())))),
+              ]))),
             const SizedBox(height: 14),
             GestureDetector(
               onTap: () => showDialog(context: context, builder: (_) => AlertDialog(
@@ -351,11 +359,48 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                       'ইনস্টিটিউটের শিক্ষার্থী, শিক্ষক ও প্রশাসনের একাডেমিক কাজে ব্যবহারের জন্য।'),
                   actions: [TextButton(onPressed: () => Navigator.pop(context),
                       child: const Text('বন্ধ করুন'))])),
-              child: const Text('টার্মস অ্যান্ড কন্ডিশন',
+              child: Text('টার্মস অ্যান্ড কন্ডিশন',
                   style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500,
                       decoration: TextDecoration.underline,
-                      color: Color(0xFF7A8699)))),
+                      color: onBg.withValues(alpha: 0.75)))),
           ])),
+      ]),
+    ]));
+  }
+
+  Widget _cornerBtn(bool dark, IconData icon,
+      {required bool left, required VoidCallback onTap}) =>
+    GestureDetector(onTap: onTap, child: Container(width: 36, height: 36,
+      decoration: BoxDecoration(
+        color: dark ? const Color(0xFF1E293B) : Colors.white,
+        border: Border.all(color: const Color(0xFF94A3B8), width: 0.5),
+        borderRadius: BorderRadius.only(
+          topLeft: Radius.circular(left ? 10 : 0),
+          bottomLeft: Radius.circular(left ? 10 : 0),
+          topRight: Radius.circular(left ? 0 : 10),
+          bottomRight: Radius.circular(left ? 0 : 10))),
+      child: Icon(icon, size: 18)));
+
+  Widget _btn3d({required String label, required IconData icon,
+      required Color face, required Color base, required Color fg,
+      required bool left, required VoidCallback onTap}) {
+    final radius = BorderRadius.only(
+      topLeft: Radius.circular(left ? 12 : 0),
+      bottomLeft: Radius.circular(left ? 12 : 0),
+      topRight: Radius.circular(left ? 0 : 12),
+      bottomRight: Radius.circular(left ? 0 : 12));
+    return GestureDetector(onTap: onTap, child: Stack(children: [
+      Positioned.fill(top: 3, child: Container(
+          decoration: BoxDecoration(color: base, borderRadius: radius))),
+      Container(height: 48, alignment: Alignment.center,
+        decoration: BoxDecoration(color: face, borderRadius: radius,
+            border: Border.all(color: base, width: 0.5)),
+        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Icon(icon, size: 16, color: fg),
+          const SizedBox(width: 6),
+          Text(label, style: TextStyle(fontSize: 14.5,
+              fontWeight: FontWeight.w600, color: fg)),
+        ])),
     ]));
   }
 }
@@ -533,6 +578,11 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
   @override
   Widget build(BuildContext context) => _AuthCard('সাইন আপ', [
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          B64Image(role == 'TEACHER' ? 'assets/role_teacher.webp.b64' : 'assets/role_student.webp.b64',
+              width: 96, height: 96, fit: BoxFit.contain),
+        ]),
+        const SizedBox(height: 8),
         SegmentedButton<String>(
           segments: const [
             ButtonSegment(value: 'STUDENT', label: Text('শিক্ষার্থী')),
@@ -607,6 +657,11 @@ class _CompleteProfileState extends State<CompleteProfile> {
   String role = 'STUDENT', dept = 'CST', sem = '১ম সেমিস্টার';
   @override
   Widget build(BuildContext context) => _AuthCard('প্রোফাইল সম্পূর্ণ করুন', [
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          B64Image(role == 'TEACHER' ? 'assets/role_teacher.webp.b64' : 'assets/role_student.webp.b64',
+              width: 96, height: 96, fit: BoxFit.contain),
+        ]),
+        const SizedBox(height: 8),
         SegmentedButton<String>(
           segments: const [
             ButtonSegment(value: 'STUDENT', label: Text('শিক্ষার্থী')),
@@ -690,8 +745,8 @@ class BoxedIcon extends StatelessWidget {
       padding: label == null ? EdgeInsets.zero : const EdgeInsets.symmetric(horizontal: 10),
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: dark ? const Color(0xFF1C2433) : Colors.white,
-        border: Border.all(color: dark ? const Color(0xFF2E3850) : const Color(0xFFD4DAE2))),
+        color: dark ? const Color(0xFF131D30) : const Color(0xFFF1F5FB),
+        border: Border.all(color: dark ? const Color(0xFF27364F) : const Color(0xFFDCE4EF))),
       child: label == null ? Icon(icon, size: 20) : Text(label!,
           style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600))));
   }
@@ -755,11 +810,10 @@ class _HomeShellState extends State<HomeShell> {
           const SizedBox(width: 8),
           RichText(text: TextSpan(
             style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900,
-                fontStyle: FontStyle.italic,
                 color: Theme.of(context).brightness == Brightness.dark
-                    ? Colors.white : const Color(0xFF16233A)),
+                    ? Colors.white : const Color(0xFF0F172A)),
             children: const [
-              TextSpan(text: 'K', style: TextStyle(color: Color(0xFF1B4F9C))),
+              TextSpan(text: 'K', style: TextStyle(color: Color(0xFF2563EB))),
               TextSpan(text: 'LASS'),
             ])),
         ]),
@@ -784,7 +838,7 @@ class _HomeShellState extends State<HomeShell> {
           padding: const EdgeInsets.symmetric(vertical: 5),
           decoration: BoxDecoration(border: Border(top: BorderSide(
               color: Theme.of(context).brightness == Brightness.dark
-                  ? const Color(0xFF2E3850) : const Color(0xFFD4DAE2)))),
+                  ? const Color(0xFF27364F) : const Color(0xFFDCE4EF)))),
           child: const Text('Klass • Mymensingh Polytechnic Institute',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 11, color: Color(0xFF7A8699)))),
@@ -902,7 +956,7 @@ class Dashboard extends StatelessWidget {
   Widget build(BuildContext context) {
     final tiles = <(IconData, String, String, Color, Widget)>[
       (Icons.menu_book_outlined, 'বিষয়সমূহ', 'BTEB প্রবিধানের সব বিষয়', const Color(0xFFE86A17), const SubjectsScreen()),
-      (Icons.meeting_room_outlined, 'রুম ও ল্যাব', 'ক্লাসরুম ও ল্যাব রুমের তালিকা', const Color(0xFF1B4F9C), RoomsScreen(profile: profile)),
+      (Icons.meeting_room_outlined, 'রুম ও ল্যাব', 'ক্লাসরুম ও ল্যাব রুমের তালিকা', const Color(0xFF2563EB), RoomsScreen(profile: profile)),
       (Icons.people_outline, 'শিক্ষকবৃন্দ', 'শিক্ষক ও পছন্দের বিষয়', const Color(0xFF0E7C86), TeachersScreen(profile: profile)),
       if (profile.isAdmin)
         (Icons.auto_awesome_outlined, 'রুটিন তৈরি', 'স্বয়ংক্রিয় ক্লাস রুটিন তৈরি', const Color(0xFFB4232A), const GeneratorScreen()),
@@ -911,29 +965,12 @@ class Dashboard extends StatelessWidget {
     ];
     final dark = Theme.of(context).brightness == Brightness.dark;
     return ListView(padding: const EdgeInsets.fromLTRB(12, 8, 12, 16), children: [
-      // Tabs row like Mason
-      Row(children: [
-        for (final (i, label) in [(0, 'সব'), (1, 'Klass'), (2, 'প্রতিষ্ঠান')])
-          Expanded(child: Container(alignment: Alignment.center,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            decoration: BoxDecoration(
-              color: i == 0 ? (dark ? const Color(0xFF1C2433) : Colors.white) : Colors.transparent,
-              border: Border(
-                top: BorderSide(color: dark ? const Color(0xFF2E3850) : const Color(0xFFD4DAE2)),
-                left: BorderSide(color: dark ? const Color(0xFF2E3850) : const Color(0xFFD4DAE2)),
-                right: BorderSide(color: dark ? const Color(0xFF2E3850) : const Color(0xFFD4DAE2)),
-                bottom: BorderSide(color: i == 0 ? const Color(0xFF1B4F9C) : (dark ? const Color(0xFF2E3850) : const Color(0xFFD4DAE2)), width: i == 0 ? 2.5 : 1))),
-            child: Text(label, style: TextStyle(fontSize: 15,
-                fontWeight: i == 0 ? FontWeight.w700 : FontWeight.w500,
-                color: i == 0 ? null : const Color(0xFF7A8699))))),
-      ]),
-      const SizedBox(height: 12),
       Card(child: ListTile(
-        leading: IconTile(Icons.person_outline, const Color(0xFF1B4F9C),
+        leading: IconTile(Icons.person_outline, const Color(0xFF2563EB),
             text: profile.name.isEmpty ? 'K' : profile.name.characters.first.toUpperCase()),
         title: Text(profile.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
         subtitle: Text('${profile.category} • ${profile.department} ${profile.semester}'),
-        trailing: const BoxedIcon(Icons.more_horiz),
+        trailing: const Icon(Icons.chevron_right),
       )),
       const SizedBox(height: 12),
       for (final t in tiles) ...[
@@ -946,11 +983,8 @@ class Dashboard extends StatelessWidget {
                 Text(t.$2, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
                 const SizedBox(height: 3),
                 Text(t.$3, style: const TextStyle(fontSize: 14, color: Color(0xFF7A8699))),
-                const SizedBox(height: 8),
-                Text('By Klass', style: TextStyle(fontSize: 13,
-                    color: dark ? const Color(0xFFB9C4D6) : const Color(0xFF44536B))),
               ])),
-              const BoxedIcon(Icons.more_horiz),
+              const Icon(Icons.chevron_right),
             ]),
             const SizedBox(height: 14),
             Row(children: [
@@ -1062,7 +1096,7 @@ class _ThemeScreenState extends State<ThemeScreen> {
                     setState(() => accent = c);
                     widget.onTheme(mode, accent);
                   },
-                  child: Container(width: 48, height: 48, color: c,
+                  child: Container(width: 48, height: 48, decoration: BoxDecoration(color: c, shape: BoxShape.circle),
                     child: accent == c
                         ? const Icon(Icons.check, color: Colors.white)
                         : null),
@@ -1180,7 +1214,7 @@ class RoomsScreen extends StatelessWidget {
                     child: ListTile(
                   leading: IconTile(d['room_type'] == 'LAB'
                       ? Icons.science_outlined
-                      : Icons.meeting_room_outlined, const Color(0xFF1B4F9C)),
+                      : Icons.meeting_room_outlined, const Color(0xFF2563EB)),
                   title: Text('${d['room_number'] ?? docs[i].id}',
                       style: const TextStyle(fontWeight: FontWeight.w600)),
                   subtitle: Text(
@@ -1687,9 +1721,9 @@ class _GeneratorScreenState extends State<GeneratorScreen>
                     padding: const EdgeInsets.all(20),
                     decoration: BoxDecoration(
                       color: Theme.of(context).brightness == Brightness.dark
-                          ? const Color(0xFF1C2433) : Colors.white,
+                          ? const Color(0xFF131D30) : Colors.white,
                       border: Border.all(color: Theme.of(context).brightness == Brightness.dark
-                          ? const Color(0xFF2E3850) : const Color(0xFFD4DAE2)),
+                          ? const Color(0xFF27364F) : const Color(0xFFDCE4EF)),
                     ),
                     child: B64Image('assets/routine-generator-relax.webp.b64',
                         width: 200, height: 200, fit: BoxFit.contain),
