@@ -90,9 +90,8 @@ class _KlassAppState extends State<KlassApp> {
       filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(
         minimumSize: const Size.fromHeight(52),
         backgroundColor: const Color(0xFF2563EB),
-        foregroundColor: dark ? const Color(0xFFF8FAFC) : const Color(0xFF0F172A),
-        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.circular(16),
-            side: BorderSide(color: Color(0xFFC9D2DE))),
+        foregroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
       )),
       outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(
@@ -116,8 +115,8 @@ class _KlassAppState extends State<KlassApp> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16),
             side: BorderSide(color: dark ? const Color(0xFF27364F) : const Color(0xFFDCE4EF))),
       ),
-      floatingActionButtonTheme: const FloatingActionButtonThemeData(
-        backgroundColor: Color(0xFF2563EB), foregroundColor: Colors.white,
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: const Color(0xFF2563EB), foregroundColor: Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
       navigationBarTheme: NavigationBarThemeData(
@@ -963,7 +962,6 @@ class Dashboard extends StatelessWidget {
       (Icons.calendar_month_outlined, 'রুটিন', 'প্রকাশিত ক্লাস রুটিন', const Color(0xFF5B4CAD), RoutineView(profile: profile)),
       (Icons.campaign_outlined, 'নোটিশ', 'প্রতিষ্ঠানের নোটিশসমূহ', const Color(0xFF8A6D00), Notices(profile: profile)),
     ];
-    final dark = Theme.of(context).brightness == Brightness.dark;
     return ListView(padding: const EdgeInsets.fromLTRB(12, 8, 12, 16), children: [
       Card(child: ListTile(
         leading: IconTile(Icons.person_outline, const Color(0xFF2563EB),
